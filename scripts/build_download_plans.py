@@ -123,10 +123,12 @@ def artifact(wheel, output, base_url):
 
 def resolve(output, manifest, product, target, backend, python):
     spec = manifest['products'][product]
-    lockname = {'host': 'host', 'so101-sim': 'sim', 'lerobot0.6.1': 'real'}[product]
+    lockname = Path(spec['lock']).stem
     stem = f'{lockname}-{target}-{backend}'
     constraints = (ROOT / 'release/constraints' / f'{lockname}.txt').read_text()
-    if lockname == 'real':
+    if spec.get('provider') == 'lerobot0.6.1':
+        if lockname == 'real-smolvla':
+            constraints = (ROOT / 'release/constraints/real.txt').read_text() + '\n' + constraints
         # CUDA dependencies are a backend property, not a Linux property.
         constraints = '\n'.join(line for line in constraints.splitlines() if not line.startswith(('nvidia-', 'cuda-', 'triton==')))
     constraint_path = output / f'{stem}.constraints'
@@ -136,7 +138,7 @@ def resolve(output, manifest, product, target, backend, python):
                '--python-version', '3.12', '--python-platform', TARGETS[target], '--only-binary', ':all:',
                '--constraint', str(constraint_path), '--find-links', str(output), '--no-header',
                '--output-file', str(pylock)]
-    if lockname == 'real' and not target.startswith('macos'):
+    if spec.get('provider') == 'lerobot0.6.1' and not target.startswith('macos'):
         command += ['--torch-backend', backend]
     env = {**os.environ, 'UV_CACHE_DIR': str(output / 'uv-cache'), 'UV_CONCURRENT_DOWNLOADS': '4', 'UV_CREDENTIALS_DIR': str(output / 'uv-credentials')}
     if target.startswith('macos'):

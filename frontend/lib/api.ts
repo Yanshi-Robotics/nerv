@@ -399,6 +399,9 @@ export type ToolSheetEntry = {
 // 工具参数的 JSON Schema（只列表单生成用得到的那几个字段）
 export type JsonSchema = {
   "x-observation-field"?: string;
+  "x-operator-transcript"?: boolean;
+  "x-nerv-task-goal"?: boolean;
+  "x-speech-aliases"?: Record<string, string>;
   type?: string;
   description?: string;
   properties?: Record<string, JsonSchema>;
@@ -623,10 +626,14 @@ export const listControlSchemes = (sid?: string): Promise<SchemeOptions> => doma
 export const saveControlScheme = (scheme: Partial<ControlScheme>): Promise<ControlScheme> => domainRequest("/api/control-schemes", scheme);
 export const selectControlScheme = (sid: string, scheme: ControlScheme) => domainRequest(`/api/sessions/${sid}/control-scheme`, {id: scheme.id, revision: scheme.revision});
 export const getRobotTask = (sid: string): Promise<RobotSnapshot> => domainRequest(`/api/sessions/${sid}/robot-tasks`);
-export const setupDevice = (operation: string, payload: Record<string, unknown> = {}) => domainRequest(`/api/setup/lerobot0.6.1/${operation}`, payload);
+export const SO101_ACT_RUNTIME = "lerobot0.6.1";
+export const SO101_SMOLVLA_RUNTIME = "lerobot0.6.1-smolvla";
+export const setupDevice = (operation: string, payload: Record<string, unknown> = {}, product = SO101_ACT_RUNTIME) =>
+  domainRequest(`/api/setup/${encodeURIComponent(product)}/${operation}`, payload);
 export const motionPolicy = (operation: string, payload: Record<string, unknown> = {}) => domainRequest(`/api/motion-policies/${operation}`, payload);
 export const browseDirectories = (path?: string, offset = 0) => domainRequest("/api/operator/directories", {path, offset});
-export const setupCamera = (operation: string, payload: Record<string, unknown> = {}) => domainRequest(`/api/setup-camera/lerobot0.6.1/${operation}`, payload);
+export const setupCamera = (operation: string, payload: Record<string, unknown> = {}, product = SO101_ACT_RUNTIME) =>
+  domainRequest(`/api/setup-camera/${encodeURIComponent(product)}/${operation}`, payload);
 export const moduleCatalog = () => domainRequest("/api/modules");
 export const installModule = (id: string) => domainRequest(`/api/modules/${id}/install`, {});
 export const pauseModuleInstall = (id: string) => domainRequest(`/api/modules/${id}/pause`, {});
@@ -663,6 +670,17 @@ export async function userApi<T = any>(path: string, method = "GET", body?: unkn
 export const assetUrl = (path: string) => `${BASE}${path}`;
 export type RobotDisplay = {name: string; registered: boolean; image: string | null; last_check?: {at: number; repair_step?: number | null} | null; device: {id?: string; port?: string; calibration_dir?: string; cameras?: Record<string, unknown>}};
 
-export const setupHealth = (refresh = false) => domainRequest(`/api/setup-health/lerobot0.6.1?refresh=${refresh}`);
-export const startSetupCheck = (payload: unknown) => domainRequest('/api/setup-checks/lerobot0.6.1/start', payload);
+export const setupHealth = (refresh = false, product = SO101_ACT_RUNTIME) =>
+  domainRequest(`/api/setup-health/${encodeURIComponent(product)}?refresh=${refresh}`);
+export const startSetupCheck = (payload: unknown, product = SO101_ACT_RUNTIME) =>
+  domainRequest(`/api/setup-checks/${encodeURIComponent(product)}/start`, payload);
 export const setupCheckJob = (id: string, operation: 'status' | 'cancel') => domainRequest(`/api/setup-checks/jobs/${encodeURIComponent(id)}/${operation}`, {});
+
+export async function transcribeLocalClip(samples: ArrayBuffer, signal: AbortSignal): Promise<string> {
+  const r = await fetch(`${BASE}/api/operator/transcription`, {
+    method: "POST", headers: {"Content-Type": "application/octet-stream"}, body: samples, signal,
+  });
+  if (!r.ok) throw new Error(await detailOf(r));
+  const result = await r.json();
+  return result.transcript;
+}

@@ -55,19 +55,48 @@ def _write(path, value):
 def inspect_checkpoint(path, declared):
     root = Path(path).expanduser().resolve(strict=True)
     config = json.loads((root / "config.json").read_text(encoding="utf-8"))
-    if config.get("type") != "act":
-        raise ValueError("first release accepts native LeRobot ACT checkpoints")
+    if config.get("type") not in {"act", "smolvla"}:
+        raise ValueError("expected a supported native ACT or SmolVLA checkpoint")
     if config.get("output_features", {}).get("action", {}).get("shape") != [len(CHANNELS)]:
         raise ValueError("expected six standard position actions")
     if not declared:
         raise ValueError("confirm the standard course convention; shapes alone cannot establish units or order")
-    manifest = {"id": "inspection", "product": PRODUCT, "format": "lerobot-act", "sdk_version": "0.6.1",
+    manifest = {"id": "inspection", "product": PRODUCT, "format": "lerobot-" + config["type"], "sdk_version": "0.6.1",
                 "path": str(root), "state_names": list(CHANNELS), "action_names": list(CHANNELS),
                 "image_names": list(CAMERAS), "position_units": UNITS,
                 "input_features": config["input_features"], "inputs": config["input_features"],
                 "outputs": config["output_features"], "semantics_source": "user_standard_declaration"}
     validate_manifest(manifest)
     files = {"config.json", "model.safetensors", "policy_preprocessor.json", "policy_postprocessor.json"}
+    if config["type"] == "smolvla":
+        catalog = root / "task-instructions.json"
+        if not catalog.resolve(strict=True).is_relative_to(root):
+            raise ValueError("task catalog escapes the checkpoint directory")
+        tasks = json.loads(catalog.read_text(encoding="utf-8"))
+        if (not isinstance(tasks, list) or not tasks
+                or not all(isinstance(row, dict) and isinstance(row.get("instruction"), str)
+                           and row["instruction"].strip() == row["instruction"] and row["instruction"] for row in tasks)):
+            raise ValueError("task-instructions.json requires nonempty instruction strings")
+        instructions = [row["instruction"] for row in tasks]
+        if len(set(instructions)) != len(instructions):
+            raise ValueError("duplicate task instructions")
+        aliases = {}
+        for row in tasks:
+            alternatives = row.get("speech_aliases", [])
+            if not isinstance(alternatives, list) or not all(isinstance(x, str) and x.strip() for x in alternatives):
+                raise ValueError("speech aliases must be nonempty strings")
+            for name in [row["instruction"], *alternatives]:
+                key = name.strip().rstrip("。.!！?？").strip()
+                if not key or (key in aliases and aliases[key] != row["instruction"]):
+                    raise ValueError("speech aliases must identify one task")
+                aliases[key] = row["instruction"]
+        manifest["task_aliases"] = aliases
+        manifest["task_instructions"] = instructions
+        files.add(catalog.name)
+        backbone = root / "vlm-assets"
+        if not (backbone / "config.json").is_file():
+            raise ValueError("evaluated SmolVLA bundle requires local VLM and tokenizer assets")
+        files.update(str(file.relative_to(root)) for file in backbone.rglob("*") if file.is_file())
     # Processor configs refer to their tensor state. Preserve and fingerprint each
     # reference; do not require unrelated training logs or invent normalization.
     def references(value):
@@ -88,8 +117,19 @@ def inspect_checkpoint(path, declared):
             raise ValueError("processor references a file outside the checkpoint")
         with target.open("rb") as stream:
             hashes[name] = hashlib.file_digest(stream, "sha256").hexdigest()
+    if config["type"] == "smolvla":
+        from .handover import read_contract
+        return read_contract(root, manifest, hashes)
     manifest["sha256"] = hashes
     return manifest
+
+
+def require_bound_runtime(profile, manifest):
+    if manifest["format"] == "lerobot-smolvla":
+        bound = profile.get("buses", {}).get("real", {}).get("python")
+        # Two virtual environments can symlink to the same CPython executable.
+        if not bound or os.path.normcase(os.path.abspath(bound)) != os.path.normcase(os.path.abspath(sys.executable)):
+            raise ValueError("Save the selected SmolVLA runtime in SO-101 setup before importing or checking the policy")
 
 
 def artifact_stamp(manifest):
@@ -238,6 +278,7 @@ def _manage(operation, payload, home):
         manifest.update(id=policy_id, conditions=payload["conditions"])
         import yaml
         profile = yaml.safe_load(body_file.read_text(encoding="utf-8"))
+        require_bound_runtime(profile, manifest)
         if policy_id in profile.get("skills", {}) or record.exists():
             raise ValueError("policy ID already exists; import a new version with a new ID")
         if policy_id in {"read_state", "move_joints", "nudge_joints", "set_gripper", "wait_execution", "cancel_execution", "execution_status"}:
@@ -255,6 +296,9 @@ def _manage(operation, payload, home):
         artifact_files(manifest)
         if operation == "inspect":
             return {"ok": True, "manifest": manifest}
+        if manifest["format"] == "lerobot-smolvla":
+            import yaml
+            require_bound_runtime(yaml.safe_load(body_file.read_text(encoding="utf-8")), manifest)
         from nerv_runtime_sdk.policies import backend
         runner = backend(manifest["format"])(manifest, payload["device"])
         import numpy as np
@@ -265,10 +309,11 @@ def _manage(operation, payload, home):
         raw = {key: 0.0 for key in CHANNELS}
         raw.update({key: np.zeros((HEIGHT, WIDTH, 3), dtype=np.uint8) for key in CAMERAS})
         runner.reset()
-        action = runner.action(raw)
+        sample = {"task": manifest["task_instructions"][0]} if manifest.get("task_instructions") else {}
+        action = runner.action(raw, **sample)
         if (not isinstance(action, dict) or set(action) != set(CHANNELS)
                 or any(type(v) not in (int, float) or not math.isfinite(v) for v in action.values())):
-            raise ValueError("ACT must produce six finite standard position targets")
+            raise ValueError("Policy must produce six finite standard position targets")
         _write(record.with_name("check.json"), {"state": "loaded", "device": payload["device"],
                "checked_at": time.time(), "files": artifact_stamp(manifest), "inference": True,
                "observation_source": "synthetic_contract_probe", "hardware_verified": False})

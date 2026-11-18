@@ -73,6 +73,9 @@ class DeviceSession:
             raise
         self.robot = robot
         self.preparation = {"prepared_at": time.time(),
+            "camera_colors": {name: camera.color_mode.value for name, camera in camera_configs.items()},
+            "camera_convention": {name: {"type": "opencv", **{k: getattr(camera, k) for k in
+                ("width", "height", "fps", "fourcc", "rotation")}} for name, camera in camera_configs.items()},
             "calibration_sha256": hashlib.sha256(json.dumps(robot.calibration, sort_keys=True, default=str).encode()).hexdigest(),
             "camera_configuration_sha256": hashlib.sha256(json.dumps(cameras, sort_keys=True).encode()).hexdigest()}
         return self.preparation

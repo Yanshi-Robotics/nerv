@@ -114,6 +114,8 @@ G1 观测区分点射线与全身制动通行空间，提供本机关节／IMU �
 
 Linux、Windows、WSL 与 macOS 使用各自的依赖方案。Windows／WSL 硬件透传和 macOS 相机支持仍属实验性；当前锁定的 macOS Intel Host 组合没有兼容安装包。[安装指南](github-install.md) 与[验收说明](../../guides/release-acceptance.md) 分别说明平台包、仿真、策略推理和真机证据。
 
+SO-101 可接入经过递交评价的 SmolVLA 包。操作者在工具箱的机器人控制中核对语音原文和派发指令，确认后执行。离线模型、评价记录及接入步骤见[语音递交指南](../../guides/voice-handover.md)。
+
 ## 资产、策略与托管环境
 
 NERV 的 Python 环境、工具、缓存和已安装资源统一保存在 `NERV_HOME`，默认是 `~/.nerv`。Host、LeRobot、仿真和构建工具按依赖兼容性隔离，正式与预览渠道分别保存数据。安装和更新不会修改课程环境或系统 Python；USB 设备与 GPU 仍是共享硬件，需要明确占用关系。详见[环境管理](../../guides/environments.md)。

@@ -17,8 +17,9 @@ def installations():
             value = json.loads(record.read_text(encoding="utf-8"))
             if (isinstance(value, dict)
                     and all(isinstance(value.get(key), str) for key in ("provider", "python", "label"))
+                    and value.get("product", record.stem) == record.stem
                     and Path(value["python"]).is_file()):
-                result.append({**{key: value[key] for key in ("provider", "python", "label")},
+                result.append({"product": record.stem, **{key: value[key] for key in ("provider", "python", "label")},
                                **{key: value[key] for key in ('platform', 'version') if key in value}})
         except (ValueError, OSError, KeyError, TypeError):
             continue

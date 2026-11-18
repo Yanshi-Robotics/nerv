@@ -35,7 +35,7 @@ def report(product, refresh=False):
         ancestor = ancestor.parent
     writable = os.access(ancestor, os.W_OK)
     add('permissions', 'passed' if writable else 'unmet', 'installation_permissions', str(ancestor), 'system_settings')
-    installed = next((v for v in runtime_management.installations() if v['provider'] == product), None)
+    installed = next((v for v in runtime_management.installations() if v['product'] == product), None)
     device = None
     if installed:
         try:

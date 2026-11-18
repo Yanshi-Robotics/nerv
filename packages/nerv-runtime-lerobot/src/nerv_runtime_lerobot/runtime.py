@@ -11,6 +11,7 @@ import time
 from collections import deque
 import math
 import uuid
+import re
 import os
 
 from nerv_runtime_sdk.policies import backend
@@ -49,6 +50,7 @@ class LeRobotRuntime:
         self._io = self._device.io
         self._runner = None
         self._policy_id = ""
+        self._voice_confirmations = set()
         self._hold_writes = 0
         self._observations = deque(maxlen=64)  # Bounded receipts, not an image cache.
         self._sequence = 0
@@ -180,8 +182,20 @@ class LeRobotRuntime:
 
     def actions(self):
         empty = {"type": "object", "properties": {}, "additionalProperties": False}
-        result = self._primitive_actions() + [{"name": name, "description": spec["description"], "parameters": empty, "kind": "skill"}
-                  for name, spec in self.profile.configuration.get("skills", {}).items()]
+        result = self._primitive_actions()
+        for name, spec in self.profile.configuration.get("skills", {}).items():
+            instructions = self._artifacts.get(name, {}).get("task_instructions")
+            parameters = empty
+            if instructions:
+                parameters = {"type": "object", "properties": {"task": {
+                    "type": "string", "enum": instructions, "x-nerv-task-goal": True,
+                    "x-speech-aliases": self._artifacts[name].get("task_aliases", {})}},
+                    "required": ["task"], "additionalProperties": False}
+                parameters["properties"].update({
+                    "spoken_text": {"type": "string", "maxLength": 512, "x-operator-transcript": True},
+                    "confirmation_id": {"type": "string", "format": "uuid", "x-operator-transcript": True},
+                })
+            result.append({"name": name, "description": spec["description"], "parameters": parameters, "kind": "skill"})
         for name, description, properties, required, kind in [
             ("execution_status", "Read the current execution state; stopping is not proof of task success.", {}, [], "read"),
             ("wait_execution", "Wait briefly, then observe again to supervise the running skill.",
@@ -210,8 +224,34 @@ class LeRobotRuntime:
         if name not in self._artifacts:
             raise ValueError("unknown skill")
         from .policy import artifact_files
-        artifact_files(self._artifacts[name])
+        artifact = self._artifacts[name]
+        artifact_files(artifact)
+        instructions = artifact.get("task_instructions")
+        if instructions:
+            if artifact["execution"]["policy_device"] != self.settings["policy_device"]:
+                raise ValueError("selected inference device differs from the evaluated policy")
+            if self._device.preparation.get("camera_colors") != {"top": "rgb", "wrist": "rgb"}:
+                raise ValueError("evaluated policy expects two RGB cameras")
+            if artifact["camera_convention"] != self._device.preparation.get("camera_convention"):
+                raise ValueError("prepared camera views differ from the evaluated policy")
+            if set(args) not in ({"task"}, {"task", "spoken_text", "confirmation_id"}) or args.get("task") not in instructions:
+                raise ValueError("select exactly one registered task instruction")
+            if "spoken_text" in args:
+                transcript = args["spoken_text"]
+                if not isinstance(transcript, str) or len(transcript) > 512:
+                    raise ValueError("invalid operator transcript")
+                key = transcript.strip().rstrip("。.!！?？").strip()
+                if artifact.get("task_aliases", {}).get(key) != args["task"]:
+                    raise ValueError("transcript does not match the confirmed instruction")
+                confirmation_id = args["confirmation_id"]
+                if not isinstance(confirmation_id, str) or not re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", confirmation_id):
+                    raise ValueError("invalid operator confirmation")
+        elif args:
+            raise ValueError("this skill takes no arguments")
         with self._lifecycle:
+            confirmation = args.get("confirmation_id")
+            if confirmation and confirmation in self._voice_confirmations:
+                raise ValueError("this voice confirmation was already used")
             expected_token = self.dispatch.token()
             if self.execution.status()["running"]:
                 raise RuntimeError("another execution is still running")
@@ -220,26 +260,46 @@ class LeRobotRuntime:
             runner = self._runner
             runner.reset()
 
+            execution_config = artifact.get("execution", {})
+            rate = float(execution_config.get("control_rate_hz", self.settings["control_rate_hz"]))
+            duration = min(float(execution_config.get("duration_s", self.settings["max_runtime_s"])),
+                           float(self.settings["max_runtime_s"]))
+
             def operation(token, stop):
                 started = time.monotonic()
                 try:
                     while not stop.is_set():
                         tick = time.monotonic()
-                        if tick - started >= float(self.settings["max_runtime_s"]):
+                        if tick - started >= duration:
                             return {"reason": "time_limit", "task_success": None}
                         raw, _stamps = self._capture()
-                        action = runner.action(raw)
-                        if any(time.perf_counter() - stamp > float(self.settings["max_action_age_s"]) for stamp in _stamps.values()):
-                            raise TimeoutError("inference outlived its camera frame freshness limit")
+                        action = runner.action(raw, task=args["task"]) if instructions else runner.action(raw)
+                        if instructions:
+                            validate_action(action)
+                        def check_before_send():
+                            if stop.is_set() or time.monotonic() - started >= duration:
+                                raise TimeoutError("execution ended before the target could be sent")
+                            now = time.perf_counter()
+                            if any(now - stamp > float(self.settings["max_action_age_s"]) for stamp in _stamps.values()):
+                                raise TimeoutError("inference outlived its camera frame freshness limit")
                         with self._io:
-                            self._write(token, action)
-                        stop.wait(max(0, 1 / float(self.settings["control_rate_hz"]) - (time.monotonic() - tick)))
+                            if time.monotonic() - started >= duration:
+                                return {"reason": "time_limit", "task_success": None}
+                            self._write(token, action, check_before_send)
+                        stop.wait(max(0, 1 / rate - (time.monotonic() - tick)))
                     return {"reason": "stopped", "task_success": None}
                 finally:
                     runner.reset()
 
             with _control_guard():
                 state = self.execution.start(name, operation, expected_token=expected_token)
+                if confirmation:
+                    self._voice_confirmations.add(confirmation)
+            if instructions:
+                state = {**state, "task": args["task"], "policy_id": name,
+                         "checkpoint_sha256": artifact["sha256"]["model.safetensors"],
+                         "control_source": "confirmed_voice" if confirmation else "text",
+                         "spoken_text": args.get("spoken_text"), "confirmation_id": confirmation}
             return {"ok": True, "message": "Skill running; observe and supervise until completion or cancellation.",
                     "data": state}
 
@@ -342,14 +402,16 @@ class LeRobotRuntime:
             raw, stamps = self._capture()
             self._runner.reset()
             try:
-                action = self._runner.action(raw)
+                instructions = self._artifacts.get(self._policy_id, {}).get("task_instructions")
+                sample = {"task": instructions[0]} if instructions else {}
+                action = self._runner.action(raw, **sample)
                 validate_action(action)
                 return {"ok": True, "action": action, "device_write": False,
                         "camera_age_s": {k: time.perf_counter() - v for k, v in stamps.items()}}
             finally:
                 self._runner.reset()
 
-    def _send_recorded(self, action, kind="motion"):
+    def _send_recorded(self, action, kind="motion", check_before_send=None):
         receipt = {"requested": dict(action), "sent": None, "measured": None, "kind": kind,
                    "time": time.time(), "instance_id": self._instance}
         # Persist intent before device I/O; a process crash cannot look like no command.
@@ -359,6 +421,8 @@ class LeRobotRuntime:
                 stream.write(json.dumps(value, allow_nan=False) + "\n")
         record({**receipt, "phase": "requested"})
         try:
+            if check_before_send is not None:
+                check_before_send()
             receipt["sent"] = self._robot.send_action(action)
             receipt["adjusted"] = receipt["sent"] != action
             receipt["measured"] = self._positions()
@@ -370,10 +434,10 @@ class LeRobotRuntime:
             self._last_action = receipt
             record({**receipt, "phase": "result"})
 
-    def _write(self, token, action):
+    def _write(self, token, action, check_before_send=None):
         def write():
             self._device.validate_targets(action)
-            return self._send_recorded(action)
+            return self._send_recorded(action, check_before_send=check_before_send)
         return self.dispatch.write(token, write)
 
     def _primitive_actions(self):

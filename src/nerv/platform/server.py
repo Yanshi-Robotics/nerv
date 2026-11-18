@@ -289,12 +289,27 @@ def manage_runtime(body: RuntimeManagementIn, request: Request):
             raise HTTPException(400, str(error))
 
 
-def _setup_installation(provider):
+def _setup_installation(product, bound_python=None):
     from .runtime_management import installations
-    value = next((item for item in installations() if item["provider"] == provider), None)
+    from .module_jobs import _needs_repair
+    available = {item["product"]: item for item in installations()}
+    if bound_python is None:
+        value = available.get(product)
+    else:
+        value = next((item for item in available.values() if item["python"] == bound_python
+                      and product in (item["provider"], item["product"])), None)
+    if value and _needs_repair(value["product"], available):
+        raise HTTPException(409, "Repair the selected runtime before setup")
     if not value:
         raise HTTPException(409, "Install the device runtime first")
     return value
+
+
+@app.post("/api/operator/transcription")
+async def operator_transcription(request: Request):
+    """Only transcribe the bounded, operator-recorded clip. No execution authority."""
+    from .speech import transcribe_request
+    return await transcribe_request(request)
 
 
 @app.post("/api/operator/directories")
@@ -340,12 +355,18 @@ def setup_check_job(identifier: str, operation: str):
 
 @app.post("/api/setup/{provider}/{operation}")
 def adapter_setup(provider: str, operation: str, payload: dict):
-    installation = _setup_installation(provider)
+    bound = None
+    if operation in ("acceptance", "discover") and payload.get("robot"):
+        robot = nerv.registry.bodies.get(payload["robot"])
+        bound = robot.buses.get("real") if robot else None
+        if not bound:
+            raise HTTPException(409, "Select a robot with a registered real runtime")
+    installation = _setup_installation(provider, bound.python if bound else None)
     if operation == "acceptance":
         if payload.get("accepted") is not True:
             raise HTTPException(400, "Explicit supervised acceptance is required")
         body = nerv.registry.bodies.get(payload.get("robot"))
-        if not body or "real" not in body.buses or body.buses["real"].provider != provider:
+        if not body or "real" not in body.buses or body.buses["real"].provider != installation["provider"] or body.buses["real"].python != installation["python"]:
             raise HTTPException(400, "Select a device registered by this provider")
         nerv.launcher.supervised_acceptance = {(body.name, "real")}
         return {"ok": True, "verified": False}
@@ -415,7 +436,7 @@ def setup_camera(provider: str, operation: str, payload: dict):
         try:
             from .runtime_management import manage
             installation = _setup_installation(provider)
-            descriptor = manage(installation["python"], provider, "describe", {})
+            descriptor = manage(installation["python"], installation["provider"], "describe", {})
             module = descriptor.get("camera_preview_module")
             if not module:
                 raise ValueError("This adapter does not provide camera setup")

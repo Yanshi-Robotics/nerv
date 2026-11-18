@@ -2,9 +2,9 @@
 import { useEffect, useState, useRef } from "react";
 import {
   moduleCatalog,
-  setupHealth, startSetupCheck, setupCheckJob,
-  setupDevice,
-  setupCamera,
+  setupHealth as requestHealth, startSetupCheck as requestCheck, setupCheckJob,
+  setupDevice as requestDevice, setupCamera as requestCamera,
+  SO101_ACT_RUNTIME, SO101_SMOLVLA_RUNTIME,
   POLL_NODES_MS,
   type Registry,
 } from "@/lib/api";
@@ -61,17 +61,29 @@ const cameraDefault = (device: number): Camera => ({
 const field =
   "w-full rounded-lg border border-neutral-600 bg-neutral-900 p-2 text-sm";
 
-export default function RuntimeSetup({
-  registry,
-  onChanged,
-  onCreated,
-}: {
+type SetupProps = {
   registry: Registry | null;
   onChanged: () => void;
   onCreated?: (id: string) => void;
+};
+
+export default function RuntimeSetup(props: SetupProps) {
+  const [selection, setSelection] = useState({runtime: SO101_ACT_RUNTIME, step: 0});
+  return <SetupWizard key={selection.runtime} {...props} runtime={selection.runtime} initialStep={selection.step}
+    chooseRuntime={runtime => setSelection({runtime, step: 1})}/>;
+}
+
+function SetupWizard({registry, onChanged, onCreated, runtime, initialStep, chooseRuntime}: SetupProps & {
+  runtime: string;
+  initialStep: number;
+  chooseRuntime: (runtime: string) => void;
 }) {
+  const setupDevice = (operation: string, payload: Record<string, unknown> = {}) => requestDevice(operation, payload, runtime);
+  const setupCamera = (operation: string, payload: Record<string, unknown> = {}) => requestCamera(operation, payload, runtime);
+  const setupHealth = (refresh = false) => requestHealth(refresh, runtime);
+  const startSetupCheck = (payload: unknown) => requestCheck(payload, runtime);
   const { t } = useI18n();
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(initialStep);
   const [installed, setInstalled] = useState(false);
   const [data, setData] = useState<Discovery>({
     ports: [],
@@ -104,7 +116,7 @@ export default function RuntimeSetup({
           setInstalled(
             v.modules.some(
               (x: any) =>
-                x.id === "lerobot0.6.1" && x.installed && !x.needs_repair,
+                x.id === runtime && x.installed && !x.needs_repair,
             ),
           ),
         )
@@ -284,8 +296,18 @@ export default function RuntimeSetup({
           <a className="nerv-link ml-4" href="#settings/system">{t("System and installation")}</a>
           {health && <details className="text-sm"><summary>{t("Installation location")}</summary><p className="break-all">{health.installation_root}</p></details>}
         </div>}
+        {(step === 0 || step === 1 || step === 5) && (
+          <label className="form-label">{t("SO-101 runtime")}
+            <select className="form-field" value={runtime} disabled={busy || !!job || preview}
+              onChange={(event) => chooseRuntime(event.target.value)}>
+              <option value={SO101_ACT_RUNTIME}>SO-101 / LeRobot</option>
+              <option value={SO101_SMOLVLA_RUNTIME}>SO-101 / LeRobot + SmolVLA</option>
+            </select>
+            <span className="muted text-sm">{t("Saving the robot configuration binds this runtime to this profile. Use a separate preview profile to keep the existing robot binding.")}</span>
+          </label>
+        )}
         {step === 1 && (
-          <ModulesPanel only="lerobot0.6.1" onChanged={onChanged} />
+          <ModulesPanel only={runtime} onChanged={onChanged} />
         )}
         {step === 2 && (
           <div className="space-y-3">
