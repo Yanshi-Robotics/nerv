@@ -3,6 +3,7 @@
   "host": {"package": ".", "extras": "platform"},
   "sdk": "packages/nerv-runtime-sdk",
   "runtimes": {
-    "lerobot0.6.1": {"label": "Standard SO-101 / LeRobot", "package": "packages/nerv-runtime-lerobot"}
+    "lerobot0.6.1": {"label": "Standard SO-101 / LeRobot", "package": "packages/nerv-runtime-lerobot"},
+    "lerobot0.6.1-smolvla": {"label": "SO-101 / LeRobot + SmolVLA", "package": "packages/nerv-runtime-lerobot", "provider": "lerobot0.6.1", "extras": "smolvla", "verify_module": "nerv_runtime_lerobot.smolvla_install_check"}
   }
 }

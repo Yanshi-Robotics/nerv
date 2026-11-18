@@ -283,7 +283,7 @@ export default function MyRobot({
                       disabled={busy}
                       onClick={() =>
                         perform(async () => {
-                          await setupDevice("discover");
+                          await setupDevice("discover", product ? { robot: product.name } : {});
                         })
                       }
                     >

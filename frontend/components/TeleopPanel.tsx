@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import SpeechTask from "./SpeechTask";
 import { useI18n } from "@/lib/i18n";
 import {
   getPerception,
@@ -258,8 +259,8 @@ export default function TeleopPanel({ sessionId, armed, hasWorld, bodyTrust }: {
           <h3 className="mb-1.5 text-[10px] uppercase tracking-wide text-neutral-500">{g.label}</h3>
           <div className="space-y-2">
             {g.tools.map((tool) => (
-              <ToolCard key={tool.name} tool={tool} jointKeys={jointKeys} lines={lines[tool.name] ?? []}
-                running={running === tool.name} disabled={!!running} onRun={(args) => run(tool.name, args)} />
+              <ToolCard key={sessionId + tool.name} tool={tool} jointKeys={jointKeys} lines={lines[tool.name] ?? []}
+                running={running === tool.name} disabled={!!running || (!!tool.parameters?.properties?.task?.["x-nerv-task-goal"] && !armed)} onRun={(args) => run(tool.name, args)} />
             ))}
           </div>
         </section>
@@ -283,7 +284,7 @@ function initialValues(schema: JsonSchema): Record<string, FieldValue> {
     if (isKvObject(p)) out[k] = [];
     else if (p.type === "boolean") out[k] = typeof p.default === "boolean" ? p.default : false;
     else if (p.default !== undefined && p.default !== null) out[k] = p.default as string | number;
-    else if (p.enum && p.enum.length) out[k] = p.enum[0];
+    else if (p.enum && p.enum.length && !p["x-nerv-task-goal"]) out[k] = p.enum[0];
     else out[k] = "";
   }
   return out;
@@ -294,7 +295,7 @@ function ToolCard({ tool, jointKeys, lines, running, disabled, onRun }: {
 }) {
   const { t } = useI18n();
   const schema = tool.parameters ?? {};
-  const props = Object.fromEntries(Object.entries(schema.properties ?? {}).filter(([, field]) => !field["x-observation-field"]));
+  const props = Object.fromEntries(Object.entries(schema.properties ?? {}).filter(([, field]) => !field["x-observation-field"] && !field["x-operator-transcript"]));
   const required = new Set(schema.required ?? []);
   const [vals, setVals] = useState<Record<string, FieldValue>>(() => initialValues(schema));
   const [open, setOpen] = useState(false);
@@ -358,6 +359,10 @@ function ToolCard({ tool, jointKeys, lines, running, disabled, onRun }: {
         </button>
       </div>
 
+      {props.task?.["x-nerv-task-goal"] && props.task["x-speech-aliases"] && (
+        <SpeechTask aliases={props.task["x-speech-aliases"]} disabled={disabled}
+          onConfirm={(text, task, id) => onRun({task, spoken_text: text, confirmation_id: id})} />
+      )}
       {Object.keys(props).length > 0 && (
         <div className="mt-2 space-y-2">
           {Object.entries(props).map(([k, p]) => (
@@ -439,6 +444,7 @@ function Field({ id, name, schema, required, value, onChange, jointKeys, inputCl
       <div>
         {label}
         <select id={id} value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} className={`${inputCls} mt-1`}>
+          {schema["x-nerv-task-goal"] && <option value="" disabled>{t("Choose a task instruction")}</option>}
           {schema.enum.map((o) => <option key={String(o)} value={String(o)}>{String(o)}</option>)}
         </select>
       </div>

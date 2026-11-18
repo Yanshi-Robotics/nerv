@@ -31,4 +31,7 @@ for package in ("packages/nerv-runtime-sdk", "packages/nerv-runtime-lerobot", ".
 # so students need neither a compiler nor an unverified build during installation.
 subprocess.run([sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation", "--wheel-dir",
                 str(output), "feetech-servo-sdk==1.0.0"], cwd=root, check=True)
+# num2words, used by LeRobot SmolVLA, requires the source-only docopt 0.6.2.
+subprocess.run([sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation",
+                "--wheel-dir", str(output), "docopt==0.6.2"], cwd=root, check=True)
 subprocess.run([sys.executable, str(root / "scripts/bundle_release.py"), "--output", str(output)], cwd=root, check=True)

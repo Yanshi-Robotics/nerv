@@ -1,4 +1,4 @@
-"""Native ACT loading; no robot creation, connection or actuator writes."""
+"""Local native policy loading; no robot creation, connection or actuator writes."""
 from __future__ import annotations
 
 import hashlib
@@ -24,42 +24,59 @@ def artifact_files(manifest: dict):
     return root
 
 
-class ACTRunner:
+class NativeRunner:
+    model_type = "act"
+
     def __init__(self, manifest: dict, device: str):
         root = artifact_files(manifest)
         import torch
-        from lerobot.policies.act.configuration_act import ACTConfig
-        from lerobot.policies.act.modeling_act import ACTPolicy
-        from lerobot.policies.factory import make_pre_post_processors
-        config = ACTConfig.from_pretrained(str(root), local_files_only=True)
-        # A complete checkpoint contains its backbone. Training initialization
-        # weights must not trigger a separate torchvision download during import.
-        config.pretrained_backbone_weights = None
+        from lerobot.configs.policies import PreTrainedConfig
+        from lerobot.policies.factory import get_policy_class, make_pre_post_processors
+        config = PreTrainedConfig.from_pretrained(root, local_files_only=True)
+        registered = json.loads((root / "config.json").read_text(encoding="utf-8"))
+        if registered["type"] != self.model_type or registered["input_features"] != manifest["input_features"]:
+            raise ValueError("checkpoint does not match its registered input contract")
         config.device = device
-        self.policy = ACTPolicy.from_pretrained(
+        if self.model_type == "act":
+            config.pretrained_backbone_weights = None
+        overrides = {"device_processor": {"device": device}}
+        if self.model_type == "smolvla":
+            if config.adapt_to_pi_aloha or config.use_delta_joint_actions_aloha or (config.rtc_config and config.rtc_config.enabled):
+                raise ValueError("expected synchronous absolute SO-101 position actions")
+            # This exact execution setting is recorded in the evaluated deployment contract.
+            config.n_action_steps = manifest["n_action_steps"]
+            config.use_amp = manifest["execution"]["use_amp"]
+            if config.n_action_steps != 1:
+                raise ValueError("handover requires the evaluated one-step execution setting")
+            # Both upstream constructors open the VLM independently of local_files_only.
+            # Use the frozen copies that were fingerprinted with this evaluated bundle.
+            config.vlm_model_name = str(root / "vlm-assets")
+            overrides["tokenizer_processor"] = {"tokenizer_name": config.vlm_model_name}
+        self.policy = get_policy_class(self.model_type).from_pretrained(
             str(root), config=config, local_files_only=True, strict=True)
-        self.policy.to(device).eval()
+        self.policy.eval()
         self.pre, self.post = make_pre_post_processors(
             self.policy.config, pretrained_path=str(root),
-            preprocessor_overrides={"device_processor": {"device": device}})
+            preprocessor_overrides=overrides)
         self.device = torch.device(device)
         self.manifest = manifest
-        config = json.loads((root / "config.json").read_text(encoding="utf-8"))
-        if config["type"] != "act" or config["input_features"] != manifest["input_features"]:
-            raise ValueError("checkpoint does not match registered ACT input contract")
 
     def reset(self):
         self.policy.reset()
         self.pre.reset()
         self.post.reset()
 
-    def action(self, raw: dict):
+    def _frame(self, raw):
         import numpy as np
-        import torch
-        from lerobot.policies.utils import prepare_observation_for_inference
         frame = {"observation.state": np.asarray([raw[key] for key in self.manifest["state_names"]], dtype=np.float32)}
         for key in self.manifest["image_names"]:
             frame[f"observation.images.{key}"] = raw[key]
+        return frame
+
+    def action(self, raw: dict):
+        import torch
+        from lerobot.policies.utils import prepare_observation_for_inference
+        frame = self._frame(raw)
         with torch.inference_mode():
             inputs = prepare_observation_for_inference(frame, self.device)
             action = self.post(self.policy.select_action(self.pre(inputs))).squeeze(0).cpu()
@@ -71,3 +88,30 @@ class ACTRunner:
     def close(self):
         self.reset()
         self.policy = self.pre = self.post = None
+
+
+class ACTRunner(NativeRunner):
+    """Existing language-free ACT backend."""
+
+
+class SmolVLARunner(NativeRunner):
+    """One immutable language instruction per supervised execution."""
+    model_type = "smolvla"
+
+    def __init__(self, manifest, device):
+        super().__init__(manifest, device)
+        from lerobot.rollout.inference.sync import SyncInferenceEngine
+        names = manifest["action_names"]
+        self.engines = {task: SyncInferenceEngine(
+            self.policy, self.pre, self.post, {"action": {"names": names}}, names,
+            task, device, manifest["execution"]["robot_type"]) for task in manifest["task_instructions"]}
+
+    def action(self, raw: dict, *, task):
+        if task not in self.engines:
+            raise ValueError("select a registered task instruction")
+        values = self.engines[task].get_action(self._frame(raw)).tolist()
+        return dict(zip(self.manifest["action_names"], values, strict=True))
+
+    def close(self):
+        self.engines.clear()
+        super().close()

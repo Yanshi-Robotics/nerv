@@ -293,7 +293,10 @@ class RobotTasks:
                 native = state["scheme"]["actions"][0]
                 wire = next(name for name, route in turn._routes.items() if route[0] == "body" and route[2].name == native)
                 turn.observe()
-                result = turn.call_tool(CallTool(uuid.uuid4().hex, wire, {}))
+                fields = turn._routes[wire][2].parameters.get("properties", {})
+                arguments = {key: state["goal"] for key, field in fields.items()
+                             if field.get("x-nerv-task-goal") is True}
+                result = turn.call_tool(CallTool(uuid.uuid4().hex, wire, arguments))
                 if not result.ok:
                     raise RuntimeError(result.message)
                 execution = robot.post("/executions/status")

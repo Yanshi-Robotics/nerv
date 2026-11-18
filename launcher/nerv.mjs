@@ -193,16 +193,18 @@ export async function main(args = process.argv.slice(2)) {
     try { mkdirSync(lock); } catch { throw new Error(`Installation locked: ${lock}. Wait for the other installer. After a crashed installer, remove only this empty lock directory before retrying.`); }
     try {
       if (!existsSync(python)) run("uv", ["venv", "--python", products.python, directory], options);
-      const target = resolve(root, source) + (device ? "" : `[${products.host.extras}]`);
+      const extras = device ? products.runtimes[provider].extras : products.host.extras;
+      const target = resolve(root, source) + (extras ? `[${extras}]` : "");
       run("uv", ["pip", "install", "--python", python, resolve(root, products.sdk), target], options);
       run("uv", ["pip", "check", "--python", python], options);
-      writeFileSync(receipt, JSON.stringify({digest, provider, python, installed_at: new Date().toISOString()}));
+      if (device && products.runtimes[provider].verify_module) run(python, ["-m", products.runtimes[provider].verify_module], options);
+      writeFileSync(receipt, JSON.stringify({digest, product: provider, provider: products.runtimes[provider]?.provider || provider, python, installed_at: new Date().toISOString()}));
     } finally { rmSync(lock, {recursive: true}); }
   }
   if (device) {
     const registry = join(dataHome, "runtimes");
     mkdirSync(registry, {recursive: true});
-    const record = {provider, python, digest, label: products.runtimes[provider].label};
+    const record = {product: provider, provider: products.runtimes[provider].provider || provider, python, digest, label: products.runtimes[provider].label};
     writeFileSync(join(registry, `${provider}.json`), JSON.stringify(record));
     console.log(`Runtime installed without connecting hardware.\n${python}`);
     return;

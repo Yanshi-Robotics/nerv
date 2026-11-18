@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=paths.ENV_FILE, env_file_encoding="utf-8",
                                       extra="ignore")
 
+    asr_python: str = Field("", validation_alias="NERV_ASR_PYTHON", description="Optional local faster-whisper interpreter")
+    asr_model: str = Field("", validation_alias="NERV_ASR_MODEL", description="Optional local CTranslate2 ASR model directory")
+
     # ---- turn loop ----
     max_steps: int = Field(60, validation_alias="NERV_MAX_STEPS", ge=1,
                            description="Steps per turn; a seatbelt, not a metronome.")
@@ -102,6 +105,8 @@ class Settings(BaseSettings):
 
 
 _settings = Settings()
+ASR_PYTHON = _settings.asr_python
+ASR_MODEL = _settings.asr_model
 
 MAX_STEPS = _settings.max_steps
 TURN_TIME_BUDGET_S = _settings.turn_time_budget_s

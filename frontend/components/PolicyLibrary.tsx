@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { setupDevice } from "@/lib/api";
+import { setupDevice, SO101_ACT_RUNTIME, SO101_SMOLVLA_RUNTIME } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import DirectoryPicker from "./DirectoryPicker";
 import HubPolicies from "./HubPolicies";
@@ -22,11 +22,17 @@ export default function PolicyLibrary({
   const [device, setDevice] = useState("cpu"),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
-  const refresh = () =>
-    setupDevice("policies").then((v) => setPolicies(v.policies));
+  const runtime = format === 'smolvla' ? SO101_SMOLVLA_RUNTIME : SO101_ACT_RUNTIME;
+  const refresh = () => setupDevice("policies", {}, runtime).then(v => setPolicies(v.policies));
   useEffect(() => {
-    refresh().catch((e) => setError(e.message));
-  }, []);
+    let current = true;
+    setError("");
+    setPolicies([]);
+    if (format !== 'onnx') setupDevice("policies", {}, runtime)
+      .then(v => { if (current) setPolicies(v.policies); })
+      .catch(e => { if (current) setError(e.message); });
+    return () => { current = false; };
+  }, [format, runtime]);
   async function perform(fn: () => Promise<unknown>) {
     setBusy(true);
     setError("");
@@ -49,16 +55,16 @@ export default function PolicyLibrary({
       </p>
       <label className="form-label">{t('Policy format')}
         <select className="form-field" value={format} onChange={e => setFormat(e.target.value)}>
-          <option value="act">LeRobot ACT</option><option value="onnx">ONNX</option>
+          <option value="act">LeRobot ACT</option><option value="smolvla">SmolVLA · SO-101</option><option value="onnx">ONNX</option>
         </select>
       </label>
-      <HubPolicies format={format} onChoose={path => setDraft(value => ({...value, path}))}/>
+      {format !== "smolvla" && <HubPolicies format={format} onChoose={path => setDraft(value => ({...value, path}))}/>}
       {format === 'onnx' ? <MotionPolicies source={draft.path}/> : <>
       <h2>{t("Imported policies")}</h2>
       {!policies.length && (
         <p className="muted">{t("No policies imported yet.")}</p>
       )}
-      {policies.map((p) => (
+      {policies.filter(p => (p.format === 'lerobot-smolvla') === (format === 'smolvla')).map((p) => (
         <article className="settings-row" key={p.id}>
           <div>
             <b>{p.id}</b>
@@ -75,7 +81,7 @@ export default function PolicyLibrary({
             className="nerv-control action"
             disabled={busy}
             onClick={() =>
-              perform(() => setupDevice("check", { id: p.id, device }))
+              perform(() => setupDevice("check", { id: p.id, device }, runtime))
             }
           >
             {t("Check")}
@@ -136,8 +142,8 @@ export default function PolicyLibrary({
             }
             onClick={() =>
               perform(async () => {
-                await setupDevice("import", draft);
-                await setupDevice("check", { id: draft.id, device });
+                await setupDevice("import", draft, runtime);
+                await setupDevice("check", { id: draft.id, device }, runtime);
               })
             }
           >

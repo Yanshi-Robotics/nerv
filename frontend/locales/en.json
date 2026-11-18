@@ -8,6 +8,16 @@
     ]
   },
   "strings": {
+    "Choose a task instruction": "Choose a task instruction",
+    "No speech recognized": "No speech recognized",
+    "Confirm voice instruction": "Confirm voice instruction",
+    "No matching instruction": "No matching instruction",
+    "Policy instruction": "Policy instruction",
+    "Recognized speech": "Recognized speech",
+    "Opening microphone": "Opening microphone",
+    "Transcribing locally": "Transcribing locally",
+    "Release to transcribe": "Release to transcribe",
+    "Hold to speak": "Hold to speak",
     " — one chain showing what the brain saw, thought, and called.": " — one chain showing what the brain saw, thought, and called.",
     "(I have taken a good many steps on this without finishing, so I am pausing here. Say \"continue\" and I will carry on.)": "(I have taken a good many steps on this without finishing, so I am pausing here. Say \"continue\" and I will carry on.)",
     "(No signals yet. Send a message on the main screen and the whole chain shows up here.)": "(No signals yet. Send a message on the main screen and the whole chain shows up here.)",
@@ -1204,6 +1214,8 @@
     "Internal Agent settings retired": "Internal Agent settings retired",
     "External Agents manage their own models, credentials and context. NERV Brain Core provides observations, control and execution records.": "External Agents manage their own models, credentials and context. NERV Brain Core provides observations, control and execution records.",
     "Historical configuration is preserved. It does not authorize new tasks.": "Historical configuration is preserved. It does not authorize new tasks.",
-    "Brain instance": "Brain instance"
+    "Brain instance": "Brain instance",
+    "SO-101 runtime": "SO-101 runtime",
+    "Saving the robot configuration binds this runtime to this profile. Use a separate preview profile to keep the existing robot binding.": "Saving the robot configuration binds this runtime to this profile. Use a separate preview profile to keep the existing robot binding."
   }
 }

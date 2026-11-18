@@ -76,9 +76,13 @@ def bundle(output=None):
     motor_driver = next(OUT.glob("feetech_servo_sdk-1.0.0-*.whl")).name
     canonical_wheel(OUT / motor_driver, OUT / motor_driver)
     names["feetech_servo_sdk"] = motor_driver
+    docopt = next(OUT.glob("docopt-0.6.2-*.whl")).name
+    canonical_wheel(OUT / docopt, OUT / docopt)
+    names["docopt"] = docopt
     products = {
         "host": {"label": "NERV", "packages": [sdk, host], "extras": {host: "[platform]"}, "files": [sdk, host]},
         "lerobot0.6.1": {"label": "SO-101 / LeRobot", "provider": "lerobot0.6.1", "packages": [sdk, device], "files": [sdk, device, motor_driver], "verify_module": "nerv_runtime_lerobot.install_check"},
+        "lerobot0.6.1-smolvla": {"label": "SO-101 / LeRobot + SmolVLA", "provider": "lerobot0.6.1", "packages": [sdk, device], "extras": {device: "[smolvla]"}, "files": [sdk, device, motor_driver, docopt], "verify_module": "nerv_runtime_lerobot.smolvla_install_check"},
         "so101-sim": {"label": "SO-101 Simulation", "provider": "so101-sim", "packages": [sdk, host], "extras": {host: "[sim]"}, "archive": archive.name, "files": [sdk, host, archive.name]},
     }
     # Re-resolve only when explicitly requested; normal rebuilds preserve the
@@ -86,13 +90,17 @@ def bundle(output=None):
     import subprocess
     for product, lockname, requirement in (("host", "host", f"nerv[platform]=={__version__}"),
             ("so101-sim", "sim", f"nerv[sim]=={__version__}"),
-            ("lerobot0.6.1", "real", f"nerv-runtime-lerobot=={versions['nerv_runtime_lerobot']}")):
+            ("lerobot0.6.1", "real", f"nerv-runtime-lerobot=={versions['nerv_runtime_lerobot']}"),
+            ("lerobot0.6.1-smolvla", "real-smolvla", f"nerv-runtime-lerobot[smolvla]=={versions['nerv_runtime_lerobot']}")):
         source = OUT / f"{lockname}.in"
         source.write_text(requirement + "\n")
         import os
         env = dict(os.environ, UV_CACHE_DIR=os.environ.get("UV_CACHE_DIR", str(OUT / "uv-cache")), UV_CREDENTIALS_DIR=str(OUT / "uv-credentials"))
+        constraints = [ROOT / "release/constraints" / f"{lockname}.txt"]
+        if lockname == "real-smolvla":
+            constraints.insert(0, ROOT / "release/constraints/real.txt")
         subprocess.run(["uv", "pip", "compile", str(source), "--universal", "--python-version", "3.12",
-                       "--constraint", str(ROOT / "release/constraints" / f"{lockname}.txt"),
+                       *(arg for path in constraints for arg in ("--constraint", str(path))),
                        "--generate-hashes", "--no-header", "--no-annotate", "--find-links", str(OUT),
                        "--output-file", str(OUT / f"{lockname}.lock")], check=True, env=env, stdout=subprocess.DEVNULL)
         # uv may retain a same-version local wheel hash from the previous build.

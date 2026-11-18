@@ -29,6 +29,16 @@ export const LOCALES: Record<string, Locale> = {
       ]
     },
     "strings": {
+      "Choose a task instruction": "Choose a task instruction",
+      "No speech recognized": "No speech recognized",
+      "Confirm voice instruction": "Confirm voice instruction",
+      "No matching instruction": "No matching instruction",
+      "Policy instruction": "Policy instruction",
+      "Recognized speech": "Recognized speech",
+      "Opening microphone": "Opening microphone",
+      "Transcribing locally": "Transcribing locally",
+      "Release to transcribe": "Release to transcribe",
+      "Hold to speak": "Hold to speak",
       " — one chain showing what the brain saw, thought, and called.": " — one chain showing what the brain saw, thought, and called.",
       "(I have taken a good many steps on this without finishing, so I am pausing here. Say \"continue\" and I will carry on.)": "(I have taken a good many steps on this without finishing, so I am pausing here. Say \"continue\" and I will carry on.)",
       "(No signals yet. Send a message on the main screen and the whole chain shows up here.)": "(No signals yet. Send a message on the main screen and the whole chain shows up here.)",
@@ -1225,7 +1235,9 @@ export const LOCALES: Record<string, Locale> = {
       "Internal Agent settings retired": "Internal Agent settings retired",
       "External Agents manage their own models, credentials and context. NERV Brain Core provides observations, control and execution records.": "External Agents manage their own models, credentials and context. NERV Brain Core provides observations, control and execution records.",
       "Historical configuration is preserved. It does not authorize new tasks.": "Historical configuration is preserved. It does not authorize new tasks.",
-      "Brain instance": "Brain instance"
+      "Brain instance": "Brain instance",
+      "SO-101 runtime": "SO-101 runtime",
+      "Saving the robot configuration binds this runtime to this profile. Use a separate preview profile to keep the existing robot binding.": "Saving the robot configuration binds this runtime to this profile. Use a separate preview profile to keep the existing robot binding."
     }
   },
   "zh": {
@@ -1238,6 +1250,16 @@ export const LOCALES: Record<string, Locale> = {
       ]
     },
     "strings": {
+      "Choose a task instruction": "选择任务指令",
+      "No speech recognized": "未识别到语音",
+      "Confirm voice instruction": "确认并派发语音指令",
+      "No matching instruction": "没有匹配的指令",
+      "Policy instruction": "策略指令",
+      "Recognized speech": "识别原文",
+      "Opening microphone": "正在打开麦克风",
+      "Transcribing locally": "正在本地识别",
+      "Release to transcribe": "松开识别",
+      "Hold to speak": "按住说话",
       " — one chain showing what the brain saw, thought, and called.": "——「大脑看到什么、想了什么、调了什么」一条链看全。",
       "(I have taken a good many steps on this without finishing, so I am pausing here. Say \"continue\" and I will carry on.)": "（这件事我已经走了不少步还没做完，先停在这里。说「继续」我就接着做。）",
       "(No signals yet. Send a message on the main screen and the whole chain shows up here.)": "（还没有信号。在主界面发一条消息，整条链就会出现在这里。）",
@@ -2434,7 +2456,9 @@ export const LOCALES: Record<string, Locale> = {
       "Internal Agent settings retired": "内部 Agent 设置已退役",
       "External Agents manage their own models, credentials and context. NERV Brain Core provides observations, control and execution records.": "外部 Agent 自行管理模型、凭据和上下文。NERV Brain Core 提供观测、控制和执行记录。",
       "Historical configuration is preserved. It does not authorize new tasks.": "历史配置继续保留，不会据此授权新任务。",
-      "Brain instance": "Brain 实例"
+      "Brain instance": "Brain 实例",
+      "SO-101 runtime": "SO-101 运行环境",
+      "Saving the robot configuration binds this runtime to this profile. Use a separate preview profile to keep the existing robot binding.": "保存机器人配置后，当前配置档会使用所选运行环境。如需保留原机器人绑定，请使用独立的预览配置档。"
     }
   }
 };

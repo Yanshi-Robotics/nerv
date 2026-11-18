@@ -114,6 +114,8 @@ Standard SO-101 setup checks the computer, installs the runtime, identifies a fo
 
 Linux, Windows, WSL and macOS use separate dependency plans. Windows/WSL hardware passthrough and macOS camera support remain experimental. The current locked macOS Intel Host combination has no compatible package. The [installation guide](guides/github-install.md) and [acceptance guide](guides/release-acceptance.md) distinguish platform package checks, simulation, policy inference and hardware evidence.
 
+The evaluated SmolVLA handover adapter accepts a confirmed text or microphone instruction in Robot controls. Setup, the deployment evidence contract and operator steps are in the [spoken handover guide](guides/voice-handover.md).
+
 ## Assets, policies and managed environments
 
 NERV keeps its managed Python environments, tools, cache and installed resources under `NERV_HOME`, normally `~/.nerv`. Host, LeRobot, simulation and build tools are isolated where dependencies differ. Stable and preview keep separate channel data. Neither installation nor updates modify a course environment or system Python; shared USB devices and GPUs still require coordinated ownership. See [environment management](guides/environments.md).

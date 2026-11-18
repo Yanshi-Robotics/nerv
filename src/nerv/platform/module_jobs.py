@@ -64,7 +64,7 @@ def jobs():
 
 def catalog():
     from .runtime_management import installations
-    installed = {r["provider"]: r for r in installations()}
+    installed = {r["product"]: r for r in installations()}
     current_jobs = jobs()
     manifest, _ = installation.read_manifest()
     plans = {key: install_plan.describe(installation.home(), manifest, key, system_facts())
@@ -94,7 +94,13 @@ def _needs_repair(key, installed):
         if not receipt.is_file():
             return True
         verified = json.loads(receipt.read_text(encoding="utf-8"))
-        if verified.get("python") != record["python"]:
+        # Before variants existed, the provider name was the product name.
+        # A newer variant must name itself in both the pointer and its receipt.
+        provider = record.get("provider", key)
+        if (record.get("product", provider) != key or verified.get("product", provider) != key
+                or verified.get("provider", key) != provider
+                or verified.get("python") != record["python"]
+                or verified.get("digest") != record.get("digest")):
             return True
         if record.get("environment_id"):
             if verified.get("environment_id") != record["environment_id"]:
