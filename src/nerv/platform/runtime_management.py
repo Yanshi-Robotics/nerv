@@ -19,11 +19,19 @@ def installations():
                     and all(isinstance(value.get(key), str) for key in ("provider", "python", "label"))
                     and value.get("product", record.stem) == record.stem
                     and Path(value["python"]).is_file()):
-                result.append({"product": record.stem, **{key: value[key] for key in ("provider", "python", "label")},
-                               **{key: value[key] for key in ('platform', 'version') if key in value}})
+                item = {key: value[key] for key in ("provider", "python", "label", "platform", "version") if key in value}
+                # Legacy discovery accepts arbitrary filenames. Only the original
+                # same-name provider or an explicitly named product is a setup choice.
+                if value.get("product", value["provider"]) == record.stem:
+                    item["product"] = record.stem
+                result.append(item)
         except (ValueError, OSError, KeyError, TypeError):
             continue
     return result
+
+
+def installed_products():
+    return {item["product"]: item for item in installations() if "product" in item}
 
 
 def check_interpreter(python):

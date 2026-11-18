@@ -63,8 +63,8 @@ def jobs():
 
 
 def catalog():
-    from .runtime_management import installations
-    installed = {r["product"]: r for r in installations()}
+    from .runtime_management import installed_products
+    installed = installed_products()
     current_jobs = jobs()
     manifest, _ = installation.read_manifest()
     plans = {key: install_plan.describe(installation.home(), manifest, key, system_facts())

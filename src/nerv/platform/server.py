@@ -290,15 +290,15 @@ def manage_runtime(body: RuntimeManagementIn, request: Request):
 
 
 def _setup_installation(product, bound_python=None):
-    from .runtime_management import installations
+    from .runtime_management import installed_products
     from .module_jobs import _needs_repair
-    available = {item["product"]: item for item in installations()}
+    available = installed_products()
     if bound_python is None:
         value = available.get(product)
     else:
         value = next((item for item in available.values() if item["python"] == bound_python
                       and product in (item["provider"], item["product"])), None)
-    if value and _needs_repair(value["product"], available):
+    if _needs_repair(value["product"] if value else product, available):
         raise HTTPException(409, "Repair the selected runtime before setup")
     if not value:
         raise HTTPException(409, "Install the device runtime first")
