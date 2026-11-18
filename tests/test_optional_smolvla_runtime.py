@@ -58,6 +58,22 @@ def test_uninstalled_variant_never_resolves_to_base(tmp_path, monkeypatch):
         server._setup_installation(SMOL)
 
 
+def test_legacy_discovery_alias_cannot_mask_bound_act_or_register_a_variant(tmp_path, monkeypatch):
+    from nerv.platform import server
+    monkeypatch.setattr(paths, "NERV_HOME", str(tmp_path))
+    monkeypatch.setattr(installation, "home", lambda: tmp_path)
+    act = pointer(tmp_path, ACT, legacy=True)
+    directory = tmp_path / "runtimes"
+    legacy = {"provider": ACT, "label": "Legacy alias", "python": str(act)}
+    for name in ("00-legacy-alias", SMOL):
+        (directory / f"{name}.json").write_text(json.dumps(legacy))
+    assert runtime_management.installations().count(legacy) == 2
+    assert set(runtime_management.installed_products()) == {ACT}
+    assert server._setup_installation(ACT, str(act))["product"] == ACT
+    with pytest.raises(server.HTTPException, match="Repair"):
+        server._setup_installation(SMOL)
+
+
 def test_optional_pointer_cannot_use_legacy_act_receipt(tmp_path, monkeypatch):
     from nerv.platform import server
     monkeypatch.setattr(paths, "NERV_HOME", str(tmp_path))
