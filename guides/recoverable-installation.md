@@ -72,3 +72,9 @@ These rows describe artifact availability. They do not raise the hardware suppor
 ## Validation limits
 
 Platform dependency resolution, installation checks and hardware acceptance are separate results. A resolved Windows or macOS plan does not establish camera, USB or motor support. CUDA metadata compatibility does not establish successful GPU inference. Real device connection and movement remain operator actions. Read the candidate's validation report before using it for acceptance.
+
+## Private backup storage
+
+The optional `NERV_BACKUP_ROOT` environment variable or `backup-location.json` in NERV Home can select an absolute private archive root. The JSON uses `schema: 1`, `archive_root`, and an optional single-directory `project` label. Snapshots use `YYYY-MM-DD/project-and-home-id/snapshot-id`, keeping different installations isolated. Existing layouts remain the default when unconfigured.
+
+Migrated snapshots outside the old backup root require exact `migrated_snapshots` name-to-path ownership receipts in that same private configuration. This does not authorize snapshots from another installation. Updating source does not replace an installed release; use the normal authorized installation workflow before relying on the new option.

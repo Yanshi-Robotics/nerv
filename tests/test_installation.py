@@ -392,3 +392,43 @@ def test_corrupt_history_snapshot_fails_before_moving_live_data(tmp_path, monkey
     with pytest.raises(ValueError, match='verification'):
         i._restore(snapshot)
     assert original.read_text() == 'original'
+
+
+def test_private_archive_backup_routing_and_ownership_isolation(tmp_path, monkeypatch):
+    home_a = tmp_path / 'home-a'
+    home_b = tmp_path / 'home-b'
+    archive = tmp_path / 'archive'
+    for d in (home_a, home_b, archive):
+        d.mkdir()
+    i.write_json(home_a / 'backup-location.json', {'schema': 1, 'archive_root': str(archive), 'project': 'NERV'})
+    i.write_json(home_b / 'backup-location.json', {'schema': 1, 'archive_root': str(archive), 'project': 'NERV'})
+
+    monkeypatch.setenv('NERV_HOME', str(home_a))
+    sample = home_a / 'memory/sessions/s1.json'
+    sample.parent.mkdir(parents=True)
+    sample.write_text('state-a')
+    snap_a = i._snapshot()
+    assert snap_a.is_relative_to(archive)
+    sample.write_text('mutated-a')
+    i._restore(snap_a, interrupted=False)
+    assert sample.read_text() == 'state-a'
+
+    # A different installation sharing the same archive root cannot restore home_a's snapshot.
+    monkeypatch.setenv('NERV_HOME', str(home_b))
+    with pytest.raises(ValueError, match='belong to this NERV installation'):
+        i._restore(snap_a, interrupted=False)
+
+    # Exact migrated_snapshots receipt authorizes an explicitly mapped archive directory.
+    migrated = archive / 'legacy/moved-snap'
+    migrated.parent.mkdir(parents=True)
+    migrated.mkdir()
+    i.write_json(migrated / 'snapshot.json', {'paths': list(i.RESTORE_PATHS), 'schema': 1, 'rollback_depth': 1})
+    i.write_json(home_b / 'backup-location.json', {
+        'schema': 1, 'archive_root': str(archive), 'project': 'NERV',
+        'migrated_snapshots': {'moved-snap': str(migrated)},
+    })
+    assert i._resolve_recovery_snapshot(home_b, migrated) == migrated.resolve()
+    unmapped = archive / 'legacy/other-snap'
+    unmapped.mkdir()
+    with pytest.raises(ValueError, match='belong to this NERV installation'):
+        i._resolve_recovery_snapshot(home_b, unmapped)

@@ -72,3 +72,9 @@ nerv runtime cancel JOB_ID
 ## 验证范围
 
 平台依赖解析、软件安装检查和实机验收是不同结果。Windows 或 macOS 清单可解析，不代表相机、USB 和电机已经验收；CUDA 元数据兼容不代表 GPU 推理已经成功。真实设备连接和动作仍由操作者执行，验收前应查看对应候选包的验证报告。
+
+## 私有备份存储位置
+
+可通过 `NERV_BACKUP_ROOT` 环境变量，或 NERV Home 内的 `backup-location.json` 指定绝对私有归档根目录。JSON 使用 `schema: 1`、`archive_root` 和可选的单目录名 `project`。快照按 `YYYY-MM-DD/项目名与安装标识/快照编号` 存放，不同安装保持隔离；未配置时保留原位置。
+
+迁移后位于旧根目录之外的快照，须在该私有配置的 `migrated_snapshots` 中逐项登记名称与中央路径，不能借此接受其他安装的快照。修改开发源码不会替换已安装版本；新选项需在后续获授权的正常安装流程生效。
