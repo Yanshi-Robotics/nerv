@@ -23,7 +23,7 @@ def read_contract(root, manifest, model_hashes):
         if not value:
             raise ValueError(f"invalid evaluated handover contract: {message}")
 
-    require(contract.get("schema_version") == 1 and contract.get("protocol") == "handover-v2"
+    require(contract.get("schema_version") == 1 and contract.get("protocol") in ("handover-v2", "handover-v3")
             and contract.get("evaluation_protocol") == "handover66"
             and contract.get("policy_type") == "smolvla" and contract.get("n_action_steps") == 1,
             "task, policy or execution mode")
@@ -64,6 +64,10 @@ def read_contract(root, manifest, model_hashes):
         require(type(execution.get(key)) in (int, float) and math.isfinite(execution[key])
                 and execution[key] > 0, key)
     training = records["training"]
+    if contract["protocol"] == "handover-v3":
+        require(all(type(training.get(k)) is int and training[k] >= 3
+                    for k in ("training_episodes", "development_episodes")),
+                "reviewed membership for three snacks in both partitions")
     require(training.get("protocol") == contract["protocol"]
             and all(type(training.get(k)) is int and training[k] > 0 for k in ("training_updates", "checkpoint_step"))
             and training["checkpoint_step"] <= training["training_updates"], "training receipt")

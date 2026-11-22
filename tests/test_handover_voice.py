@@ -181,3 +181,88 @@ def test_expiry_during_target_validation_prevents_native_send(tmp_path, monkeypa
     assert result not in writes
     records = [json.loads(line) for line in runtime._action_log.read_text().splitlines()]
     assert any(r["sent"] is None and "before the target" in r.get("error", "") for r in records)
+
+
+def test_handover_v3_contract_requires_three_snack_partition_membership(tmp_path):
+    import hashlib
+    from nerv_runtime_lerobot.handover import read_contract
+
+    root = tmp_path / "bundle"
+    (root / "evidence").mkdir(parents=True)
+    snacks = [{"id": s, "instruction": f"give {s}"} for s in ("mahua", "nangua", "guoren")]
+    (root / "task-instructions.json").write_text(json.dumps(snacks))
+    (root / "model.safetensors").write_bytes(b"weights")
+    model_hashes = {
+        "model.safetensors": hashlib.sha256(b"weights").hexdigest(),
+        "task-instructions.json": hashlib.sha256((root / "task-instructions.json").read_bytes()).hexdigest(),
+    }
+    hex64 = "a" * 64
+    cameras = {"top": {"width": 640, "height": 480, "fps": 30, "rotation": 0},
+               "wrist": {"width": 640, "height": 480, "fps": 30, "rotation": 180}}
+    expected = {"static": 4, "delayed": 2, "move_lateral": 3, "move_depth": 3, "no_hand": 2,
+                "withdraw_before_grasp": 2, "withdraw_after_lift": 2,
+                "withdraw_during_transport": 2, "withdraw_near_palm": 2}
+    trials = []
+    idx = 0
+    for snack in ("mahua", "nangua", "guoren"):
+        for cond, count in expected.items():
+            for _ in range(count):
+                trials.append({
+                    "trial_id": f"t{idx}", "snack": snack, "condition": cond,
+                    "execution_source": "real_so101", "run_receipt_sha256": hex64,
+                    "execution_config_sha256": hex64, "started": "yes", "full_success": "yes",
+                    "video_sha256": hex64, "start_s": float(idx * 2), "end_s": float(idx * 2 + 1),
+                })
+                idx += 1
+    trial_counts = {
+        "planned": 66, "started": 66, "full_success": 66,
+        "by_condition": {k: {"started": n * 3, "full_success": n * 3} for k, n in expected.items()},
+    }
+    manifest = {"state_names": list(CHANNELS), "action_names": list(CHANNELS), "position_units": "deg"}
+
+    def write_bundle(train_eps, dev_eps):
+        ev = {
+            "training": {
+                "protocol": "handover-v3", "checkpoint_sha256": model_hashes["model.safetensors"],
+                "train_manifest_sha256": hex64, "train_info_sha256": hex64, "episode_map_sha256": hex64,
+                "training_episodes": train_eps, "development_episodes": dev_eps,
+                "training_updates": 20000, "checkpoint_step": 20000,
+            },
+            "evaluation": {
+                "protocol": "handover66", "checkpoint_sha256": model_hashes["model.safetensors"],
+                "trials_sha256": hex64, "evaluation_plan_sha256": hex64,
+                "trial_counts": trial_counts, "trials": trials,
+            },
+            "observation": {**manifest, "camera_convention": cameras},
+            "execution": {
+                "checkpoint_sha256": model_hashes["model.safetensors"], "execution_config_sha256": hex64,
+                "policy_type": "smolvla", "n_action_steps": 1, "strategy": "base", "inference": "sync",
+                "return_to_initial_position": False, "robot_type": "so_follower", "use_amp": False,
+                "policy_device": "cpu", "duration_s": 30.0, "control_rate_hz": 30.0,
+            },
+        }
+        ev_hashes = {}
+        for kind, payload in ev.items():
+            p = root / f"evidence/{kind}.json"
+            raw = json.dumps(payload).encode()
+            p.write_bytes(raw)
+            ev_hashes[f"evidence/{kind}.json"] = hashlib.sha256(raw).hexdigest()
+        contract = {
+            "schema_version": 1, "protocol": "handover-v3", "evaluation_protocol": "handover66",
+            "policy_type": "smolvla", "n_action_steps": 1,
+            "checkpoint_sha256": model_hashes["model.safetensors"],
+            "task_catalog_sha256": model_hashes["task-instructions.json"],
+            "checkpoint_files": {"model.safetensors": model_hashes["model.safetensors"]},
+            "evidence_files": ev_hashes,
+            "train_manifest_sha256": hex64, "train_info_sha256": hex64, "episode_map_sha256": hex64,
+            "trials_sha256": hex64, "evaluation_plan_sha256": hex64, "trial_counts": trial_counts,
+            "execution_config_sha256": hex64, "camera_convention": cameras, **manifest,
+        }
+        (root / "handover-contract.json").write_text(json.dumps(contract))
+
+    write_bundle(3, 3)
+    parsed = read_contract(root, manifest, model_hashes)
+    assert parsed["n_action_steps"] == 1
+    write_bundle(2, 3)
+    with pytest.raises(ValueError, match="three snacks"):
+        read_contract(root, manifest, model_hashes)
