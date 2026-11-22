@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.9.2] — Unreleased local convergence candidate
+
+- Converge the 0.9.0 optional `lerobot0.6.1-smolvla` spoken handover workflow, legacy runtime discovery protection, `handover-v3` three-snack partition validation, and private archive backup routing onto the 0.9.1 Brain Core / Runtime SDK 0.8.3 / LeRobot 0.8.4 baseline.
+- Keep `n_action_steps` alignment with multi-step course rollouts, managed candidate packaging, and operator-run physical SO-101 voice handover acceptance as separate pending gates.
+
 ## [0.9.1] — 2026-11-22 (development release; compatibility change)
 
 ### Capabilities and execution
