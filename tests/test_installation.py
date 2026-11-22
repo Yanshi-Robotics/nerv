@@ -432,3 +432,17 @@ def test_private_archive_backup_routing_and_ownership_isolation(tmp_path, monkey
     unmapped.mkdir()
     with pytest.raises(ValueError, match='belong to this NERV installation'):
         i._resolve_recovery_snapshot(home_b, unmapped)
+
+
+def test_history_hashes_skip_lock_files_and_use_posix_keys(tmp_path, monkeypatch):
+    monkeypatch.setenv('NERV_HOME', str(tmp_path))
+    sess = tmp_path / 'memory/sessions/s1.json'
+    sess.parent.mkdir(parents=True)
+    sess.write_text('{"id":"s1"}')
+    (tmp_path / 'projects').mkdir()
+    (tmp_path / 'projects/.lock').write_text('')
+    hashes = i._history_hashes(tmp_path)
+    assert 'memory/sessions/s1.json' in hashes
+    assert all(not key.endswith('/.lock') and '\\' not in key for key in hashes)
+    snap = i._snapshot()
+    assert not (snap / 'projects/.lock').exists()
