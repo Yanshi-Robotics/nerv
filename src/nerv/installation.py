@@ -365,9 +365,74 @@ def _history_hashes(directory):
     return result
 
 
+def _backup_settings(root):
+    """Optional local storage routing; never part of the robot execution policy."""
+    path = root / "backup-location.json"
+    if path.is_symlink():
+        raise ValueError("Backup location configuration must be a regular private file")
+    if not path.exists():
+        return {}
+    value = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(value, dict) or value.get("schema", 1) != 1:
+        raise ValueError("Unsupported backup location configuration")
+    return value
+
+
+def _archive_location(root, settings):
+    configured = os.environ.get("NERV_BACKUP_ROOT") or settings.get("archive_root")
+    if not configured:
+        return None
+    archive = Path(configured)
+    if not archive.is_absolute():
+        raise ValueError("NERV_BACKUP_ROOT must be an absolute private directory")
+    project = settings.get("project", "NERV")
+    if not isinstance(project, str) or not project or project in (".", "..") or any(c in project for c in "/\\\0:"):
+        raise ValueError("Backup project must be a single directory name")
+    # Preserve per-installation ownership even if multiple homes use one archive.
+    owner = hashlib.sha256(str(root.resolve()).encode()).hexdigest()[:12]
+    return archive.resolve(), project + "-" + owner
+
+
+def _backup_destination(root):
+    settings = _backup_settings(root)
+    location = _archive_location(root, settings)
+    parent = root / "backups" if location is None else location[0] / time.strftime("%Y-%m-%d") / location[1]
+    return parent / (time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8])
+
+
+def _resolve_recovery_snapshot(root, requested):
+    snapshot = Path(requested).resolve(strict=True)
+    if snapshot.is_relative_to((root / "backups").resolve()):
+        return snapshot
+    settings = _backup_settings(root)
+    location = _archive_location(root, settings)
+    if location:
+        archive, project = location
+        if snapshot.is_relative_to(archive):
+            relative = snapshot.relative_to(archive).parts
+            if len(relative) == 3 and relative[1] == project:
+                try:
+                    parsed = time.strptime(relative[0], "%Y-%m-%d")
+                    if time.strftime("%Y-%m-%d", parsed) == relative[0]:
+                        return snapshot
+                except ValueError:
+                    pass
+            # Only exact migration receipts may authorize older layouts.
+            mappings = settings.get("migrated_snapshots", {})
+            if not isinstance(mappings, dict):
+                raise ValueError("Invalid migrated snapshot ownership map")
+            for name, target in mappings.items():
+                if not isinstance(name, str) or Path(name).name != name or not isinstance(target, str):
+                    raise ValueError("Invalid migrated snapshot ownership entry")
+                registered = Path(target)
+                if registered.is_absolute() and registered.resolve() == snapshot and registered.resolve().is_relative_to(archive):
+                    return snapshot
+    raise ValueError("Recovery snapshot must belong to this NERV installation")
+
+
 def _snapshot():
     root = home()
-    destination = root / "backups" / (time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8])
+    destination = _backup_destination(root)
     destination.mkdir(parents=True, mode=0o700)
     for name in RESTORE_PATHS:
         source = root / name
@@ -417,9 +482,7 @@ def _legacy_history_snapshot(root, snapshot, metadata):
 
 def _restore(snapshot, *, interrupted=True):
     root = home()
-    snapshot = Path(snapshot).resolve(strict=True)
-    if not snapshot.is_relative_to((root / "backups").resolve()):
-        raise ValueError("Recovery snapshot must belong to this NERV installation")
+    snapshot = _resolve_recovery_snapshot(root, snapshot)
     metadata = json.loads((snapshot / "snapshot.json").read_text(encoding="utf-8"))
     if metadata.get("paths") != list(RESTORE_PATHS):
         raise ValueError("Unsupported recovery snapshot")
