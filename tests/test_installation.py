@@ -441,8 +441,11 @@ def test_history_hashes_skip_lock_files_and_use_posix_keys(tmp_path, monkeypatch
     sess.write_text('{"id":"s1"}')
     (tmp_path / 'projects').mkdir()
     (tmp_path / 'projects/.lock').write_text('')
+    (tmp_path / 'bodies/b1').mkdir(parents=True)
+    (tmp_path / 'bodies/b1/display.lock').write_text('')
     hashes = i._history_hashes(tmp_path)
     assert 'memory/sessions/s1.json' in hashes
-    assert all(not key.endswith('/.lock') and '\\' not in key for key in hashes)
+    assert all(not key.endswith('.lock') and '\\' not in key for key in hashes)
     snap = i._snapshot()
     assert not (snap / 'projects/.lock').exists()
+    assert not (snap / 'bodies/b1/display.lock').exists()
