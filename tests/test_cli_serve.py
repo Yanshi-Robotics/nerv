@@ -192,3 +192,6 @@ def test_api_status_reports_stable_and_preview_channels(tmp_path, monkeypatch):
     preview_dir.mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(paths, 'NERV_HOME', str(preview_dir))
     assert client.get('/api/status').json()['channel'] == 'preview'
+    monkeypatch.delenv('NERV_STORAGE_HOME', raising=False)
+    monkeypatch.setattr(paths, 'NERV_HOME', '~/.nerv/profiles/preview')
+    assert client.get('/api/status').json()['channel'] == 'preview'

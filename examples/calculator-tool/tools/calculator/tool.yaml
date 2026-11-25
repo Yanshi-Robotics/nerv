@@ -1,3 +1,5 @@
 name: calculator
 label: Calculator
 module: calculator_tool
+env:
+  PYTHONPATH: "{tool_dir}/../.."

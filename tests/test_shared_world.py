@@ -121,6 +121,16 @@ def test_shared_world_root_app_applies_cors_origins(world, tmp_path, monkeypatch
         denied = client.options("/health", headers={
             "Origin": "http://unapproved.example", "Access-Control-Request-Method": "GET"})
         assert denied.status_code == 400
+        # Mount a robot view sub-app under the same CORS-enabled root app and verify single ACAO header.
+        captured[0].mount("/robots/A", shared_node.robot_app(world.view("A")))
+        sub_get = client.get("/robots/A/sensors", headers={"Origin": "http://127.0.0.1:8175"})
+        assert sub_get.status_code == 200
+        assert sub_get.headers.get_list("access-control-allow-origin") == ["http://127.0.0.1:8175"]
+        sub_opt = client.options("/robots/A/control", headers={
+            "Origin": "http://127.0.0.1:8175", "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type"})
+        assert sub_opt.status_code == 200
+        assert sub_opt.headers.get_list("access-control-allow-origin") == ["http://127.0.0.1:8175"]
 
 
 def test_render_preparation_keeps_sensor_sequences_and_physics_failure_separate(world, monkeypatch):

@@ -268,6 +268,8 @@ def test_robot_view_and_world_control_traffic_and_sign_without_lock_reentry():
             assert client.get("/robots/robot_1/view").json() == {"zoom": 1.5, "yaw": 25.0, "pitch": -10.0}
             assert client.get("/robots/unknown/view").status_code == 404
             assert client.post("/robots/unknown/view", json={"zoom": 1.2}).status_code == 404
+            assert client.post("/robots/robot_1/view", json={"zoom": "not-a-number"}).status_code == 400
+            assert client.post("/view", json={"pitch": "bad"}).status_code == 400
 
             # Control descriptor declares set_traffic_light and set_junction_sign + live state.
             ctrl = client.get("/robots/robot_1/control").json()

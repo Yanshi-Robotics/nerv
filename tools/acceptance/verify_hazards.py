@@ -379,6 +379,7 @@ def execute(args):
         spec.policy_error = ""
         for skill in spec.skills.values():
             skill.policy = str(policy_dir)
+            skill.policy_record = {}
         for scene in ("house", "apt"):
             if args.case and not args.case.startswith(scene + "_"):
                 continue

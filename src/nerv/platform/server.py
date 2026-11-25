@@ -889,7 +889,7 @@ def _current_channel() -> str:
     from pathlib import Path
     from ..managed import channel_home, storage_root
     try:
-        home = Path(paths.NERV_HOME).resolve()
+        home = Path(paths.NERV_HOME).expanduser().resolve()
         if home == channel_home("preview", storage_root(paths.NERV_HOME)).resolve():
             return "preview"
     except Exception:

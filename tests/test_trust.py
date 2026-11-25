@@ -119,3 +119,62 @@ def test_supervised_acceptance_matches_robot_profile_for_instance_named_body(tmp
     handle = launcher.ensure_runtime(body, "real", robot_profile="arm-lerobot-so101")
     assert handle.meta["robot_profile"] == "arm-lerobot-so101"
     assert handle.meta["mode"] == "real"
+
+
+def test_wait_health_preserves_host_assigned_profile_mode_and_scene_metadata(monkeypatch):
+    import httpx
+    from nerv.platform.launcher import Launcher, NodeHandle
+
+    launcher = Launcher(None)
+    handle = NodeHandle(
+        kind="body",
+        name="body:robot_1",
+        url="http://127.0.0.1:8120",
+        attached=False,
+        launch_token="tok-1",
+        meta={"robot_profile": "arm-lerobot-so101", "mode": "real", "scene": "apt", "shared_owner": "shared_world:w1"},
+    )
+    monkeypatch.setattr(
+        httpx,
+        "get",
+        lambda *_a, **_kw: httpx.Response(200, json={"ok": True, "launch_token": "tok-1", "world": ""}),
+    )
+    launcher._wait_health(handle)
+    assert handle.meta["robot_profile"] == "arm-lerobot-so101"
+    assert handle.meta["mode"] == "real"
+    assert handle.meta["scene"] == "apt"
+    assert handle.meta["shared_owner"] == "shared_world:w1"
+
+
+def test_trust_store_same_instance_threads_and_multiprocess_do_not_drop_entries(tmp_path, monkeypatch):
+    import os
+    import subprocess
+    import sys
+    from concurrent.futures import ThreadPoolExecutor
+
+    monkeypatch.delenv(trust.TRUST_ALL_ENV, raising=False)
+    path = str(tmp_path / "nested" / "trust.json")
+    worker_code = (
+        "import sys\n"
+        "from nerv.platform import trust\n"
+        "from nerv.nerve.body import KIND_PRIMITIVE, ToolSpec\n"
+        "path, pidx = sys.argv[1], int(sys.argv[2])\n"
+        "for i in range(4):\n"
+        "    trust.TrustStore(path).approve(f'body:p{pidx}_{i}:sim', "
+        "[ToolSpec('go', f'd{pidx}_{i}', {}, KIND_PRIMITIVE)], f'g{pidx}_{i}')\n"
+    )
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    procs = [subprocess.Popen([sys.executable, "-c", worker_code, path, str(p)], env=env) for p in range(4)]
+    for pr in procs:
+        assert pr.wait(timeout=30) == 0
+
+    shared = trust.TrustStore(path)
+
+    def approve_thread(idx: int) -> None:
+        shared.approve(f"body:th_{idx}:real", _tools(f"t-{idx}"), f"gt-{idx}")
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        list(pool.map(approve_thread, range(12)))
+
+    approved = trust.TrustStore(path).list_approved()
+    assert len(approved) == 28

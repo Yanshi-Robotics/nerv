@@ -137,3 +137,4 @@ def test_installed_package_versions_match_source():
     dependency = f"nerv-runtime-sdk=={version('nerv-runtime-sdk')}"
     assert dependency in requires("nerv")
     assert dependency in requires("nerv-runtime-lerobot")
+    assert dependency in requires("nerv-runtime-ros2")
