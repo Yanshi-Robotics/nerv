@@ -1,11 +1,7 @@
 """Offline sensor routing checks; no simulator, hardware or model service is started."""
 from types import SimpleNamespace
 from unittest.mock import Mock
-import threading
 
-from nerv.nerve.body import Observation
-from nerv.platform.role_turn import RoleTurn
-from nerv.platform.session import SessionStore
 from nerv.runtime.builtin import BuiltinRuntime
 
 
@@ -36,22 +32,3 @@ def test_unprepared_simulation_reads_only_declared_robot_cameras(monkeypatch):
     assert images == [] and set(state["sensor_errors"]) == set(runtime.sensor_names())
     runtime.close()
     bus.close.assert_called_once()
-
-
-def test_agent_observation_is_read_only_and_ignores_ambient_world(tmp_path):
-    store = SessionStore(str(tmp_path))
-    session, _ = store.new("fixture", "robot", "world", sensors=["camera:overview"])
-    robot, world = Mock(), Mock()
-    robot.perceive.return_value = Observation({"sensor_errors": {"camera:top": "offline"}}, [])
-    hub = SimpleNamespace(store=store, body_client=lambda _: robot, world_client=lambda *_: world,
-                          gate=Mock())
-    token = threading.Event()
-    turn = RoleTurn(hub, session, SimpleNamespace(model="fixture"), lambda _: None, token)
-    assert turn.observe().images == []
-    assert turn.body is None and not turn.executing()
-    robot.post.assert_not_called()
-    world.sensor.assert_not_called()
-    assert store.get(session.id).messages[-1]["state"]["sensor_errors"]
-    token.set()
-    assert turn.observe() is None
-    assert robot.perceive.call_count == 1

@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nerv-runtime-lerobot"
-version = "0.8.4"
+version = "0.9.5"
 description = "LeRobot 0.6.1 device and native ACT / SmolVLA adapter for NERV"
 requires-python = ">=3.11"
 license = "MIT"
-dependencies = ["nerv-runtime-sdk==0.8.3", "lerobot[feetech]==0.6.1", "filelock>=3.16", "jsonschema>=4", "pyyaml>=6", "cv2-enumerate-cameras==1.3.3"]
+dependencies = ["nerv-runtime-sdk==0.9.5", "lerobot[feetech]==0.6.1", "filelock>=3.16", "jsonschema>=4", "pyyaml>=6", "cv2-enumerate-cameras==1.3.3"]
 
 [project.optional-dependencies]
 smolvla = ["lerobot[smolvla]==0.6.1"]

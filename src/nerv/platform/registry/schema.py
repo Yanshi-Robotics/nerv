@@ -125,5 +125,6 @@ class ToolNodeSpec(BaseModel):
     module: str = ""                  # python -m <module> (launch)
     python: str = ""
     url: str = ""
+    env: dict[str, str] = Field(default_factory=dict)
     guidance: str = ""
     dir: str = ""

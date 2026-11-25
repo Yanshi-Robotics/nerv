@@ -23,6 +23,19 @@ def test_simulation_bundle_preserves_managed_motion_and_excludes_real_act():
     assert arm['skills']['snack_into_box']['modes'] == ['real']
 
 
+def test_so101_body_yaml_and_lerobot_product_json_stay_in_sync():
+    import json
+    import yaml
+    root = Path(__file__).parents[1]
+    body = yaml.safe_load((root / 'bodies/arm-lerobot-so101/body.yaml').read_text())
+    product = json.loads((root / 'packages/nerv-runtime-lerobot/src/nerv_runtime_lerobot/product.json').read_text())
+    for field in ('name', 'family', 'label', 'version', 'sensors', 'actuators'):
+        assert body[field] == product[field], f'Drift in SO-101 {field}'
+    assert body['buses']['real'] == product['buses']['real']
+    assert body['buses']['real']['settings']['policy_device'] == 'cpu'
+    assert body['buses']['real']['settings']['max_relative_target'] == 5
+
+
 def test_simulation_profile_respects_declared_modes_without_mutating_source():
     source = {'buses': {'sim': {}, 'real': {}}, 'skills': {
         'sim': {'modes': ['sim']}, 'both': {}, 'disabled': {'modes': []}}}

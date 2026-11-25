@@ -18,8 +18,9 @@ def test_two_device_attachments_and_run_end_leave_peer_and_world_alive(integrate
     f.hub.registry.bodies.update(profiles)
     original_body = f.hub.registry.body
     f.hub.registry.body = lambda name:profiles.get(name) or original_body(name)
-    def ensure(profile, mode):
+    def ensure(profile, mode, robot_profile=None):
         assert mode == 'real'
+        assert robot_profile in profiles
         device = dict(ready=False, closed=False, epoch=profile.name + '-epoch', completed=0)
         def post(path, payload):
             if path == '/prepare': device['ready'] = True

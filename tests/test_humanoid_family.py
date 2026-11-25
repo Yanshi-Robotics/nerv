@@ -2,7 +2,7 @@
 
 Needs the real assets, so it is gated on the environment:
   nerv-assets/    the nerv-assets submodule (arena build/apt-g1.xml must exist)
-  policies/  the nerv-policies submodule holding g1-29dof-turn/{policy.onnx,contract.json,release.yaml}
+  managed policy  selected g1-29dof-turn binding under NERV_HOME (or NERV_G1_POLICY_DIR)
 Otherwise it skips and says why. Measured numbers are printed (run with -s).
 """
 from __future__ import annotations
@@ -36,19 +36,36 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
+def _resolve_g1_policy_dir() -> str | None:
+    override = os.environ.get("NERV_G1_POLICY_DIR", "").strip()
+    if override and os.path.isdir(override):
+        return override
+    from nerv import paths
+    from nerv.motion_policies import selected_binding
+    for home in dict.fromkeys([paths.NERV_HOME, os.path.join(os.path.expanduser("~"), ".nerv")]):
+        try:
+            record = selected_binding(home, "g1-29dof-turn", "humanoid", "unitree/g1/dof29")
+            path = record.get("path", "")
+            if path and os.path.isdir(path):
+                return path
+        except (OSError, ValueError, KeyError):
+            continue
+    return None
+
+
 def _skip_reason() -> str:
     from nerv import paths
     assets = os.path.join(paths.REPO_ROOT, "nerv-assets")
-    policies = os.path.join(paths.REPO_ROOT, "policies")
-    if not assets:
+    if not os.path.isdir(assets):
         return "nerv-assets/ submodule is not initialised"
-    if not policies:
-        return "policies/ submodule is not initialised"
     if not os.path.isfile(os.path.join(assets, "build", "apt-g1.xml")):
         return f"arena {assets}/build/apt-g1.xml does not exist"
+    policy_dir = _resolve_g1_policy_dir()
+    if not policy_dir:
+        return "no managed g1-29dof-turn policy binding (or NERV_G1_POLICY_DIR) configured"
     for fn in ("policy.onnx", "contract.json", "release.yaml"):
-        if not os.path.isfile(os.path.join(policies, "g1-29dof-turn", fn)):
-            return f"policy release {policies}/g1-29dof-turn lacks {fn}"
+        if not os.path.isfile(os.path.join(policy_dir, fn)):
+            return f"policy release {policy_dir} lacks {fn}"
     return ""
 
 
@@ -62,8 +79,9 @@ def humanoid(tmp_path_factory):
     from nerv.body.skills import SkillRunner, StopFlag
     from nerv.platform.registry import Registry
     from nerv.motion_policies import import_policy, check
+    policy_dir = _resolve_g1_policy_dir()
     policy_home = tmp_path_factory.mktemp('motion-policy-home')
-    policy_record = import_policy(policy_home, 'g1-29dof-turn', os.path.join(REPO, 'policies/g1-29dof-turn'))
+    policy_record = import_policy(policy_home, 'g1-29dof-turn', policy_dir)
     check(policy_home, policy_record['id'])
 
     http_port, bus_port = _free_port(), _free_port()

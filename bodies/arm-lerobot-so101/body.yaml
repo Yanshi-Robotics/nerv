@@ -57,8 +57,8 @@ buses:
       watchdog_poll_s: 0.05
       max_frame_age_s: 0.5
       max_action_age_s: 0.5
-      policy_device: cuda
+      policy_device: cpu
       jpeg_quality: 80
       disable_torque_on_disconnect: false
-      max_relative_target: "${SO101_MAX_RELATIVE_TARGET}"
+      max_relative_target: 5
       gripper: gripper

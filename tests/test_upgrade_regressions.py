@@ -4,16 +4,45 @@ from types import SimpleNamespace
 
 import pytest
 
-from nerv.brain.providers.base import LLMReply
-from nerv.harness.agent import AgentHarness
-from nerv.harness.context import ContextManager
-from nerv.platform.gate import SafetyGate
+from nerv.nerve.body import KIND_PRIMITIVE, KIND_READ
 from nerv.platform.hub import Nerv
-from nerv.platform.router import Turn
-from nerv.platform.session import SessionStore, context
+from nerv.platform.session import SessionStore
 from nerv_runtime_sdk.control import DispatchAuthority, ManagedExecutions, StopFlag
 from nerv_runtime_sdk.node import BodyNode
-from test_body_node import FakeArm
+
+
+class FakeArm:
+    name, family, version = "fake-arm", "arm", "t"
+
+    def __init__(self):
+        self.angle = 0.0
+        self.calls = []
+        self.held = False
+        self.hold_reason = ""
+
+    def actions(self):
+        return [
+            {"name": "read_angle", "kind": KIND_READ, "description": "read",
+             "parameters": {"type": "object", "properties": {}}},
+            {"name": "set_angle", "kind": KIND_PRIMITIVE, "description": "set",
+             "parameters": {"type": "object",
+                            "properties": {"deg": {"type": "number", "minimum": -90, "maximum": 90}},
+                            "required": ["deg"]}},
+        ]
+
+    def invoke(self, name, *, _progress=None, **args):
+        self.calls.append((name, args))
+        if name == "read_angle":
+            return {"ok": True, "message": f"angle {self.angle}", "data": {"angle": self.angle}}
+        self.angle = float(args["deg"])
+        return {"ok": True, "message": f"set to {self.angle}", "data": {"angle": self.angle}}
+
+    def status(self):
+        return {"angle": self.angle}
+
+    def hold(self, reason="operator"):
+        self.held, self.hold_reason = True, reason
+        return {"ok": True, "message": f"holding ({reason})", "held": True, "reason": reason}
 
 
 def test_snapshot_failure_does_not_hide_journal(tmp_path, monkeypatch):
@@ -24,39 +53,6 @@ def test_snapshot_failure_does_not_hide_journal(tmp_path, monkeypatch):
             store.new("test", None, None)
     recovered = store.all()
     assert len(recovered) == 1 and store.exists(recovered[0].id)
-
-
-def test_unknown_interrupted_tool_result_keeps_source_for_compaction(tmp_path):
-    store = SessionStore(str(tmp_path))
-    session, _ = store.new("test", None, None)
-    store.append(session.id, {"role": "user", "text": "old" * 2000})
-    store.append(session.id, {"role": "assistant", "text": "", "tool_calls": [{"id": "old", "name": "move", "arguments": {}}]})
-    store.append(session.id, {"role": "user", "text": "new"})
-    store.append(session.id, {"role": "assistant", "text": "current"})
-    history = context.build(store.get(session.id).messages, token_budget=100000)
-    assert all("seq" in message for message in history)
-    before = store.memory(session.id).events()
-    with pytest.raises(ValueError, match='compaction is retired'):
-        store.memory(session.id).commit_summary(1, 2, 'new summary', '', 'fixture', {})
-    assert store.memory(session.id).events() == before
-    assert store.memory(session.id).summary() is None
-
-
-def test_stale_exception_cannot_stop_the_current_robot(tmp_path):
-    current = threading.Event()
-    current.set()
-    calls = []
-    class FailingBrain:
-        model = "fixture"
-        def run_turn(self, *_):
-            current.clear()
-            raise TimeoutError("old request failed")
-    store = SessionStore(str(tmp_path))
-    session, _ = store.new("test", None, None)
-    body = SimpleNamespace(post=lambda path: calls.append(path))
-    turn = Turn(store, session, FailingBrain(), body, None, [], SafetyGate(), lambda _: None, current=current.is_set)
-    turn.run("hello")
-    assert calls == []
 
 
 def test_old_turn_never_inherits_replacement_token(tmp_path):
@@ -123,17 +119,6 @@ def test_builtin_cancel_reaches_its_actual_runner():
     assert not result['ok'] and not result['stop_confirmed']
 
 
-def test_model_without_tool_calls_cannot_abandon_an_active_skill(tmp_path):
-    class Provider:
-        model, vision = "fixture", True
-        def chat(self, *_):
-            return LLMReply("done")
-    calls = []
-    link = SimpleNamespace(is_current=lambda: len(calls) < 2, observe=lambda: None, model_tools=lambda: [], system_prompt=lambda: "Offline fixture", model_phase=lambda _: None, memory=lambda: SimpleNamespace(flush=lambda: None, summary=lambda: None, append=lambda *_: None), raw_history=lambda: [], registers=lambda: {}, system_context=lambda: {"body":None}, model_reply=lambda _: None, executing=lambda: True, think=lambda _: None, supervise_wait=lambda: calls.append("supervised"), stop_reason=lambda: None, say=lambda _: calls.append("abandoned"))
-    AgentHarness(Provider(), "fixture", ContextManager(10000, 100, 100)).run_turn(link, None)
-    assert calls == ["supervised", "supervised"]
-
-
 def test_delayed_control_claim_cannot_replace_new_generation():
     from fastapi.testclient import TestClient
     from nerv_runtime_sdk.node import build_app
@@ -152,20 +137,3 @@ def test_installed_package_versions_match_source():
     dependency = f"nerv-runtime-sdk=={version('nerv-runtime-sdk')}"
     assert dependency in requires("nerv")
     assert dependency in requires("nerv-runtime-lerobot")
-
-
-def test_context_overflow_pauses_with_a_clear_reply_and_preserves_raw_history(tmp_path):
-    from nerv.harness.context import ContextOverflow
-    class Brain:
-        model = "fixture"
-        def run_turn(self, *_):
-            raise ContextOverflow("fixture budget exhaustion")
-    store = SessionStore(str(tmp_path))
-    session, _ = store.new("test", None, None)
-    calls = []
-    turn = Turn(store, session, Brain(), SimpleNamespace(post=lambda path: calls.append(path)), None,
-                [], SafetyGate(), lambda _: None)
-    outcome = turn.run("preserve this request")
-    assert "Task paused" in outcome["reply"] and "context budget" in outcome["reply"]
-    assert calls == ["/stop"]
-    assert store.get(session.id).messages[0]["text"] == "preserve this request"

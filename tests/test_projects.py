@@ -35,37 +35,6 @@ def test_invalid_project_has_no_partial_record(tmp_path, payload):
     assert store.list() == []
 
 
-def test_migration_verified_backup_and_idempotent_history(tmp_path):
-    sessions = SessionStore(str(tmp_path / "sessions"))
-    robot, _ = sessions.new("operator", "fixture", "world")
-    chat, _ = sessions.new("fixture-model", None, None)
-    source = {p.relative_to(tmp_path / "sessions").as_posix(): p.read_bytes()
-              for p in (tmp_path / "sessions").rglob("*") if p.is_file() and not p.name.endswith(".lock")}
-    store = ProjectStore(tmp_path / "projects")
-    first = store.migrate(sessions)
-    assert first == store.migrate(sessions)
-    assert first["archived_sessions"] == [chat.id]
-    assert len(store.list()) == 1
-    run = store.runs(store.list()[0]["id"])[0]
-    assert run["session_id"] == robot.id and run["status"] == "interrupted"
-    assert store.references_session(robot.id)
-    assert not store.references_session(chat.id)
-    for relative, content in source.items():
-        assert (store.root / "migration-backup-v1" / relative).read_bytes() == content
-        assert (tmp_path / "sessions" / relative).read_bytes() == content
-    assert not any(p.name.endswith(".lock") for p in (store.root / "migration-backup-v1").rglob("*"))
-
-
-def test_migration_resumes_after_partial_project_creation(tmp_path):
-    sessions = SessionStore(str(tmp_path / "sessions"))
-    session, _ = sessions.new("operator", "fixture", "world")
-    store = ProjectStore(tmp_path / "projects")
-    store.create({"name": "Recovered", "mode": "sim"}, project_id="p_legacy_" + session.id)
-    store.migrate(sessions)
-    assert len(store.list()) == 1
-    assert len(store.runs(store.list()[0]["id"])) == 1
-
-
 def test_host_restart_interrupts_metadata_without_device_calls(tmp_path):
     hub = Mock()
     store = ProjectStore(tmp_path / "projects")
@@ -125,30 +94,6 @@ def test_world_mode_cannot_bypass_real_operator_boundary(tmp_path):
         service.create_run(project["id"])
     assert not hub.new_session.called
     assert service.store.runs(project["id"]) == []
-
-
-def test_migration_retry_uses_immutable_backup_and_fixed_policy(tmp_path, monkeypatch):
-    from nerv.platform.control_schemes import SchemeStore
-    sessions = SessionStore(str(tmp_path / "sessions"))
-    schemes = SchemeStore(tmp_path / "schemes")
-    scheme = schemes.save({"name": "ACT", "robot": "fixture", "mode": "sim", "template": "fixed_policy", "actions": ["act"]})
-    session, _ = sessions.new("operator", "fixture", "world")
-    session.title = "Long title " * 30
-    session.control_scheme = scheme.id
-    sessions.save(session)
-    store = ProjectStore(tmp_path / "projects")
-    original = store.save_run
-    monkeypatch.setattr(store, "save_run", Mock(side_effect=RuntimeError("power lost")))
-    with pytest.raises(RuntimeError):
-        store.migrate(sessions, schemes)
-    session.title = "Changed after backup"
-    sessions.save(session)
-    monkeypatch.setattr(store, "save_run", original)
-    store.migrate(sessions, schemes)
-    imported = store.list()[0]
-    assert imported["execution"] == "act" and imported["scheme_revision"] == 1
-    assert len(imported["name"]) == 120
-    assert sessions.get(session.id).title == "Changed after backup"
 
 
 def test_project_fields_written_in_initial_session_metadata(tmp_path):

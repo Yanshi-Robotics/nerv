@@ -5,7 +5,6 @@ import contextlib
 import functools
 import os
 
-import anyio
 import anyio.to_thread
 import mcp.types as t
 from fastapi import FastAPI

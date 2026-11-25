@@ -19,7 +19,7 @@ from pydantic import BaseModel
 from .. import __version__, config, paths
 from . import trust
 from . import explore
-from .hub import Nerv
+from .hub import Nerv, resolve_world_spec
 from .session import log as slog
 from .storage_api import router as storage_router
 from .project_api import router as project_router
@@ -79,29 +79,9 @@ def _shutdown() -> None:
     nerv.shutdown()
 
 
-class NewSessionIn(BaseModel):
-    brain: Optional[str] = None
-    body: Optional[str] = None
-    world: Optional[str] = None
-    sensors: list[str] = []
-    agent_tools: Optional[list[str]] = None
-    mode: str = "sim"
-    world_configuration: dict = {}
-
-
-class ChatIn(BaseModel):
-    session: str
-    text: str
-
-
 class TaskOperationIn(BaseModel):
     operation: str
     arguments: dict = {}
-
-
-class TaskModelIn(BaseModel):
-    model: str
-    effort: str | None = None
 
 
 class ArmIn(BaseModel):
@@ -111,10 +91,6 @@ class ArmIn(BaseModel):
 class TeleopIn(BaseModel):
     name: str
     arguments: dict = {}
-
-
-class BrainIn(BaseModel):
-    brain: str
 
 
 class ConfigIn(BaseModel):
@@ -130,11 +106,6 @@ class StopSimulationIn(BaseModel):
 
 def _default_brain() -> str:
     return "operator"
-
-
-def _models_idle():
-    if nerv._runs or any((c.post("/executions/status") or {}).get("running") for c in nerv._bodies.values()):
-        raise HTTPException(409, "Finish the active task before changing model configuration")
 
 
 @app.get("/api/runtime/installations")
@@ -445,56 +416,6 @@ def setup_camera(provider: str, operation: str, payload: dict):
             raise HTTPException(400, str(error))
 
 
-@app.get("/api/vlm")
-def vlm_models():
-    raise HTTPException(410, "Internal model services were retired; configure your external Agent")
-
-
-@app.put("/api/vlm/{model_id}")
-def vlm_save(model_id: str, model: dict):
-    raise HTTPException(410, "Internal model services were retired; configure your external Agent")
-
-
-class CredentialIn(BaseModel):
-    value: str | None = None
-
-
-@app.put("/api/credentials/{reference}")
-def credential_save(reference: str, payload: CredentialIn):
-    raise HTTPException(410, "Internal model services were retired; configure your external Agent")
-
-
-@app.post("/api/vlm/{model_id}/configure")
-async def vlm_configure(model_id: str, payload: CredentialIn, request: Request):
-    raise HTTPException(410, "Internal model services were retired; configure your external Agent")
-
-
-class SelectionIn(BaseModel):
-    effort: str | None = None
-
-
-@app.post("/api/vlm/{model_id}/select")
-def vlm_select(model_id: str, payload: SelectionIn):
-    raise HTTPException(410, "Internal model services were retired; configure your external Agent")
-
-
-class PhysicalAcceptanceIn(BaseModel):
-    binding_signature: str
-    signature: str
-    status: str
-    evidence: str
-
-
-@app.post("/api/vlm/{model_id}/acceptance")
-def vlm_acceptance(model_id: str, payload: PhysicalAcceptanceIn):
-    raise HTTPException(410, "Internal model services were retired; configure your external Agent")
-
-
-@app.post("/api/vlm/{model_id}/validate")
-def vlm_validate(model_id: str):
-    raise HTTPException(410, "Internal model services were retired; configure your external Agent")
-
-
 @app.post("/api/sessions/{sid}/runtime/{operation:path}")
 def runtime_operation(sid: str, operation: str, payload: dict):
     if not nerv.store.exists(sid):
@@ -544,7 +465,7 @@ def runtime_status(sid: str):
     return status
 
 
-# ---- registry / brains ---------------------------------------------------------------------
+# ---- registry ------------------------------------------------------------------------------
 @app.get("/api/registry")
 def registry() -> dict:
     if not nerv._bound_runtime:
@@ -555,11 +476,6 @@ def registry() -> dict:
     out["brains"] = list_brains()
     out["default_brain"] = _default_brain()
     return out
-
-
-@app.get("/api/brains")
-def brains() -> list:
-    return list_brains()
 
 
 @app.get("/api/worlds/{world}/explore")
@@ -586,11 +502,6 @@ def world_explore_asset(world: str, filename: str):
         raise HTTPException(409, str(error))
 
 
-@app.get("/api/check")
-def check(brain: str = Query(...)) -> dict:
-    raise HTTPException(410, "Internal model services were retired; configure your external Agent")
-
-
 # ---- nodes (control plane) ----------------------------------------------------------------
 @app.get("/api/nodes")
 def nodes() -> list:
@@ -598,7 +509,7 @@ def nodes() -> list:
     for h in nerv.launcher.list():
         c = nerv.node_client(h["key"])
         item = dict(h)
-        world = nerv.registry.worlds.get(h["meta"].get("world", ""))
+        world = resolve_world_spec(nerv, h["meta"].get("world", ""))
         item["local_simulation"] = bool(h["kind"] == "body" and not h["attached"] and world and world.kind == "sim")
         if c is not None:
             item["online"] = c.online()
@@ -705,11 +616,6 @@ def node_status(key: str) -> dict:
 
 
 # ---- sessions -------------------------------------------------------------------------------
-@app.post("/api/sessions")
-def new_session(inp: NewSessionIn) -> dict:
-    raise HTTPException(410, "Create a Project and start a Run. Ordinary chat sessions were removed in 0.9.0.")
-
-
 @app.get("/api/sessions")
 def list_sessions() -> list:
     return nerv.store.list()
@@ -854,11 +760,6 @@ def robot_events(sid: str, request: Request, after: int = Query(0, ge=0)):
                              headers={"Cache-Control": "no-cache"})
 
 
-@app.post("/api/sessions/{sid}/task-model")
-def task_model(sid: str, inp: TaskModelIn):
-    raise HTTPException(409, "Select a decision model in a control scheme")
-
-
 @app.post("/api/sessions/{sid}/estop")
 def estop_session(sid: str) -> dict:
     """Emergency stop that keeps the pose: the body latches its joints and stops thinking. Not a power cut."""
@@ -926,11 +827,6 @@ def scene_test_operation(sid: str, operation: str, payload: dict):
         raise HTTPException(503, "The world is unavailable")
 
 
-@app.post("/api/sessions/{sid}/brain")
-def set_brain(sid: str, inp: BrainIn) -> dict:
-    raise HTTPException(410, "Internal model services were retired; configure your external Agent")
-
-
 @app.post("/api/sessions/{sid}/arm")
 def arm(sid: str, inp: ArmIn) -> dict:
     if not nerv.store.exists(sid):
@@ -968,21 +864,6 @@ def teleop(sid: str, inp: TeleopIn) -> StreamingResponse:
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-def _chat_ready(sid):
-    raise HTTPException(410, "Internal model services were retired; configure your external Agent")
-
-
-# ---- chat ------------------------------------------------------------------------------------
-@app.post("/api/chat")
-def chat(inp: ChatIn) -> dict:
-    raise HTTPException(410, "Built-in chat was removed. Open a Project and connect your Agent through MCP.")
-
-
-@app.post("/api/chat/stream")
-def chat_stream(inp: ChatIn):
-    raise HTTPException(410, "Built-in chat was removed. Open a Project and connect your Agent through MCP.")
-
-
 @app.get("/api/perceive")
 def perceive(session: str = Query(...)) -> dict:
     if not nerv.store.exists(session):
@@ -1004,9 +885,29 @@ def imgfile(ref: str = Query(...)) -> FileResponse:
 
 
 # ---- status / config / signals ------------------------------------------------------------
+def _current_channel() -> str:
+    from pathlib import Path
+    from ..managed import channel_home, storage_root
+    try:
+        home = Path(paths.NERV_HOME).resolve()
+        if home == channel_home("preview", storage_root(paths.NERV_HOME)).resolve():
+            return "preview"
+    except Exception:
+        pass
+    env_channel = os.environ.get("NERV_CHANNEL", "").strip().lower()
+    if env_channel in ("preview", "stable"):
+        return env_channel
+    return "stable"
+
+
 @app.get("/api/status")
 def status() -> dict:
-    return {"version": __version__, "nodes": len(nerv.launcher.nodes), "data_root": paths.DATA_ROOT}
+    return {
+        "version": __version__,
+        "channel": _current_channel(),
+        "nodes": len(nerv.launcher.nodes),
+        "data_root": paths.DATA_ROOT,
+    }
 
 
 
@@ -1071,11 +972,6 @@ async def robot_image_save(request: Request):
 def robot_image_reset():
     from .robot_profile import reset_image
     return reset_image()
-
-
-@app.post("/api/operator/workspace")
-def operator_workspace(inp: NewSessionIn):
-    raise HTTPException(410, "Open a Project for device and fixed-policy operations; no chat model is required.")
 
 
 @app.get("/api/config")

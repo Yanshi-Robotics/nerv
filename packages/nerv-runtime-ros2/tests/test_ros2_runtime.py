@@ -124,9 +124,9 @@ def test_provider_discovery_imports_no_native_sdk():
 
 def test_nerv_runtime_cli_discover_and_conformance_check_via_dist_info(tmp_path):
     """Verify pyproject.toml entry point works with nerv_runtime_sdk.worker discover & check."""
-    dist_info = tmp_path / "nerv_runtime_ros2-0.1.0.dist-info"
+    dist_info = tmp_path / "nerv_runtime_ros2-0.9.5.dist-info"
     dist_info.mkdir()
-    (dist_info / "METADATA").write_text("Metadata-Version: 2.1\nName: nerv-runtime-ros2\nVersion: 0.1.0\n")
+    (dist_info / "METADATA").write_text("Metadata-Version: 2.1\nName: nerv-runtime-ros2\nVersion: 0.9.5\n")
     (dist_info / "entry_points.txt").write_text(
         "[nerv.runtime_providers]\nros2 = nerv_runtime_ros2:Ros2Provider\n\n"
         "[console_scripts]\nnerv-world-ros2 = nerv_runtime_ros2.world_bridge:main\n"

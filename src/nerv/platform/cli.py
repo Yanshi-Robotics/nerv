@@ -18,12 +18,7 @@ def _hub():
 
 def cmd_registry(a) -> int:
     from .registry import Registry
-    def list_brains():
-        return []
     reg = Registry()
-    print("brains:")
-    for b in list_brains():
-        print(f"  {b['name']:<12} {b['label']:<44} {'ready' if b['available'] else 'not configured'}")
     print("bodies:")
     for b in reg.bodies.values():
         print(f"  {b.name:<24} family={b.family:<9} buses={','.join(b.buses)}  skills={','.join(b.skills) or '-'}")
@@ -42,15 +37,11 @@ def cmd_registry(a) -> int:
 
 def cmd_doctor(a) -> int:
     from .registry import Registry
-    def list_brains():
-        return []
     print(f"nerv {__version__}")
     print(f"data root      {paths.DATA_ROOT}")
     print(f".env           {paths.ENV_FILE} {'(present)' if os.path.isfile(paths.ENV_FILE) else '(missing)'}")
     print(f"node ports     {config.NODE_PORTS}")
     print("Runtime dependencies are checked in their selected interpreter with nerv-runtime check.")
-    for b in list_brains():
-        print(f"brain {b['name']:<12} {'ready' if b['available'] else 'not configured'}")
     reg = Registry()
     for w in reg.worlds.values():
         for body, arena in w.supports.items():
@@ -62,72 +53,6 @@ def cmd_doctor(a) -> int:
     return 0
 
 
-def _review_trust(hub, s: dict) -> None:
-    """A node's text reaches the brain only after the operator approved its manifest."""
-    from . import trust
-    keys = ([f"body:{s['body']}"] if s.get("body") else []) + [f"tool:{t}" for t in s.get("tools", [])]
-    for key in keys:
-        c = hub.node_client(key)
-        if c is None:
-            continue
-        d = c.trust_decision()
-        if d.allowed:
-            continue
-        print(f"\n[{key}] {d.reason}")
-        if d.changes:
-            for line in d.changes:
-                print(f"   · {line}")
-        m = d.manifest
-        print(f"   url: {m['url']}")
-        for t in m["tools"]:
-            print(f"   tool {t['name']} ({t['kind']}): {t['description'][:140]}")
-        if m["guidance"]:
-            print("   guidance:\n     " + m["guidance"][:1200].replace("\n", "\n     "))
-        try:
-            ans = input("   approve this manifest? [y/N] ").strip().lower()
-        except EOFError:
-            ans = ""
-        if ans == "y":
-            print(f"   approved ({c.approve()[:12]}…)")
-        else:
-            print(f"   not approved — {key} contributes no tools or guidance; set {trust.TRUST_ALL_ENV}=1 for development")
-
-
-def _new_session(hub, a) -> str:
-    from .session import require_scene
-    require_scene(a.body, a.world, a.mode)
-    s = hub.new_session("operator", a.body, a.world, a.sensors or [], [], a.mode, operator_workspace=True)
-    print(f"session {s['id']}  brain={s['brain']} body={s['body']} world={s['world']} armed={s['armed']}")
-    _review_trust(hub, s)
-    return s["id"]
-
-
-def _print_events(evs) -> None:
-    for ev in evs:
-        t = ev.get("type")
-        if t == "thinking":
-            print(f"  ~ {ev['text']}")
-        elif t == "tool_call":
-            print(f"  → {ev['name']}({ev['args']})")
-        elif t == "progress":
-            print(f"    … {ev.get('message','')} {ev.get('progress','')}")
-        elif t == "tool_result":
-            print(f"  ← {'ok' if ev['ok'] else 'FAIL'}: {ev['message']}")
-        elif t == "gate" and not ev.get("allowed"):
-            print(f"  ⛔ gate: {ev['reason']}")
-        elif t == "reply":
-            print(f"\n{ev['text']}\n")
-
-
-def cmd_chat(a) -> int:
-    print("Built-in chat was removed in NERV 0.9.0. Open a Project in NERV and connect an external Agent with nerv mcp.", file=sys.stderr)
-    return 2
-
-
-def cmd_run(a) -> int:
-    return cmd_chat(a)
-
-
 def cmd_mcp(a) -> int:
     from .mcp_host import main
     return main(a.channel, a.client, a.brain)
@@ -136,6 +61,20 @@ def cmd_mcp(a) -> int:
 def cmd_serve(a) -> int:
     import uvicorn
     from .serving import BrowserServer
+    host = a.host or config.SERVE_HOST
+    port = a.port or config.SERVE_PORT
+    # Update config and env BEFORE uvicorn imports nerv.platform.server:app.
+    config.SERVE_HOST = host
+    config.SERVE_PORT = port
+    loopback_ports = dict.fromkeys([port, 8170, 8100])
+    extra_origins = [
+        origin
+        for p in loopback_ports
+        for origin in (f"http://localhost:{p}", f"http://127.0.0.1:{p}")
+    ]
+    config.CORS_ORIGINS = list(dict.fromkeys([*config.CORS_ORIGINS, *extra_origins]))
+    os.environ["NERV_CORS_ORIGINS"] = ",".join(config.CORS_ORIGINS)
+
     def request_shutdown():
         from .server import request_shutdown as begin
         begin()
@@ -146,15 +85,15 @@ def cmd_serve(a) -> int:
             await super().startup(sockets=sockets)
             if self.started and not self.should_exit:
                 from .mcp_host import publish_host
-                port = self.servers[0].sockets[0].getsockname()[1]
-                self.receipt = publish_host(paths.NERV_HOME, self.config.host, port)
+                bound_port = self.servers[0].sockets[0].getsockname()[1]
+                self.receipt = publish_host(paths.NERV_HOME, self.config.host, bound_port)
                 if self.receipt:
                     from .server import app
                     app.state.agent_host_instance = self.receipt["instance_id"]
 
     server = PairedHostServer(uvicorn.Config(
-        "nerv.platform.server:app", host=a.host or config.SERVE_HOST,
-        port=a.port or config.SERVE_PORT, log_level="info",
+        "nerv.platform.server:app", host=host,
+        port=port, log_level="info",
         timeout_graceful_shutdown=config.SERVE_SHUTDOWN_TIMEOUT_S),
         open_browser=not a.no_browser, before_shutdown=request_shutdown)
     from filelock import FileLock
@@ -183,13 +122,7 @@ def cmd_node(a) -> int:
     if a.node == "world":
         from ..world.__main__ import main as m
         return m(rest)
-    if a.node == "body":
-        from ..body.__main__ import main as m
-        return m(rest)
-    if a.node == "tool":
-        from ..tool.__main__ import main as m
-        return m(rest)
-    print("node must be world | body | tool", file=sys.stderr)
+    print("node must be world (use nerv-runtime serve for runtime workers)", file=sys.stderr)
     return 2
 
 
@@ -201,22 +134,10 @@ def cmd_conformance(a) -> int:
 
 
 def cmd_session(a) -> int:
-    if a.action == "new":
-        print("Create a Project in the NERV console. Ordinary chat sessions were removed in 0.9.0.", file=sys.stderr)
-        return 2
-    hub = _hub()
     if a.action == "list":
+        hub = _hub()
         for s in hub.store.list():
             print(json.dumps(s, ensure_ascii=False))
-        return 0
-    if a.action == "new":
-        try:
-            _new_session(hub, a)
-        except Exception as e:
-            print(f"refused: {e}")
-            return 1
-        finally:
-            hub.shutdown()
         return 0
     return 2
 
@@ -483,14 +404,6 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument('arguments', nargs=argparse.REMAINDER)
     p.set_defaults(fn=cmd_preview)
 
-    def _sess_args(p):
-        p.add_argument("--brain", default="")
-        p.add_argument("--body", default=None)
-        p.add_argument("--mode", choices=["sim", "real"], default="sim")
-        p.add_argument("--world", default=None)
-        p.add_argument("--sensors", nargs="*", default=[], help="ambient streams to include")
-        p.add_argument("--arm", action="store_true", help="arm the session at start (sim only!)")
-
     from .. import installation
     p = sub.add_parser("update", help="check or install the next official release after exiting NERV")
     p.add_argument("--check", action="store_true")
@@ -519,25 +432,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument('--revision', default='main', help='Hugging Face revision resolved to an immutable commit')
     p.set_defaults(fn=cmd_policy)
 
-    p = sub.add_parser("chat", help="removed: use Projects and nerv mcp")
-
-    _sess_args(p)
-
-    p.set_defaults(fn=cmd_chat)
-    p = sub.add_parser("run", help="removed: use Projects and nerv mcp")
-    _sess_args(p)
-    p.add_argument("--say", required=True)
-    p.set_defaults(fn=cmd_run)
     p = sub.add_parser("serve", help="the NERV/Operator API")
     p.add_argument("--host", default="")
     p.add_argument("--port", type=int, default=0)
     p.add_argument("--no-browser", action="store_true", help="serve without opening a browser")
     p.set_defaults(fn=cmd_serve)
-    p = sub.add_parser("node", help="start a node by hand: node world|body|tool -- <args>")
+    p = sub.add_parser("node", help="start a world node by hand: node world -- <args>")
     p.add_argument("node")
     p.add_argument("rest", nargs=argparse.REMAINDER)
     p.set_defaults(fn=cmd_node)
-    p = sub.add_parser("registry", help="brains, bodies, worlds, tools, compatibility")
+    p = sub.add_parser("registry", help="bodies, worlds, tools, compatibility")
     p.set_defaults(fn=cmd_registry)
     p = sub.add_parser("conformance", help="check a body or tool node against its interface")
     p.add_argument("url")
@@ -545,9 +449,8 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(fn=cmd_conformance)
     p = sub.add_parser("doctor", help="what is configured and what is reachable")
     p.set_defaults(fn=cmd_doctor)
-    p = sub.add_parser("session", help="session new|list")
-    p.add_argument("action", choices=["new", "list"])
-    _sess_args(p)
+    p = sub.add_parser("session", help="session list")
+    p.add_argument("action", choices=["list"])
     p.set_defaults(fn=cmd_session)
     arguments = sys.argv[1:] if argv is None else argv
     a = ap.parse_args(arguments or ["serve"])

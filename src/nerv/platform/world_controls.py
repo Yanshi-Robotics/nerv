@@ -4,6 +4,7 @@ import uuid
 from jsonschema import validate
 
 from ..world.configuration import resolve_configuration
+from .hub import resolve_world_spec
 
 
 class WorldControls:
@@ -21,15 +22,46 @@ class WorldControls:
             raise ValueError("World unavailable")
         return session, world
 
+    def _is_multi_robot_shared_world(self, session, spec) -> bool:
+        world_instance_id = getattr(session, "world_instance_id", "")
+        if not world_instance_id or session.world != world_instance_id:
+            return False
+        world_instance = None
+        projects = getattr(self.hub, "project_service", None)
+        if projects is not None and getattr(projects, "worlds", None) is not None:
+            try:
+                world_instance = projects.worlds.get(world_instance_id)
+            except (KeyError, ValueError, OSError):
+                world_instance = None
+        single_node = bool(getattr(spec, "single_node", False))
+        uses_builtin_shared = not getattr(spec, "command", None) and not single_node
+        if uses_builtin_shared:
+            return True
+        if isinstance(world_instance, dict):
+            policy_max = (world_instance.get("topology_policy") or {}).get("max_robots")
+            if isinstance(policy_max, int) and policy_max > 1:
+                return True
+            if len(world_instance.get("roster") or []) > 1:
+                return True
+        spec_max = getattr(spec, "max_robots", None)
+        return isinstance(spec_max, int) and spec_max > 1
+
     def capabilities(self, sid):
         session, world = self._binding(sid)
         descriptor = world.control_get()
-        config = self.hub.registry.world(session.world).configuration
+        spec = resolve_world_spec(self.hub, session.world)
+        if spec is None:
+            raise ValueError(f"Unknown world {session.world!r}")
+        commands = list(descriptor.get("commands") or [])
+        if self._is_multi_robot_shared_world(session, spec):
+            commands = [cmd for cmd in commands if cmd.get("name") != "reset"]
+        config = spec.configuration
         descriptor["configuration"] = config.get("schema", {})
         if config.get("schema", {}).get("properties"):
-            descriptor["commands"].append({"name": "rebuild", "description":
+            commands.append({"name": "rebuild", "description":
                 "End this instance and create a new one with these properties; old tasks are cancelled.",
                 "parameters": config["schema"], "effect": "rebuild"})
+        descriptor["commands"] = commands
         return descriptor
 
     def invoke(self, sid, name, arguments, *, instance_id=None, revision=None, current=lambda: True):
@@ -64,7 +96,10 @@ class WorldControls:
             if not current():
                 raise ValueError("World change cancelled before application")
             if name == "rebuild":
-                values = resolve_configuration(self.hub.registry.world(session.world).configuration, arguments)
+                spec = resolve_world_spec(self.hub, session.world)
+                if spec is None:
+                    raise ValueError(f"Unknown world {session.world!r}")
+                values = resolve_configuration(spec.configuration, arguments)
                 if getattr(session, "project_id", ""):
                     from .project_api import services
                     projects, gateway = services(self.hub)

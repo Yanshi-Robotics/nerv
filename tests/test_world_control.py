@@ -68,3 +68,48 @@ def test_real_world_control_rejected_before_any_io():
     with pytest.raises(ValueError, match="simulation"):
         WorldControls(hub).invoke("session", "reset", {})
     hub.world_client.assert_not_called()
+
+
+def test_world_controls_resolves_shared_world_instance_and_filters_multi_robot_reset():
+    from nerv.platform.hub import resolve_world_spec
+    from nerv.platform.registry.schema import WorldSpec
+
+    apt_spec = WorldSpec(name="apt", kind="sim", engine="mujoco")
+    city_spec = WorldSpec(name="city-sandbox", kind="sim", engine="mujoco", command=["nerv-world-ros2"])
+    registry = SimpleNamespace(worlds={"apt": apt_spec, "city-sandbox": city_spec})
+    worlds = {
+        "world_apt1": {"world_instance_id": "world_apt1", "world": "apt", "roster": [{"robot_instance_id": "r1"}]},
+        "world_city1": {"world_instance_id": "world_city1", "world": "city-sandbox",
+                        "topology_policy": {"max_robots": 1}, "roster": [{"robot_instance_id": "r2"}]},
+    }
+    world_client = Mock()
+    world_client.control_get.side_effect = lambda: {
+        "instance_id": "ep1",
+        "revision": 0,
+        "commands": [
+            {"name": "reset", "parameters": {"type": "object", "properties": {}}},
+            {"name": "set_traffic_light", "parameters": {"type": "object", "properties": {}}},
+        ],
+        "state": {},
+    }
+    sessions = {
+        "s_apt": SimpleNamespace(mode="sim", world="world_apt1", world_instance_id="world_apt1", body="r1"),
+        "s_city": SimpleNamespace(mode="sim", world="world_city1", world_instance_id="world_city1", body="r2"),
+    }
+    hub = SimpleNamespace(
+        registry=registry,
+        project_service=SimpleNamespace(worlds=SimpleNamespace(get=lambda wid: worlds[wid])),
+        launcher=SimpleNamespace(nodes={}),
+        store=SimpleNamespace(get=lambda sid: sessions[sid]),
+        _control_error=lambda _s: None,
+        world_client=lambda _w, _b: world_client,
+    )
+    assert resolve_world_spec(hub, "world_apt1") is apt_spec
+    assert resolve_world_spec(hub, "world_city1") is city_spec
+    assert resolve_world_spec(hub, "apt") is apt_spec
+
+    apt_caps = WorldControls(hub).capabilities("s_apt")
+    assert [c["name"] for c in apt_caps["commands"]] == ["set_traffic_light"]
+
+    city_caps = WorldControls(hub).capabilities("s_city")
+    assert [c["name"] for c in city_caps["commands"]] == ["reset", "set_traffic_light"]

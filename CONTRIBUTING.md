@@ -17,7 +17,6 @@ an interface fixture does not establish that a real model or robot works.
 |---|---|
 | `src/`, `frontend/`, `packages/` | Application and Runtime source |
 | `nerv-assets/` | Asset submodule: robot models, residential scenes, SO-101 workbenches, generators and scene descriptors |
-| `policies/` | Legacy policy history and migration input; installed policies use managed records |
 | `assets/` | Application and documentation media |
 | `NERV_HOME` (default `~/.nerv`) | Managed environments, build workspaces, downloaded assets, policies and channel data |
 

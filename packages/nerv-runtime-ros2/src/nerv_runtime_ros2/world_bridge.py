@@ -851,23 +851,69 @@ class MuJoCoRos2Sim:
         }
 
     def control_describe(self) -> dict[str, Any]:
+        with self._lock:
+            sign_modes = sorted(self.road_sign.materials) or ["straight", "right_turn"]
+            state = {
+                **self.configuration_receipt(),
+                "traffic_light": {
+                    "mode": self.traffic_light.mode,
+                    "state": self.traffic_light.current_state,
+                },
+                "junction_sign": self.road_sign.mode,
+            }
+            revision = self._control_revision
         return {
             "domain": "world_control",
             "mode": "sim",
             "instance_id": self.epoch,
-            "revision": self._control_revision,
+            "revision": revision,
             "commands": [
                 {
                     "name": "reset",
                     "description": "Reset robot pose, zero velocity actuators, and restore scene state.",
                     "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
                     "effect": "invalidate_observations",
-                }
+                },
+                {
+                    "name": "set_traffic_light",
+                    "description": "Set traffic light controller mode (auto cycle or forced color).",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "mode": {
+                                "type": "string",
+                                "enum": ["auto", "red", "yellow", "green"],
+                                "description": "Traffic light mode.",
+                            }
+                        },
+                        "required": ["mode"],
+                        "additionalProperties": False,
+                    },
+                    "effect": "update_scene",
+                },
+                {
+                    "name": "set_junction_sign",
+                    "description": "Switch the junction road sign display.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "mode": {
+                                "type": "string",
+                                "enum": sign_modes,
+                                "description": "Junction sign mode.",
+                            }
+                        },
+                        "required": ["mode"],
+                        "additionalProperties": False,
+                    },
+                    "effect": "update_scene",
+                },
             ],
-            "state": self.configuration_receipt(),
+            "state": state,
         }
 
     def control_invoke(self, request: dict[str, Any]) -> dict[str, Any]:
+        notify: tuple[str, str] | None = None
         with self._lock:
             if request.get("instance_id") != self.epoch:
                 raise ValueError("World instance changed")
@@ -881,18 +927,42 @@ class MuJoCoRos2Sim:
                 return receipt
             if request.get("revision") != self._control_revision:
                 raise ValueError("World revision changed; refresh before applying")
-            if request.get("command") != "reset":
+            command = request.get("command")
+            arguments = request.get("arguments")
+            if arguments is None:
+                arguments = {}
+            if not isinstance(arguments, dict):
+                raise ValueError("Command arguments must be an object")
+            if command == "reset":
+                if arguments:
+                    raise ValueError("reset takes no arguments")
+                self.reset()
+                message = "World reset applied; prior observations invalidated"
+            elif command == "set_traffic_light":
+                if set(arguments) != {"mode"}:
+                    raise ValueError("set_traffic_light requires exactly mode")
+                mode = self.set_traffic_light_mode(str(arguments["mode"]), _notify=False)
+                notify = ("traffic_light_mode", mode)
+                message = f"Traffic light set to {mode} ({self.traffic_light.current_state})"
+            elif command == "set_junction_sign":
+                if set(arguments) != {"mode"}:
+                    raise ValueError("set_junction_sign requires exactly mode")
+                mode = self.set_junction_sign(str(arguments["mode"]), _notify=False)
+                notify = ("junction_sign", mode)
+                message = f"Junction sign set to {mode}"
+            else:
                 raise ValueError("World does not declare this command")
-            self.reset()
             self._control_revision += 1
             receipt = {
                 "ok": True,
                 "instance_id": self.epoch,
                 "revision": self._control_revision,
-                "message": "World reset applied; prior observations invalidated",
+                "message": message,
             }
             self._control_receipts[req_id] = (dict(request), receipt)
-            return receipt
+        if notify is not None:
+            self._notify_state_listeners(notify[0], notify[1])
+        return receipt
 
     def transact_topology(self, payload: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
@@ -1416,6 +1486,7 @@ def build_world_app(
         cam_set = set(cams)
         offered: list[str] = []
         seen: set[str] = set()
+        aliased_cams: set[str] = set()
 
         def _add(item: str) -> None:
             if item and item not in seen:
@@ -1432,16 +1503,20 @@ def build_world_app(
             if scam:
                 if scam in cam_set:
                     _add(sname)
+                    aliased_cams.add(scam)
             elif sname.startswith(("lidar:", "imu:")):
                 _add(sname)
-        if "front_camera" in cam_set:
+        if "front_camera" in cam_set and "front_camera" not in aliased_cams:
             _add("camera:front")
-        if "wrist_camera" in cam_set:
+            aliased_cams.add("front_camera")
+        if "wrist_camera" in cam_set and "wrist_camera" not in aliased_cams:
             _add("camera:wrist")
+            aliased_cams.add("wrist_camera")
         _add("lidar:scan")
         _add("imu:base")
         for cam in cams:
-            _add(f"camera:{cam}")
+            if cam not in aliased_cams:
+                _add(f"camera:{cam}")
         return offered
 
     def _mjpeg(render_fn: Callable[[], tuple[np.ndarray, float]]) -> StreamingResponse:
@@ -1521,7 +1596,8 @@ def build_world_app(
 
     @app.get("/view")
     def get_view() -> dict[str, Any]:
-        return dict(sim._view_target)
+        with sim._lock:
+            return dict(sim._view_target)
 
     @app.post("/view")
     def set_view(body: dict | None = None) -> dict[str, Any]:
@@ -1612,6 +1688,16 @@ def build_world_app(
     async def robot_stream_camera(rid: str, camera: str):
         _ensure_robot(rid)
         return await stream_camera(camera)
+
+    @app.get("/robots/{rid}/view")
+    def robot_get_view(rid: str) -> dict[str, Any]:
+        _ensure_robot(rid)
+        return get_view()
+
+    @app.post("/robots/{rid}/view")
+    def robot_set_view(rid: str, body: dict | None = None) -> dict[str, Any]:
+        _ensure_robot(rid)
+        return set_view(body)
 
     @app.get("/robots/{rid}/control")
     def robot_control_get(rid: str) -> dict[str, Any]:

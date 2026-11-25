@@ -101,7 +101,7 @@ class RobotTasks:
 
     def allow_operator_supervision(self, sid):
         state = self.snapshot(sid)["task"] or {}
-        if state.get("supervisor", {}).get("kind") == "external_agent":
+        if state.get("status") in ACTIVE and state.get("supervisor", {}).get("kind") == "external_agent":
             raise ValueError("External tasks require acknowledged Agent observations")
         if state.get("status") in ACTIVE and state.get("scheme", {}).get("template") != "fixed_policy":
             raise ValueError("Decision tasks use their own supervision")

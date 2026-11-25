@@ -1,10 +1,4 @@
-"""Calculator tool: arithmetic the model should not do in its head.
-
-`calc(expression)` evaluates + - * / // % **, unary minus, parentheses, the functions sqrt,
-abs, round, floor, ceil, sin, cos, tan, log, log10, exp, min, max, pow and the constants pi
-and e. It is an AST walk over a whitelist — never eval(). Anything else is refused with the
-reason; division by zero and overflow are reported, not hidden.
-"""
+"""Calculator tool: arithmetic evaluated via a strict AST whitelist (never eval())."""
 from __future__ import annotations
 
 import ast
@@ -18,7 +12,7 @@ _FUNCS = {"sqrt": math.sqrt, "abs": abs, "round": round, "floor": math.floor, "c
           "sin": math.sin, "cos": math.cos, "tan": math.tan, "log": math.log, "log10": math.log10,
           "exp": math.exp, "min": min, "max": max, "pow": pow}
 _CONSTS = {"pi": math.pi, "e": math.e}
-MAX_POW_EXPONENT = 10_000       # refuse absurd powers before Python tries to allocate them
+MAX_POW_EXPONENT = 10_000
 
 
 def _ev(node):
@@ -64,8 +58,7 @@ TOOLS = [{
     "name": "calc",
     "description": ("Evaluate an arithmetic expression exactly: + - * / // % ** with parentheses, "
                     "sqrt, abs, round, floor, ceil, sin, cos, tan, log, log10, exp, min, max, pow, "
-                    "and the constants pi and e. Use it whenever a number matters — do not do "
-                    "multi-digit arithmetic in your head. It refuses anything that is not arithmetic."),
+                    "and the constants pi and e. It refuses anything that is not arithmetic."),
     "parameters": {"type": "object",
                    "properties": {"expression": {"type": "string", "description": "e.g. 17*23 or sqrt(2)"}},
                    "required": ["expression"]},

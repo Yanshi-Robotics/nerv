@@ -41,7 +41,8 @@ def test_legacy_asset_registry_is_rejected(tmp_path, monkeypatch):
 def test_repo_registry_loads():
     reg = Registry()
     assert {"arm-lerobot-so101", "humanoid-unitree-g1"} <= set(reg.bodies)
-    assert {"apt", "house"} <= set(reg.worlds) and "calculator" in reg.tools
+    assert {"apt", "house"} <= set(reg.worlds)
+    assert "calculator" not in reg.tools
     assert not {"apt1", "apt2", "house1", "house2"} & set(reg.worlds)
     assert reg.bodies["humanoid-unitree-g1"].family == "humanoid"
     assert reg.bodies["humanoid-unitree-g1"].guidance      # guidance.md picked up

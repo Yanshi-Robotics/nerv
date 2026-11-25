@@ -52,6 +52,14 @@ def _looks_like_python(executable: str) -> bool:
     return Path(executable).name.lower().startswith("python")
 
 
+def _effective_cors_origins() -> list[str]:
+    serve_origins = [
+        f"http://127.0.0.1:{config.SERVE_PORT}",
+        f"http://localhost:{config.SERVE_PORT}",
+    ]
+    return list(dict.fromkeys([*config.CORS_ORIGINS, *serve_origins]))
+
+
 def _serialized_launch(method):
     @wraps(method)
     def wrapped(self, *args, **kwargs):
@@ -199,8 +207,7 @@ class Launcher:
         env["NERV_HOME"] = paths.NERV_HOME
         env["NERV_STORAGE_HOME"] = str(storage_root(paths.NERV_HOME))
         # nodes must accept requests from the page nerv serve itself hosts, not only the dev origin
-        serve_origins = [f"http://127.0.0.1:{config.SERVE_PORT}", f"http://localhost:{config.SERVE_PORT}"]
-        env["NERV_CORS_ORIGINS"] = ",".join(dict.fromkeys(config.CORS_ORIGINS + serve_origins))
+        env["NERV_CORS_ORIGINS"] = ",".join(_effective_cors_origins())
         try:
             with open(log_path, "ab") as logf:
                 proc = subprocess.Popen([python, *args], stdout=logf, stderr=subprocess.STDOUT, env=env,
@@ -389,12 +396,13 @@ class Launcher:
             extra_env=extra_env,
             resource_paths=[world.assets_root] if world.asset else [],
             interpreter_check=check_py)
+        handle.meta["scene"] = world.name
         for record in request['roster']:
             rid = record['robot_instance_id']
             alias = f"world:{request['world_instance_id']}/{rid}"
             self.nodes[alias] = NodeHandle(kind='world', name=alias,
                 url=handle.url + '/robots/' + rid, bus_url=record['bus_url'], attached=True,
-                meta={**handle.meta, 'shared_owner': key})
+                meta={**handle.meta, 'shared_owner': key, 'scene': world.name})
         return handle
 
     @_serialized_launch
@@ -436,8 +444,10 @@ class Launcher:
         return self.ensure_runtime(body, world.kind, world, world_handle)
 
     @_serialized_launch
-    def ensure_runtime(self, body: BodySpec, mode: str, world=None, world_handle=None, *, defer_prepare=False, scene_profile=None) -> NodeHandle:
+    def ensure_runtime(self, body: BodySpec, mode: str, world=None, world_handle=None, *,
+                       defer_prepare=False, scene_profile=None, robot_profile: str | None = None) -> NodeHandle:
         key = f"body:{body.name}"
+        profile_name = robot_profile or body.name
         handle = self.nodes.get(key)
         if handle and handle.alive():
             try:
@@ -450,14 +460,23 @@ class Launcher:
                 if handle.attached and self.nodes.get(key) is handle:
                     self.nodes.pop(key)
                 raise
+            if not handle.attached:
+                handle.meta.setdefault("robot_profile", profile_name)
+                handle.meta.setdefault("mode", mode)
+                if scene_profile or world:
+                    handle.meta.setdefault("scene", scene_profile or world.name)
             return handle
         ep = body.buses[mode]
         if body.policy_error:
             raise ValueError(body.policy_error)
         if not ep.enabled:
             raise ValueError("this environment binding is not configured for the current runtime")
-        if not ep.verified and (body.name, mode) not in getattr(self, "supervised_acceptance", set()) and os.environ.get("NERV_ALLOW_UNVERIFIED", "") not in ("1", "true"):
-            raise RuntimeError(f"{body.name} {mode} runtime is unverified; enter supervised acceptance from device setup")
+        accepted = getattr(self, "supervised_acceptance", set())
+        if (not ep.verified
+                and (profile_name, mode) not in accepted
+                and (body.name, mode) not in accepted
+                and os.environ.get("NERV_ALLOW_UNVERIFIED", "") not in ("1", "true")):
+            raise RuntimeError(f"{profile_name} {mode} runtime is unverified; enter supervised acceptance from device setup")
         endpoint = ep.url or body.url
         if endpoint:
             handle = NodeHandle(kind="body", name=key, url=endpoint.rstrip("/"), attached=True)
@@ -478,11 +497,13 @@ class Launcher:
         directory = Path(paths.CACHE_DIR) / "runtime-config"
         directory.mkdir(parents=True, exist_ok=True)
         filename = directory / f"{body.name}.json"
+        cors_origins = _effective_cors_origins()
         filename.write_text(json.dumps({"profile": profile.model_dump(), "binding": binding.model_dump(),
                                         "guidance": body.guidance,
                                         "stream_fps": world.physics.get("stream_fps", config.RUNTIME_STREAM_FPS) if world else config.RUNTIME_STREAM_FPS,
                                         "stop_join_timeout_s": config.NODE_TIMEOUT,
-                                        "cors_origin": config.CORS_ORIGINS[0]}))
+                                        "cors_origins": cors_origins,
+                                        "cors_origin": cors_origins[0]}))
         declared_env = _expand_env_map(ep.env)
         for skill in body.skills.values():
             if skill.manifest:
@@ -512,6 +533,10 @@ class Launcher:
                              resource_paths=[skill.policy for skill in body.skills.values() if skill.policy_record]
                              + ([world.assets_root] if world and world.assets_root else []),
                              interpreter_check=check_py)
+        handle.meta["robot_profile"] = profile_name
+        handle.meta["mode"] = mode
+        if scene_profile or world:
+            handle.meta.setdefault("scene", scene_profile or world.name)
         try:
             self._runtime_protocol(handle)
             if mode == KIND_SIM and not defer_prepare:
@@ -560,11 +585,14 @@ class Launcher:
             self.nodes[key] = h
             self._wait_health(h)
             return h
+        if not tool.module:
+            raise ValueError(f"tool {tool.name!r} must declare url or module")
         port = self._free_port()
         py = self._python(tool.python)
-        return self._spawn(key, "tool", py, ["-m", "nerv.tool", "--tool", tool.module or tool.name,
+        return self._spawn(key, "tool", py, ["-m", tool.module,
                                              "--port", str(port), "--host", config.NODE_BIND_HOST],
-                           f"http://{config.NODE_BIND_HOST}:{port}")
+                           f"http://{config.NODE_BIND_HOST}:{port}",
+                           extra_env=_expand_env_map(getattr(tool, "env", None)))
 
     def stop(self, key: str) -> bool:
         h = self.nodes.get(key)

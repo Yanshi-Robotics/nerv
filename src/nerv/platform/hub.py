@@ -29,6 +29,34 @@ from .session import log as slog
 from .scene_tests import SceneTests
 
 
+def resolve_world_spec(hub, world_id: str | None):
+    """Resolve a static scene name or Brain Core world_<hex> instance ID to its WorldSpec."""
+    if not world_id:
+        return None
+    spec = hub.registry.worlds.get(world_id)
+    if spec is not None:
+        return spec
+    projects = getattr(hub, "project_service", None)
+    if projects is not None and getattr(projects, "worlds", None) is not None:
+        try:
+            record = projects.worlds.get(world_id)
+            scene = record.get("world") if isinstance(record, dict) else ""
+            if scene and scene in hub.registry.worlds:
+                return hub.registry.worlds[scene]
+        except (KeyError, ValueError, OSError):
+            pass
+    for handle in hub.launcher.nodes.values():
+        if (handle.name == f"shared_world:{world_id}"
+                or handle.name.startswith(f"world:{world_id}/")
+                or handle.meta.get("world") == world_id):
+            scene = (handle.meta.get("scene")
+                     or (handle.meta.get("configuration") or {}).get("world")
+                     or "")
+            if scene and scene in hub.registry.worlds:
+                return hub.registry.worlds[scene]
+    return None
+
+
 def _node_lifecycle(method):
     """Serialize launch/stop operations without delaying emergency controls."""
     @wraps(method)
@@ -47,8 +75,6 @@ class Nerv:
         self.store = store or SessionStore()
         from .projects import ProjectStore
         self.project_store = ProjectStore()
-        from .control_schemes import SchemeStore
-        self.project_store.migrate(self.store, SchemeStore())
         self.gate = gate or SafetyGate()
         self.launcher = launcher or Launcher(self.registry)
         self._bodies: dict[str, RemoteBody] = {}
@@ -142,9 +168,16 @@ class Nerv:
         h = self.launcher.nodes.get(f"body:{name}")
         if h is None:
             return None
+        trust_key = None
+        if not h.attached:
+            robot_profile = h.meta.get("robot_profile")
+            mode = h.meta.get("mode")
+            if robot_profile and mode:
+                trust_key = f"body:{robot_profile}:{mode}"
+        expected_trust_key = trust_key or f"body:{name}"
         c = self._bodies.get(name)
-        if c is None or c.base != h.url:
-            c = RemoteBody(name, h.url)
+        if c is None or c.base != h.url or c.trust_key != expected_trust_key:
+            c = RemoteBody(name, h.url, trust_key=trust_key)
             self._bodies[name] = c
         return c
 
@@ -195,7 +228,8 @@ class Nerv:
             session = self.store.get(session_id)
             if session.body != body or session.world != world or self._control_error(session):
                 raise ValueError("this session no longer controls the simulation; refresh the page")
-        if not world or self.registry.world(world).kind != "sim":
+        world_spec = resolve_world_spec(self, world)
+        if not world or world_spec is None or world_spec.kind != "sim":
             raise ValueError("only a local simulated body and world can be stopped here")
         world_key = f"world:{world}/{body}"
         pair = [key, world_key]
