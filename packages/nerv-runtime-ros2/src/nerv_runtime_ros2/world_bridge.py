@@ -1363,7 +1363,11 @@ class Ros2WorldPublisher:
             self._ctx = None
 
 
-def build_world_app(sim: MuJoCoRos2Sim, cors_origins: list[str]) -> Any:
+def build_world_app(
+    sim: MuJoCoRos2Sim,
+    cors_origins: list[str],
+    body_sensors: list[dict[str, Any]] | None = None,
+) -> Any:
     """Build the NERV World / SharedWorld HTTP control plane."""
     import anyio.to_thread
     from fastapi import FastAPI, HTTPException
@@ -1376,6 +1380,69 @@ def build_world_app(sim: MuJoCoRos2Sim, cors_origins: list[str]) -> Any:
     )
     fps = max(1, int(sim.phys["stream_fps"]))
     quality = int(sim.phys["jpeg_quality"])
+    declared_sensors = list(body_sensors or [])
+
+    def _camera_alias_map() -> dict[str, str]:
+        cams = set(sim.model_cameras())
+        aliases: dict[str, str] = {}
+        if "front_camera" in cams:
+            aliases["camera:front"] = "front_camera"
+            aliases["front"] = "front_camera"
+        if "wrist_camera" in cams:
+            aliases["camera:wrist"] = "wrist_camera"
+            aliases["wrist"] = "wrist_camera"
+        for spec in declared_sensors:
+            if not isinstance(spec, dict):
+                continue
+            sname = str(spec.get("name") or "").strip()
+            scam = str(spec.get("camera") or "").strip()
+            if sname and scam and scam in cams:
+                aliases[sname] = scam
+                aliases[sname.removeprefix("camera:")] = scam
+        for cam in cams:
+            aliases[f"camera:{cam}"] = cam
+            aliases[cam] = cam
+        return aliases
+
+    def _resolve_camera(name: str) -> str:
+        aliases = _camera_alias_map()
+        if name in aliases:
+            return aliases[name]
+        stripped = name.removeprefix("camera:")
+        return aliases.get(stripped, stripped)
+
+    def _offered_sensors() -> list[str]:
+        cams = list(sim.model_cameras())
+        cam_set = set(cams)
+        offered: list[str] = []
+        seen: set[str] = set()
+
+        def _add(item: str) -> None:
+            if item and item not in seen:
+                seen.add(item)
+                offered.append(item)
+
+        for spec in declared_sensors:
+            if not isinstance(spec, dict):
+                continue
+            sname = str(spec.get("name") or "").strip()
+            scam = str(spec.get("camera") or "").strip()
+            if not sname:
+                continue
+            if scam:
+                if scam in cam_set:
+                    _add(sname)
+            elif sname.startswith(("lidar:", "imu:")):
+                _add(sname)
+        if "front_camera" in cam_set:
+            _add("camera:front")
+        if "wrist_camera" in cam_set:
+            _add("camera:wrist")
+        _add("lidar:scan")
+        _add("imu:base")
+        for cam in cams:
+            _add(f"camera:{cam}")
+        return offered
 
     def _mjpeg(render_fn: Callable[[], tuple[np.ndarray, float]]) -> StreamingResponse:
         async def _gen():
@@ -1426,11 +1493,11 @@ def build_world_app(sim: MuJoCoRos2Sim, cors_origins: list[str]) -> Any:
 
     @app.get("/sensors")
     def sensors() -> dict[str, Any]:
-        return {"sensors": [f"camera:{c}" for c in sim.model_cameras()]}
+        return {"sensors": _offered_sensors()}
 
     @app.get("/sensors/{name}")
     async def sensor(name: str):
-        cam = name.removeprefix("camera:")
+        cam = _resolve_camera(name)
         try:
             rgb, t = await anyio.to_thread.run_sync(sim.render_camera, cam)
         except KeyError as err:
@@ -1447,7 +1514,7 @@ def build_world_app(sim: MuJoCoRos2Sim, cors_origins: list[str]) -> Any:
 
     @app.get("/stream/{camera}")
     async def stream_camera(camera: str):
-        cam = camera.removeprefix("camera:")
+        cam = _resolve_camera(camera)
         if cam not in sim.model_cameras():
             return JSONResponse({"ok": False, "error": f"Unknown camera {camera!r}"}, status_code=404)
         return _mjpeg(lambda: sim.render_camera(cam))
@@ -1686,7 +1753,8 @@ def main(argv: list[str] | None = None) -> int:
             import uvicorn
 
             origins = [o.strip() for o in str(args.cors).split(",") if o.strip()]
-            app = build_world_app(sim, origins)
+            body_sensors = (cfg.get("body_profile") or {}).get("sensors")
+            app = build_world_app(sim, origins, body_sensors=body_sensors)
             print(
                 f"[nerv-world-ros2] world={world_name} body={body_name} arena={os.path.basename(arena)} "
                 f"http://{args.host}:{args.port} ros={'on' if ros_bridge else 'off'}",
