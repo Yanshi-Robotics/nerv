@@ -48,7 +48,7 @@ def bundle(output=None):
     from nerv._version import __version__
     OUT.mkdir(parents=True, exist_ok=True)
     versions = {"nerv": __version__}
-    for package in ("nerv-runtime-sdk", "nerv-runtime-lerobot"):
+    for package in ("nerv-runtime-sdk", "nerv-runtime-lerobot", "nerv-runtime-ros2"):
         metadata = tomllib.loads((ROOT / "packages" / package / "pyproject.toml").read_text())
         versions[package.replace("-", "_")] = metadata["project"]["version"]
     wheels = []
@@ -68,11 +68,15 @@ def bundle(output=None):
         simulation = json.loads((ROOT / 'release/simulation.json').read_text())
         body_ids = simulation['bodies']
         for body_id in body_ids:
-            body = yaml.safe_load((ROOT / "bodies" / body_id / "body.yaml").read_text())
+            body_dir = ROOT / "bodies" / body_id
+            body = yaml.safe_load((body_dir / "body.yaml").read_text())
             body = simulation_profile(body)
             write_member(z, f"bodies/{body_id}/body.yaml", json.dumps(body))
+            guidance = body_dir / "guidance.md"
+            if guidance.is_file():
+                write_member(z, f"bodies/{body_id}/guidance.md", guidance.read_bytes())
         write_member(z, 'module.json', json.dumps(simulation))
-    sdk, host, device = (names[k] for k in ("nerv_runtime_sdk", "nerv", "nerv_runtime_lerobot"))
+    sdk, host, device, ros2 = (names[k] for k in ("nerv_runtime_sdk", "nerv", "nerv_runtime_lerobot", "nerv_runtime_ros2"))
     motor_driver = next(OUT.glob("feetech_servo_sdk-1.0.0-*.whl")).name
     canonical_wheel(OUT / motor_driver, OUT / motor_driver)
     names["feetech_servo_sdk"] = motor_driver
@@ -83,13 +87,13 @@ def bundle(output=None):
         "host": {"label": "NERV", "packages": [sdk, host], "extras": {host: "[platform]"}, "files": [sdk, host]},
         "lerobot0.6.1": {"label": "SO-101 / LeRobot", "provider": "lerobot0.6.1", "packages": [sdk, device], "files": [sdk, device, motor_driver], "verify_module": "nerv_runtime_lerobot.install_check"},
         "lerobot0.6.1-smolvla": {"label": "SO-101 / LeRobot + SmolVLA", "provider": "lerobot0.6.1", "packages": [sdk, device], "extras": {device: "[smolvla]"}, "files": [sdk, device, motor_driver, docopt], "verify_module": "nerv_runtime_lerobot.smolvla_install_check"},
-        "so101-sim": {"label": "SO-101 Simulation", "provider": "so101-sim", "packages": [sdk, host], "extras": {host: "[sim]"}, "archive": archive.name, "files": [sdk, host, archive.name]},
+        "so101-sim": {"label": "SO-101 Simulation", "provider": "so101-sim", "packages": [sdk, host, ros2], "extras": {host: "[sim]"}, "archive": archive.name, "files": [sdk, host, ros2, archive.name]},
     }
     # Re-resolve only when explicitly requested; normal rebuilds preserve the
     # reviewed dependency versions while refreshing hashes of our own wheels.
     import subprocess
     for product, lockname, requirement in (("host", "host", f"nerv[platform]=={__version__}"),
-            ("so101-sim", "sim", f"nerv[sim]=={__version__}"),
+            ("so101-sim", "sim", f"nerv[sim]=={__version__}\nnerv-runtime-ros2=={versions['nerv_runtime_ros2']}"),
             ("lerobot0.6.1", "real", f"nerv-runtime-lerobot=={versions['nerv_runtime_lerobot']}"),
             ("lerobot0.6.1-smolvla", "real-smolvla", f"nerv-runtime-lerobot[smolvla]=={versions['nerv_runtime_lerobot']}")):
         source = OUT / f"{lockname}.in"

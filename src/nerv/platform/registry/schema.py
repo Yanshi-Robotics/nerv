@@ -24,6 +24,7 @@ class BusEndpoint(BaseModel):
     provider: str = "builtin"
     url: str = ""
     command: list[str] = Field(default_factory=list)
+    env: dict[str, str] = Field(default_factory=dict)
 
 
 class SkillDecl(BaseModel):
@@ -102,6 +103,8 @@ class WorldSpec(BaseModel):
     configuration: dict = Field(default_factory=dict)
     explore: str = ""                  # generated display manifest, relative to assets_root
     python: str = ""
+    command: list[str] = Field(default_factory=list)
+    env: dict[str, str] = Field(default_factory=dict)
     guidance: str = ""
     url: str = ""
     dir: str = ""

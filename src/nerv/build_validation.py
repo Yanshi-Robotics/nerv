@@ -49,6 +49,10 @@ def validate(directory, storage, tools, env, log, *, smoke=False):
         if len(wheels) != 1:
             raise ValueError('Candidate must contain exactly one device adapter wheel')
         run('adapter fixture', [str(uv), 'pip', 'install', '--python', str(python), '--no-deps', *wheels])
+        ros2_wheels = [str(p) for p in bundle.glob('nerv_runtime_ros2-*.whl')]
+        if len(ros2_wheels) != 1:
+            raise ValueError('Candidate must contain exactly one ROS 2 adapter wheel')
+        run('ros2 adapter fixture', [str(uv), 'pip', 'install', '--python', str(python), '--no-deps', *ros2_wheels])
         run('frontend tests', [tools['node'], tools['npm'], 'test'], cwd=source / 'frontend')
         run('translations', [tools['node'], tools['npm'], 'run', 'check:locales'], cwd=source / 'frontend')
         run('frontend types', [tools['node'], str(source / 'frontend/node_modules/typescript/bin/tsc'),
