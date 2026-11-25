@@ -3,8 +3,10 @@ import { useMemo, useState } from "react";
 import {
   apiErrorCode,
   localizedField,
+  type BodySpec,
   type Registry,
   type SessionSummary,
+  type WorldSpec,
 } from "@/lib/api";
 import {
   isUserProject,
@@ -59,51 +61,107 @@ export default function HomePage({
     ["preparing", "ready", "changing"].includes(w.status),
   );
 
-  // Build up to 3 starter presets strictly from currently registered & compatible robot × world pairs.
+  // Build up to 3 starter presets generically from currently registered & compatible robot × world pairs.
   const starterPresets = useMemo(() => {
     if (!registry) return [];
-    const picks: { title: string; robot: string; world: string; cover?: string; poster?: string; isReal: boolean }[] = [];
-    const preferredPairs: [string, string][] = [
-      ["arm-lerobot-so101", "so101-hanoi-five"],
-      ["mobile-lekiwi", "city-sandbox"],
-      ["humanoid-unitree-g1", "apt"],
-      ["arm-lerobot-so101", "real-world"],
-    ];
-    for (const [bName, wName] of preferredPairs) {
-      if (picks.length >= 3) break;
-      const ok = registry.matrix.some((m) => m.body === bName && m.world === wName && m.ok);
-      if (!ok) continue;
-      const body = registry.bodies.find((b) => b.name === bName);
-      const world = registry.worlds.find((w) => w.name === wName);
+    const bodiesByName = new Map(registry.bodies.map((b) => [b.name, b]));
+    const worldsByName = new Map(registry.worlds.map((w) => [w.name, w]));
+
+    type Candidate = { body: BodySpec; world: WorldSpec; visualScore: number };
+    const candidates: Candidate[] = [];
+    const seenPairs = new Set<string>();
+    for (const cell of registry.matrix) {
+      if (!cell.ok) continue;
+      const key = `${cell.body}:${cell.world}`;
+      if (seenPairs.has(key)) continue;
+      const body = bodiesByName.get(cell.body);
+      const world = worldsByName.get(cell.world);
       if (!body || !world) continue;
-      picks.push({
-        title: `${body.label.split("(")[0].trim()} · ${localizedField(lang, world.label, world.label_zh)}`,
-        robot: body.name,
-        world: world.name,
-        cover: world.cover,
-        poster: body.preview?.poster,
-        isReal: world.kind === "real",
-      });
+      seenPairs.add(key);
+      const visualScore = (world.cover ? 2 : 0) + (body.preview?.poster ? 1 : 0);
+      candidates.push({ body, world, visualScore });
     }
-    if (picks.length < 3) {
-      for (const cell of registry.matrix) {
-        if (picks.length >= 3) break;
-        if (!cell.ok) continue;
-        if (picks.some((p) => p.robot === cell.body && p.world === cell.world)) continue;
-        const body = registry.bodies.find((b) => b.name === cell.body);
-        const world = registry.worlds.find((w) => w.name === cell.world);
-        if (!body || !world) continue;
-        picks.push({
-          title: `${body.label.split("(")[0].trim()} · ${localizedField(lang, world.label, world.label_zh)}`,
-          robot: body.name,
-          world: world.name,
-          cover: world.cover,
-          poster: body.preview?.poster,
-          isReal: world.kind === "real",
-        });
-      }
+    candidates.sort((a, b) => b.visualScore - a.visualScore);
+
+    const simCandidates = candidates.filter((c) => c.world.kind !== "real");
+    const realCandidates = candidates.filter((c) => c.world.kind === "real");
+
+    const chosen: Candidate[] = [];
+    const usedBodies = new Set<string>();
+    const usedFamilies = new Set<string>();
+    const usedWorlds = new Set<string>();
+    const usedKeys = new Set<string>();
+
+    const take = (c: Candidate) => {
+      chosen.push(c);
+      usedBodies.add(c.body.name);
+      if (c.body.family) usedFamilies.add(c.body.family);
+      usedWorlds.add(c.world.name);
+      usedKeys.add(`${c.body.name}:${c.world.name}`);
+    };
+
+    const pickFrom = (
+      pool: Candidate[],
+      predicate: (c: Candidate) => boolean,
+    ): boolean => {
+      const match = pool.find(
+        (c) => !usedKeys.has(`${c.body.name}:${c.world.name}`) && predicate(c),
+      );
+      if (!match) return false;
+      take(match);
+      return true;
+    };
+
+    // Prefer up to 2 diverse simulation pairs (distinct body, family, and world),
+    // plus 1 Real World pair with a distinct body when available.
+    const simTarget = realCandidates.length > 0 ? 2 : 3;
+    while (chosen.length < simTarget) {
+      const picked =
+        pickFrom(
+          simCandidates,
+          (c) =>
+            !usedBodies.has(c.body.name) &&
+            !usedFamilies.has(c.body.family) &&
+            !usedWorlds.has(c.world.name),
+        ) ||
+        pickFrom(
+          simCandidates,
+          (c) => !usedBodies.has(c.body.name) && !usedWorlds.has(c.world.name),
+        ) ||
+        pickFrom(simCandidates, (c) => !usedBodies.has(c.body.name));
+      if (!picked) break;
     }
-    return picks;
+
+    if (chosen.length < 3 && realCandidates.length > 0) {
+      pickFrom(
+        realCandidates,
+        (c) => !usedBodies.has(c.body.name) && !usedFamilies.has(c.body.family),
+      ) ||
+        pickFrom(realCandidates, (c) => !usedBodies.has(c.body.name)) ||
+        pickFrom(realCandidates, () => true);
+    }
+
+    // Fill any remaining slots up to 3, favoring distinct bodies and worlds first.
+    while (chosen.length < 3) {
+      const picked =
+        pickFrom(
+          candidates,
+          (c) => !usedBodies.has(c.body.name) && !usedWorlds.has(c.world.name),
+        ) ||
+        pickFrom(candidates, (c) => !usedBodies.has(c.body.name)) ||
+        pickFrom(candidates, (c) => !usedWorlds.has(c.world.name)) ||
+        pickFrom(candidates, () => true);
+      if (!picked) break;
+    }
+
+    return chosen.map(({ body, world }) => ({
+      title: `${body.label.split("(")[0].trim()} · ${localizedField(lang, world.label, world.label_zh)}`,
+      robot: body.name,
+      world: world.name,
+      cover: world.cover,
+      poster: body.preview?.poster,
+      isReal: world.kind === "real",
+    }));
   }, [registry, lang]);
 
   async function handleCardPrimary(project: Project) {
