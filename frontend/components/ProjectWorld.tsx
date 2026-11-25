@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from 'react';
-import { type Project, type ProjectDetail, getProject, startProject, projectRequest, projectDate, schemeMatchesExecution } from '@/lib/projects';
+import { type Project, type ProjectDetail, getProject, launchProject, startProject, projectRequest, projectDate, schemeMatchesExecution } from '@/lib/projects';
 import { type Registry, type NodeInfo, type SessionSummary, listControlSchemes, type ControlScheme, POLL_NODES_MS } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import OperatorToolbox from './OperatorToolbox';
@@ -20,7 +20,7 @@ export default function ProjectWorld({project,session,nodes,registry,refresh,onC
   useEffect(()=>{let alive=true;const run=project.resource||project.active_run;if(run?.shared_world&&run.world_instance_id)projectRequest(`world-instances/${run.world_instance_id}`).then(v=>{if(alive)setShared(v);}).catch(e=>{if(alive)setError(e.message);});else setShared(null);return()=>{alive=false;};},[project.resource?.world_instance_id,project.active_run?.world_instance_id,project.active_run?.id]);
   const body=nodes.find(n=>n.key===`body:${session?.body}`&&(n.meta.world||null)===(session?.world||null))||null;
   const world=nodes.find(n=>n.key===`world:${session?.world}/${session?.body}`)||null;
-  async function start(){setBusy(true);setError('');try{await startProject(project.id);refresh();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
+  async function start(){setBusy(true);setError('');try{if(project.mode==='sim'){await launchProject(project.id);}else{await startProject(project.id);}refresh();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   async function deviceConnection(connect:boolean){
     if(connect&&!window.confirm(t('Connecting a device may energize its motors. Continue?')))return;
     setBusy(true);setError('');try{
@@ -40,7 +40,7 @@ export default function ProjectWorld({project,session,nodes,registry,refresh,onC
       <button className="nerv-control action" disabled={busy||!project.robot||project.resource?.status==='ready'||project.resource?.status==='failed'} onClick={()=>deviceConnection(true)}>{t('Connect registered device')}</button>
       <button className="nerv-control action" disabled={busy||!project.resource||project.resource.status==='offline'} onClick={()=>deviceConnection(false)}>{t('Disconnect device')}</button>
     </div>}
-    {session?<OperatorToolbox session={session} bodyNode={body} nodes={nodes} onChanged={refresh} onConsole={onConsole} projectId={project.id} chat={<ControlSchemes session={session} bodyNode={body} brains={registry?.brains||[]} onChanged={refresh} onSetup={onConsole} onModels={onConsole}/>}>
+    {session?<OperatorToolbox session={session} bodyNode={body} nodes={nodes} onChanged={refresh} onConsole={onConsole} projectId={project.id} chat={<ControlSchemes session={session} bodyNode={body} onChanged={refresh} onSetup={onConsole}/>}>
       <SensingArea session={session} bodyNode={body} worldNode={world} robotSensors={registry?.bodies.find(b=>b.name===project.robot)?.sensors} onStateChanged={refresh} project={project} onLayoutSaved={onProjectChanged}/>
     </OperatorToolbox>:<div className="project-standby"><span className="environment-badge">{project.mode}</span><h1>{project.name}</h1><p>{t('Your project is saved. Start a run when the robot, world and execution structure are ready.')}</p>
       <details className="project-configuration"><summary>{t('Project configuration')}</summary><p className="muted">{t('Choose the missing robot or world, then save. Changing the target clears the selected control scheme.')}</p><label className="form-label">{t('Robot')}<select className="nerv-input" value={robotChoice} disabled={busy} onChange={e=>{setRobotChoice(e.target.value);setWorldChoice('');}}><option value="">{t('Choose a robot')}</option>{registry?.bodies.filter(b=>b.buses[project.mode]?.enabled).map(b=><option key={b.name} value={b.name}>{b.label||b.name}</option>)}</select></label>{project.mode==='sim'&&<label className="form-label">{t('World')}<select className="nerv-input" value={worldChoice} disabled={busy} onChange={e=>setWorldChoice(e.target.value)}><option value="">{t('Choose a world')}</option>{registry?.worlds.filter(w=>w.kind==='sim'&&(!robotChoice||registry.matrix.some(m=>m.body===robotChoice&&m.world===w.name&&m.ok))).map(w=><option key={w.name} value={w.name}>{w.label||w.name}</option>)}</select></label>}<button className="nerv-control action" disabled={busy||(robotChoice===project.robot&&worldChoice===(project.world||''))} onClick={saveConfiguration}>{t('Save configuration')}</button></details>

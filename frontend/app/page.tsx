@@ -1,53 +1,417 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { getRegistry,getNodes,listSessions,userApi,POLL_NODES_MS,type Registry,type NodeInfo,type SessionSummary,type RobotDisplay } from '@/lib/api';
-import { listProjects,projectRequest,projectRoute,projectForSession,type Project,type ProjectDraft } from '@/lib/projects';
-import ProjectConsole,{emptyProjectDraft} from '@/components/ProjectConsole';
-import ProjectWorld from '@/components/ProjectWorld';
-import MyRobot from '@/components/MyRobot';
-import SettingsPage from '@/components/SettingsPage';
-import GlobalTaskBar from '@/components/GlobalTaskBar';
-import PolicyLibrary from '@/components/PolicyLibrary';
-import AssetLibrary from '@/components/AssetLibrary';
-import AgentConnections from '@/components/AgentConnections';
-import NavigationIcon from '@/components/NavigationIcon';
-import { useI18n } from '@/lib/i18n';
-const tabs = [['projects','Projects'],['robots','Robots'],['worlds','Worlds'],['policies','Policies'],['assets','Assets'],['settings/general','Settings']] as const;
-export default function Home(){
-  const {t}=useI18n();
-  const consoleRef=useRef<HTMLElement>(null);
-  const [route,setRoute]=useState('projects'),[registry,setRegistry]=useState<Registry|null>(null),[nodes,setNodes]=useState<NodeInfo[]>([]),[sessions,setSessions]=useState<SessionSummary[]>([]),[projects,setProjects]=useState<Project[]>([]),[robot,setRobot]=useState<RobotDisplay|null>(null),[version,setVersion]=useState(''),[versionError,setVersionError]=useState(false),[error,setError]=useState(''),[currentId,setCurrentId]=useState(''),[consoleOpen,setConsoleOpen]=useState(true);
-  const [draft,setDraft]=useState<ProjectDraft>(emptyProjectDraft);
-  useEffect(()=>{if(consoleOpen)consoleRef.current?.focus();},[consoleOpen,route]);
-  const refresh=useCallback(async()=>{try{const [r,n,s,p,d]=await Promise.all([getRegistry(),getNodes(),listSessions(),listProjects(),userApi<RobotDisplay>('robot')]);setRegistry(r);setNodes(n);setSessions(s);setProjects(p);setRobot(d);setError('');}catch(e){setError((e as Error).message);}},[]);
-  const navigate=useCallback((value:string)=>{value=projectRoute(value);if(value.startsWith('session/')){const p=projectForSession(projects,value.slice(8));value=p?`project/${p.id}`:'settings/diagnostics';}window.location.hash=value;setRoute(value);if(value.startsWith('project/')){setCurrentId(value.slice(8));setConsoleOpen(false);}else setConsoleOpen(true);},[projects]);
-  useEffect(()=>{const restore=()=>{const value=projectRoute(window.location.hash);if(window.location.hash!==`#${value}`)window.history.replaceState(null,'',`#${value}`);setRoute(value);if(value.startsWith('project/')){setCurrentId(value.slice(8));setConsoleOpen(false);}else setConsoleOpen(true);};restore();window.addEventListener('hashchange',restore);refresh();userApi('status').then(v=>{if(v.version)setVersion(v.version);else setVersionError(true);}).catch(()=>setVersionError(true));const timer=setInterval(refresh,POLL_NODES_MS);return()=>{window.removeEventListener('hashchange',restore);clearInterval(timer);};},[refresh]);
-  useEffect(()=>{const close=(e:KeyboardEvent)=>{if(e.key==='Escape'&&currentId&&consoleOpen)navigate(`project/${currentId}`);};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);},[currentId,consoleOpen,navigate]);
-  useEffect(()=>{const created=(e:Event)=>{const project=(e as CustomEvent<Project>).detail;setProjects(old=>[...old.filter(p=>p.id!==project.id),project]);navigate(`project/${project.id}`);refresh();};window.addEventListener('nerv-project-created',created);return()=>window.removeEventListener('nerv-project-created',created);},[navigate,refresh]);
-  const current=projects.find(p=>p.id===currentId)||null;
-  const session=sessions.find(s=>s.id===current?.active_run?.session_id)||null;
-  const body=nodes.find(n=>n.key===`body:${session?.body}`&&(n.meta.world||null)===(session?.world||null))||null;
-  const tabRoute=route.startsWith('project/')?'projects':route;
-  async function openProject(id:string){try{await projectRequest(`projects/${id}/open`,'POST',{});navigate(`project/${id}`);refresh();}catch(e){setError((e as Error).message);}}
-  async function realProject(){const product=registry?.bodies.find(b=>b.buses.real?.provider);if(!product)return;const existing=projects.find(p=>p.mode==='real'&&p.robot===product.name);if(existing){openProject(existing.id);return;}try{const p=await projectRequest<Project>('projects','POST',{name:robot?.name||product.label,mode:'real',robot:product.name,execution:'external_vlm'});setProjects(old=>[...old,p]);openProject(p.id);}catch(e){setError((e as Error).message);}}
-  const updateProject=(p:Project)=>setProjects(old=>old.map(item=>item.id===p.id?{...item,...p}:item));
-  const createForWorld=(world:string,bodyName:string)=>{setDraft({...emptyProjectDraft,name:registry?.worlds.find(w=>w.name===world)?.label||world,robot:bodyName,world});navigate('projects');};
-  return <main className="project-shell">
-    <GlobalTaskBar selectedSessionId={consoleOpen ? undefined : session?.id ?? null} sessions={sessions} nodes={nodes} navigate={navigate} externalSessionIds={projects.map(p=>p.active_run?.session_id||'')}/>
-    {error&&<p role="alert" className="error-text project-error">{t('Unable to refresh local state. Check the NERV service.')} {error}</p>}
-    {current&&<ProjectWorld inactive={consoleOpen} key={current.id} project={current} session={session} nodes={nodes} registry={registry} refresh={refresh} onConsole={()=>navigate('projects')} onNavigate={navigate} onProjectChanged={updateProject}/>}
-    {!current&&!consoleOpen&&<div className="project-standby"><h1>{t('Project unavailable')}</h1><button className="nerv-control action" onClick={()=>navigate('projects')}>{t('Open console')}</button></div>}
-    {consoleOpen&&<section ref={consoleRef} tabIndex={-1} className={`project-console ${current?'project-console-overlay':''}`} aria-label={t('Console')}>
-      <header className="console-header"><button className="nerv-control console-brand" onClick={()=>navigate('projects')} aria-label={t('Console')}><img src="/brand/nerv-mark-dark.png" alt=""/>NERV</button><nav aria-label={t('Console')}>{tabs.map(([id,label])=><button key={id} className="nerv-control" aria-current={tabRoute===id||id.startsWith('settings/')&&tabRoute.startsWith('settings/')?'page':undefined} onClick={()=>navigate(id)}>{t(label)}</button>)}</nav>{current&&<button className="nerv-control action" onClick={()=>navigate(`project/${current.id}`)}>{t('Return to world')}</button>}</header>
-      <div className="console-scroll">
-      {tabRoute==='projects'&&<ProjectConsole projects={projects} registry={registry} draft={draft} setDraft={setDraft} openProject={openProject} navigate={navigate} onCreated={p=>{setProjects(old=>[...old,p]);setDraft(emptyProjectDraft);openProject(p.id);}}/>}
-      {tabRoute==='robots'&&<><MyRobot robot={robot} registry={registry} sessions={sessions} onChanged={refresh} navigate={navigate} openWorkspace={()=>realProject()} onProject={realProject}/><section className="project-console-content"><h2>{t('Robot worlds')}</h2><div className="project-list">{projects.map(p=><button key={p.id} className="nerv-control project-list-row" onClick={()=>openProject(p.id)}><NavigationIcon name="robot"/><span>{registry?.bodies.find(b=>b.name===p.robot)?.label||p.robot}</span><strong>{p.name}</strong><span className="environment-badge">{p.mode}</span><span>{registry?.worlds.find(w=>w.name===p.world)?.label||p.world||t('Real workspace')}</span></button>)}</div><h2>{t('Available simulation robots')}</h2>{registry?.bodies.filter(b=>b.buses.sim?.enabled).map(b=><article className="project-list-row" key={b.name}><div><h3>{b.label||b.name}</h3><p className="muted">{registry.worlds.filter(w=>registry.matrix.some(m=>m.body===b.name&&m.world===w.name&&m.ok)).map(w=>w.label||w.name).join(', ')}</p></div><button className="nerv-control action" onClick={()=>{setDraft({...emptyProjectDraft,robot:b.name,name:b.label||b.name});navigate('projects');}}>{t('New project')}</button></article>)}</section></>}
-      {tabRoute==='worlds'&&<section className="project-console-content"><header className="project-console-heading"><div><h1>{t('Worlds')}</h1><p>{t('Installed scenes and real workspaces for your projects.')}</p></div><button className="nerv-control action" onClick={()=>navigate('settings/components')}>{t('Install components')}</button></header><div className="project-list">{registry?.worlds.filter(w=>w.kind==='sim').map(w=><article className="project-list-row" key={w.name}><NavigationIcon name="world"/><div className="project-list-name"><h2>{w.label||w.name}</h2><p className="muted">{w.engine}</p></div><span className="environment-badge">Sim</span><button className="nerv-control action" disabled={!registry.matrix.some(m=>m.world===w.name&&m.ok)} onClick={()=>createForWorld(w.name,registry.matrix.find(m=>m.world===w.name&&m.ok)?.body||'')}>{t('Create project')}</button></article>)}</div>{!registry?.worlds.length&&<p className="project-empty">{t('Install the simulation component first.')}</p>}<h2>{t('Real workspaces')}</h2><p className="muted">{t('Real workspaces contain device and camera configuration, not a reconstructed digital twin.')}</p>{projects.filter(p=>p.mode==='real').map(p=><button key={p.id} className="nerv-control project-list-row" onClick={()=>openProject(p.id)}>{p.name}<span className="environment-badge">Real</span></button>)}</section>}
-      {tabRoute==='policies'&&<PolicyLibrary onComponents={()=>navigate('settings/components')}/>}
-      {tabRoute==='assets'&&<AssetLibrary/>}
-      {tabRoute==='settings/agents'&&<><div className="project-console-content"><button className="nerv-control action" onClick={()=>navigate('settings/general')}>{t('Settings')}</button></div><AgentConnections projects={projects}/></>}
-      {tabRoute.startsWith('settings/')&&tabRoute!=='settings/agents'&&<SettingsPage section={tabRoute.slice(9)} registry={registry} session={session} bodyNode={body} version={version} versionError={versionError} navigate={navigate} onChanged={refresh}/>}
-      </div>
-    </section>}
-  </main>;
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  getNodes,
+  getRegistry,
+  getStatus,
+  listSessions,
+  POLL_NODES_MS,
+  type NodeInfo,
+  type Registry,
+  type SessionSummary,
+} from "@/lib/api";
+import {
+  listProjects,
+  listWorldInstances,
+  projectForSession,
+  projectRequest,
+  projectRoute,
+  type Project,
+  type WorldInstance,
+} from "@/lib/projects";
+import { useOperatorSupervision } from "@/lib/useOperatorSupervision";
+import { useI18n } from "@/lib/i18n";
+import NavigationIcon, { type NavigationIconName } from "@/components/NavigationIcon";
+import GlobalTaskBar from "@/components/GlobalTaskBar";
+import HomePage from "@/components/HomePage";
+import ProjectsPage from "@/components/ProjectsPage";
+import RobotShowroomPage from "@/components/RobotShowroomPage";
+import WorldsPage from "@/components/WorldsPage";
+import AgentConnections from "@/components/AgentConnections";
+import LibraryPage from "@/components/LibraryPage";
+import SettingsPage from "@/components/SettingsPage";
+import ProjectWorld from "@/components/ProjectWorld";
+import NewProjectModal, { type NewProjectPreset } from "@/components/NewProjectModal";
+
+const PRIMARY_TABS: readonly { id: string; match: string; label: string; icon: NavigationIconName }[] = [
+  { id: "home", match: "home", label: "Home", icon: "home" },
+  { id: "projects", match: "projects", label: "Projects", icon: "console" },
+  { id: "robots", match: "robots", label: "Robots", icon: "robot" },
+  { id: "worlds", match: "worlds", label: "Worlds", icon: "world" },
+  { id: "agents", match: "agents", label: "Agents", icon: "agents" },
+  { id: "library/policies", match: "library", label: "Library", icon: "library" },
+];
+
+export default function ConsoleApp() {
+  const { t } = useI18n();
+  const consoleRef = useRef<HTMLElement>(null);
+
+  const [route, setRoute] = useState("home");
+  const [registry, setRegistry] = useState<Registry | null>(null);
+  const [nodes, setNodes] = useState<NodeInfo[]>([]);
+  const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [worldInstances, setWorldInstances] = useState<WorldInstance[]>([]);
+  const [version, setVersion] = useState("");
+  const [channel, setChannel] = useState("stable");
+  const [versionError, setVersionError] = useState(false);
+  const [error, setError] = useState("");
+
+  const [currentId, setCurrentId] = useState("");
+  const [consoleOpen, setConsoleOpen] = useState(true);
+  const [showroomRobot, setShowroomRobot] = useState("");
+  const [newProjectOpen, setNewProjectOpen] = useState(false);
+  const [newProjectPreset, setNewProjectPreset] = useState<NewProjectPreset | null>(null);
+
+  // Root headless operator supervision heartbeat (persists across reload & navigation).
+  useOperatorSupervision(sessions, nodes, projects);
+
+  useEffect(() => {
+    if (consoleOpen) consoleRef.current?.focus();
+  }, [consoleOpen, route]);
+
+  const refresh = useCallback(async () => {
+    try {
+      const [r, n, s, p, w] = await Promise.all([
+        getRegistry(),
+        getNodes(),
+        listSessions(),
+        listProjects(),
+        listWorldInstances().catch(() => [] as WorldInstance[]),
+      ]);
+      setRegistry(r);
+      setNodes(n);
+      setSessions(s);
+      setProjects(p);
+      setWorldInstances(w);
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, []);
+
+  const navigate = useCallback(
+    (rawValue: string) => {
+      let value = projectRoute(rawValue);
+      if (value.startsWith("session/")) {
+        const match = projectForSession(projects, value.slice(8));
+        value = match ? `project/${match.id}` : "settings/diagnostics";
+      }
+      if (window.location.hash !== `#${value}`) {
+        window.location.hash = value;
+      }
+      setRoute(value);
+      if (value.startsWith("project/")) {
+        setCurrentId(value.slice(8));
+        setConsoleOpen(false);
+      } else {
+        setConsoleOpen(true);
+      }
+    },
+    [projects],
+  );
+
+  useEffect(() => {
+    const restore = () => {
+      const value = projectRoute(window.location.hash);
+      if (window.location.hash !== `#${value}`) {
+        window.history.replaceState(null, "", `#${value}`);
+      }
+      setRoute(value);
+      if (value.startsWith("project/")) {
+        setCurrentId(value.slice(8));
+        setConsoleOpen(false);
+      } else {
+        setConsoleOpen(true);
+      }
+    };
+    restore();
+    window.addEventListener("hashchange", restore);
+    refresh();
+    getStatus()
+      .then((st) => {
+        if (st.version) setVersion(st.version);
+        else setVersionError(true);
+        if (st.channel) setChannel(st.channel);
+      })
+      .catch(() => setVersionError(true));
+    const timer = setInterval(refresh, POLL_NODES_MS);
+    return () => {
+      window.removeEventListener("hashchange", restore);
+      clearInterval(timer);
+    };
+  }, [refresh]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !newProjectOpen && currentId && consoleOpen) {
+        navigate(`project/${currentId}`);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [currentId, consoleOpen, newProjectOpen, navigate]);
+
+  const currentProject = projects.find((p) => p.id === currentId) || null;
+  const activeSession =
+    sessions.find((s) => s.id === currentProject?.active_run?.session_id) || null;
+  const activeBodyNode =
+    nodes.find(
+      (n) =>
+        n.key === `body:${activeSession?.body}` &&
+        (n.meta.world || null) === (activeSession?.world || null),
+    ) || null;
+
+  const runningProjects = projects.filter(
+    (p) =>
+      p.active_run?.status === "running" ||
+      sessions.some((s) => s.id === p.active_run?.session_id && s.status === "active"),
+  );
+
+  async function openProject(id: string) {
+    try {
+      await projectRequest(`projects/${encodeURIComponent(id)}/open`, "POST", {});
+      navigate(`project/${id}`);
+      refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  function openNewProjectModal(preset?: NewProjectPreset) {
+    setNewProjectPreset(preset || null);
+    setNewProjectOpen(true);
+  }
+
+  function handleProjectUpdated(updated: Project) {
+    setProjects((old) =>
+      old.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)),
+    );
+  }
+
+  const topSection = route.startsWith("project/") ? "projects" : route;
+  const isSettingsActive = topSection.startsWith("settings/");
+
+  return (
+    <main className="project-shell">
+      {/* Visual emergency-stop banner only for non-focused active robots (zero duplicate E-STOP bars). */}
+      <GlobalTaskBar
+        sessions={sessions}
+        navigate={navigate}
+        focusedSessionId={consoleOpen ? null : activeSession?.id ?? null}
+      />
+
+      {error && (
+        <p role="alert" className="error-text project-error">
+          {t("Unable to refresh local state. Check the NERV service.")} {error}
+        </p>
+      )}
+
+      {currentProject && (
+        <ProjectWorld
+          inactive={consoleOpen}
+          key={currentProject.id}
+          project={currentProject}
+          session={activeSession}
+          nodes={nodes}
+          registry={registry}
+          refresh={refresh}
+          onConsole={() => navigate("projects")}
+          onNavigate={navigate}
+          onProjectChanged={handleProjectUpdated}
+        />
+      )}
+
+      {!currentProject && !consoleOpen && (
+        <div className="project-standby">
+          <h1>{t("Project unavailable")}</h1>
+          <button className="nerv-control action" onClick={() => navigate("projects")}>
+            {t("Open console")}
+          </button>
+        </div>
+      )}
+
+      {consoleOpen && (
+        <section
+          ref={consoleRef}
+          tabIndex={-1}
+          className={`project-console ${currentProject ? "project-console-overlay" : ""}`}
+          aria-label={t("Console")}
+        >
+          <header className="console-header">
+            <button
+              className="nerv-control console-brand"
+              onClick={() => navigate("home")}
+              aria-label="NERV"
+            >
+              <img src="/brand/nerv-mark-dark.png" alt="" />
+              <span>NERV</span>
+              {channel === "preview" && (
+                <span className="state-pill state-pill-warn text-[10px] tracking-normal">
+                  preview
+                </span>
+              )}
+            </button>
+
+            <nav aria-label={t("Primary navigation")}>
+              {PRIMARY_TABS.map((tab) => {
+                const isCurrent =
+                  topSection === tab.id || topSection.startsWith(`${tab.match}/`);
+                return (
+                  <button
+                    key={tab.id}
+                    className="nerv-control console-nav-btn"
+                    aria-current={isCurrent ? "page" : undefined}
+                    onClick={() => navigate(tab.id)}
+                  >
+                    <NavigationIcon name={tab.icon} className="h-4 w-4" />
+                    <span>{t(tab.label)}</span>
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="console-header-actions">
+              {runningProjects.length > 0 && (
+                <button
+                  className="nerv-control running-jump-pill"
+                  onClick={() => openProject(runningProjects[0].id)}
+                  title={t("Return to running project")}
+                >
+                  <span className="live-dot-emerald" />
+                  <span className="truncate max-w-[140px]">
+                    {runningProjects[0].name}
+                  </span>
+                  {runningProjects.length > 1 && (
+                    <span className="text-[11px] opacity-80">
+                      +{runningProjects.length - 1}
+                    </span>
+                  )}
+                </button>
+              )}
+
+              {currentProject && !runningProjects.some((p) => p.id === currentProject.id) && (
+                <button
+                  className="nerv-control action action-sm"
+                  onClick={() => navigate(`project/${currentProject.id}`)}
+                >
+                  {t("Return to world")}
+                </button>
+              )}
+
+              <button
+                className={`nerv-control icon-button ${isSettingsActive ? "nerv-selected" : ""}`}
+                aria-label={t("Settings")}
+                aria-current={isSettingsActive ? "page" : undefined}
+                title={t("Settings")}
+                onClick={() => navigate("settings/general")}
+              >
+                <NavigationIcon name="settings" />
+              </button>
+            </div>
+          </header>
+
+          <div className="console-scroll">
+            {topSection === "home" && (
+              <HomePage
+                registry={registry}
+                projects={projects}
+                worldInstances={worldInstances}
+                sessions={sessions}
+                onNavigate={navigate}
+                onOpenProject={openProject}
+                onNewProject={openNewProjectModal}
+                onRefresh={refresh}
+              />
+            )}
+
+            {topSection === "projects" && (
+              <ProjectsPage
+                projects={projects}
+                registry={registry}
+                sessions={sessions}
+                onOpenProject={openProject}
+                onNewProject={() => openNewProjectModal()}
+                onRefresh={refresh}
+                onNavigate={navigate}
+              />
+            )}
+
+            {topSection === "robots" && (
+              <RobotShowroomPage
+                registry={registry}
+                initialRobot={showroomRobot}
+                onNewProject={openNewProjectModal}
+                onNavigate={navigate}
+                onChanged={refresh}
+              />
+            )}
+
+            {topSection === "worlds" && (
+              <WorldsPage
+                registry={registry}
+                projects={projects}
+                worldInstances={worldInstances}
+                onNewProject={openNewProjectModal}
+                onOpenProject={openProject}
+                onSelectRobot={(bodyName) => {
+                  setShowroomRobot(bodyName);
+                  navigate("robots");
+                }}
+                onNavigate={navigate}
+                onRefresh={refresh}
+              />
+            )}
+
+            {topSection === "agents" && (
+              <AgentConnections
+                projects={projects}
+                registry={registry}
+                channel={channel}
+              />
+            )}
+
+            {topSection.startsWith("library/") && (
+              <LibraryPage
+                section={topSection.slice(8)}
+                navigate={navigate}
+                onChanged={refresh}
+              />
+            )}
+
+            {isSettingsActive && (
+              <SettingsPage
+                section={topSection.slice(9)}
+                registry={registry}
+                session={activeSession}
+                bodyNode={activeBodyNode}
+                version={version}
+                channel={channel}
+                versionError={versionError}
+                navigate={navigate}
+                onChanged={refresh}
+              />
+            )}
+          </div>
+        </section>
+      )}
+
+      <NewProjectModal
+        open={newProjectOpen}
+        registry={registry}
+        preset={newProjectPreset}
+        onClose={() => setNewProjectOpen(false)}
+        onNavigate={navigate}
+        onCreated={(created, shouldOpen) => {
+          setProjects((old) => [...old.filter((p) => p.id !== created.id), created]);
+          refresh();
+          if (shouldOpen) {
+            void openProject(created.id);
+          } else {
+            navigate("projects");
+          }
+        }}
+      />
+    </main>
+  );
 }
