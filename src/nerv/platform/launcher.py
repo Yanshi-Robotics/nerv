@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -24,6 +25,31 @@ from filelock import FileLock
 from .. import config, paths
 from .registry import BodySpec, Registry, ToolNodeSpec, WorldSpec
 from .registry.schema import KIND_SIM
+
+_PATH_ENV_KEYS = frozenset({"PATH", "LD_LIBRARY_PATH", "PYTHONPATH"})
+_WHOLE_ENV_REF = re.compile(r"^\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}$")
+
+
+def _expand_env_map(declared: dict[str, str] | None) -> dict[str, str]:
+    """Expand declared child environment variables without shell execution."""
+    out: dict[str, str] = {}
+    for key, raw in (declared or {}).items():
+        text = str(raw)
+        match = _WHOLE_ENV_REF.match(text)
+        if match:
+            var, default = match.group(1), match.group(2)
+            value = os.environ.get(var)
+            if value:
+                out[key] = value
+            elif default is not None:
+                out[key] = config.env_expand(default)
+            continue
+        out[key] = config.env_expand(text)
+    return out
+
+
+def _looks_like_python(executable: str) -> bool:
+    return Path(executable).name.lower().startswith("python")
 
 
 def _serialized_launch(method):
@@ -101,15 +127,43 @@ class Launcher:
                                     f"or the registry entry's python:)")
         return py
 
+    def _resolve_command(self, command: list[str], fallback_python: str,
+                         placeholders: dict[str, str],
+                         extra_env: dict[str, str] | None = None) -> tuple[str, list[str], str]:
+        if not command:
+            raise ValueError("command must be non-empty")
+        formatted = [arg.format(**placeholders) for arg in command]
+        raw_exe = formatted[0].strip()
+        if not raw_exe:
+            py = self._python(fallback_python)
+            return py, formatted[1:], py
+        if os.path.isfile(raw_exe):
+            check_py = raw_exe if _looks_like_python(raw_exe) else self._python(fallback_python)
+            return raw_exe, formatted[1:], check_py
+        py = self._python(fallback_python)
+        sibling = Path(py).parent / raw_exe
+        if sibling.is_file():
+            check_py = str(sibling) if _looks_like_python(str(sibling)) else py
+            return str(sibling), formatted[1:], check_py
+        path_parts = [p for p in ((extra_env or {}).get("PATH", ""), os.environ.get("PATH", "")) if p]
+        search_path = os.pathsep.join(path_parts) or None
+        found = shutil.which(raw_exe, path=search_path)
+        if found:
+            check_py = found if _looks_like_python(found) else py
+            return found, formatted[1:], check_py
+        raise FileNotFoundError(f"command executable not found: {raw_exe!r}")
+
     def _spawn(self, key: str, kind: str, python: str, args: list[str], url: str,
-               extra_env: dict | None = None, bus_url: str = "", resource_paths=()) -> NodeHandle:
+               extra_env: dict | None = None, bus_url: str = "", resource_paths=(),
+               *, interpreter_check: str | None = None) -> NodeHandle:
         from .runtime_management import check_interpreter
         from ..managed import lease, storage_root
+        lease_py = interpreter_check or python
         resources = ExitStack()
         reservation = resources.enter_context(lease(storage_root(paths.NERV_HOME),
-            [Path(python).absolute().parent.parent, *resource_paths], child=True))
+            [Path(lease_py).absolute().parent.parent, *resource_paths], child=True))
         try:
-            check_interpreter(python)
+            check_interpreter(lease_py)
         except BaseException:
             reservation.failed_to_start()
             resources.close()
@@ -123,7 +177,21 @@ class Launcher:
                 "CUDA_VISIBLE_DEVICES", "MUJOCO_GL", "DISPLAY", "XAUTHORITY",
                 "LIBGL_ALWAYS_SOFTWARE", "__EGL_VENDOR_LIBRARY_FILENAMES", "MUJOCO_EGL_DEVICE_ID", "EGL_PLATFORM")
         env = {k: v for k, v in os.environ.items() if k in safe or k.startswith("LC_")}
-        env.update(extra_env or {})
+        for k, raw_val in (extra_env or {}).items():
+            val = str(raw_val)
+            if k in _PATH_ENV_KEYS:
+                parts: list[str] = []
+                if k == "PYTHONPATH" and os.path.abspath(lease_py) == os.path.abspath(sys.executable):
+                    for entry in os.environ.get("PYTHONPATH", "").split(os.pathsep):
+                        if entry.strip():
+                            parts.append(str(Path(entry).resolve()))
+                if env.get(k):
+                    parts.extend(entry for entry in env[k].split(os.pathsep) if entry.strip())
+                parts.extend(entry for entry in val.split(os.pathsep) if entry.strip())
+                if parts:
+                    env[k] = os.pathsep.join(dict.fromkeys(parts))
+            else:
+                env[k] = val
         launch_token = uuid.uuid4().hex
         env["NERV_LAUNCH_TOKEN"] = launch_token
         env.setdefault("PYTHONUNBUFFERED", "1")
@@ -239,14 +307,40 @@ class Launcher:
         directory = Path(paths.CACHE_DIR) / "instances" / uuid.uuid4().hex
         directory.mkdir(parents=True)
         request = directory / "configuration.json"
-        request.write_text(json.dumps({"values": values}))
-        py = self._python(world.python)
         url = f"http://{config.NODE_BIND_HOST}:{http_port}"
         bus = f"tcp://{config.NODE_BIND_HOST}:{bus_port}"
+        extra_env = _expand_env_map(world.env)
+        if world.command:
+            arena = (str(Path(world.assets_root) / world.supports[body.name])
+                     if world.assets_root and body.name in world.supports else "")
+            request.write_text(json.dumps({
+                "values": values,
+                "world": world.name,
+                "body": body.name,
+                "arena": arena,
+                "physics": dict(world.physics),
+                "spawn": dict(world.spawn),
+            }))
+            placeholders = {
+                "host": config.NODE_BIND_HOST,
+                "port": str(http_port),
+                "bus_port": str(bus_port),
+                "configuration": str(request),
+                "world": world.name,
+                "body": body.name,
+                "python": self._python(world.python),
+            }
+            exe, args, check_py = self._resolve_command(world.command, world.python, placeholders, extra_env)
+            return self._spawn(key, "world", exe, args, url, extra_env=extra_env, bus_url=bus,
+                               resource_paths=[world.assets_root] if world.asset else [],
+                               interpreter_check=check_py)
+        request.write_text(json.dumps({"values": values}))
+        py = self._python(world.python)
         return self._spawn(key, "world", py,
                            ["-m", "nerv.world", "--world", world.name, "--body", body.name,
                             "--http-port", str(http_port), "--bus-port", str(bus_port),
-                            "--host", config.NODE_BIND_HOST, "--instance-config", str(request)], url, bus_url=bus,
+                            "--host", config.NODE_BIND_HOST, "--instance-config", str(request)],
+                           url, extra_env=extra_env, bus_url=bus,
                            resource_paths=[world.assets_root] if world.asset else [])
 
     @_serialized_launch
@@ -273,11 +367,28 @@ class Launcher:
         finally:
             for slot in reserved:
                 self.nodes.pop(slot, None)
-        handle = self._spawn(key, 'world', self._python(world.python),
-            ['-m', 'nerv.world.shared_node', '--configuration', str(filename),
-             '--host', config.NODE_BIND_HOST, '--port', str(http_port)],
+        extra_env = _expand_env_map(getattr(world, 'env', None))
+        world_command = getattr(world, 'command', None) or []
+        if world_command:
+            placeholders = {
+                'host': config.NODE_BIND_HOST,
+                'port': str(http_port),
+                'configuration': str(filename),
+                'world': world.name,
+                'body': body.name if body else '',
+                'python': self._python(world.python),
+            }
+            exe, args, check_py = self._resolve_command(world_command, world.python, placeholders, extra_env)
+        else:
+            exe = self._python(world.python)
+            check_py = exe
+            args = ['-m', 'nerv.world.shared_node', '--configuration', str(filename),
+                    '--host', config.NODE_BIND_HOST, '--port', str(http_port)]
+        handle = self._spawn(key, 'world', exe, args,
             f'http://{config.NODE_BIND_HOST}:{http_port}',
-            resource_paths=[world.assets_root] if world.asset else [])
+            extra_env=extra_env,
+            resource_paths=[world.assets_root] if world.asset else [],
+            interpreter_check=check_py)
         for record in request['roster']:
             rid = record['robot_instance_id']
             alias = f"world:{request['world_instance_id']}/{rid}"
@@ -372,27 +483,35 @@ class Launcher:
                                         "stream_fps": world.physics.get("stream_fps", config.RUNTIME_STREAM_FPS) if world else config.RUNTIME_STREAM_FPS,
                                         "stop_join_timeout_s": config.NODE_TIMEOUT,
                                         "cors_origin": config.CORS_ORIGINS[0]}))
-        if ep.command:
-            py = self._python(ep.command[0])
-            args = [arg.format(host=config.NODE_BIND_HOST, port=port, configuration=str(filename))
-                    for arg in ep.command[1:]]
-        else:
-            py = self._python(ep.python)
-            args = ["-m", "nerv_runtime_sdk.worker", "serve", "--provider", ep.provider,
-                    "--configuration", str(filename), "--port", str(port), "--host", config.NODE_BIND_HOST]
-        if ep.kind == "zmq" and not bus_url:
-            raise RuntimeError("a simulation binding requires a world bus")
-        declared_env = {}
+        declared_env = _expand_env_map(ep.env)
         for skill in body.skills.values():
             if skill.manifest:
                 artifact = json.loads(Path(skill.manifest).read_text(encoding="utf-8"))
                 ref = artifact.get("root_env")
                 if ref and ref in os.environ:
                     declared_env[ref] = os.environ[ref]
+        if ep.command:
+            placeholders = {
+                "host": config.NODE_BIND_HOST,
+                "port": str(port),
+                "configuration": str(filename),
+                "body": body.name,
+                "world": world_name,
+                "python": self._python(ep.python),
+            }
+            py, args, check_py = self._resolve_command(ep.command, ep.python, placeholders, declared_env)
+        else:
+            py = self._python(ep.python)
+            check_py = py
+            args = ["-m", "nerv_runtime_sdk.worker", "serve", "--provider", ep.provider,
+                    "--configuration", str(filename), "--port", str(port), "--host", config.NODE_BIND_HOST]
+        if ep.kind == "zmq" and not bus_url:
+            raise RuntimeError("a simulation binding requires a world bus")
         handle = self._spawn(key, "body", py, args, f"http://{config.NODE_BIND_HOST}:{port}",
                              bus_url=bus_url, extra_env=declared_env,
                              resource_paths=[skill.policy for skill in body.skills.values() if skill.policy_record]
-                             + ([world.assets_root] if world and world.assets_root else []))
+                             + ([world.assets_root] if world and world.assets_root else []),
+                             interpreter_check=check_py)
         try:
             self._runtime_protocol(handle)
             if mode == KIND_SIM and not defer_prepare:

@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nerv-runtime-ros2"
+version = "0.1.0"
+description = "ROS 2 Jazzy runtime provider (Protocol 3.1) and unified MuJoCo-ROS 2 world bridge for NERV"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+  "nerv-runtime-sdk==0.8.3",
+  "numpy>=1.26",
+  "pillow>=10",
+  "jsonschema>=4",
+  "pyyaml>=6",
+]
+
+[project.optional-dependencies]
+sim = [
+  "mujoco==3.12.0",
+  "fastapi>=0.115",
+  "uvicorn>=0.32",
+]
+
+[project.entry-points."nerv.runtime_providers"]
+ros2 = "nerv_runtime_ros2:Ros2Provider"
+
+[project.scripts]
+nerv-world-ros2 = "nerv_runtime_ros2.world_bridge:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
