@@ -87,7 +87,42 @@ class Ros2Provider:
     def create(self, profile: RobotProfile, binding: EnvironmentBinding):
         from .runtime import Ros2Runtime
 
-        return Ros2Runtime(profile, binding)
+        effective_binding = binding
+        if getattr(binding, "mode", "") == "real":
+            raw_cfg = dict(getattr(binding, "configuration", None) or {})
+            robot_id = raw_cfg.get("robot_profile") or getattr(binding, "profile_id", "") or getattr(profile, "id", "")
+            try:
+                safe_robot = self._validate_robot_id(robot_id)
+            except ValueError:
+                safe_robot = ""
+            if safe_robot:
+                nerv_home = Path(os.environ.get("NERV_HOME") or (Path.home() / ".nerv")).expanduser()
+                device_path = nerv_home / "devices" / f"{safe_robot}.json"
+                if device_path.is_file():
+                    try:
+                        saved = json.loads(device_path.read_text(encoding="utf-8"))
+                    except (OSError, ValueError):
+                        saved = {}
+                    if isinstance(saved, dict):
+                        override_keys = (
+                            "ros_domain_id",
+                            "topic_prefix",
+                            "cmd_vel_topic",
+                            "scan_topic",
+                            "odom_topic",
+                            "imu_topic",
+                            "joint_states_topic",
+                            "cameras",
+                        )
+                        merged = dict(raw_cfg)
+                        for key in override_keys:
+                            if key in saved and saved[key] is not None:
+                                merged[key] = saved[key]
+                        if hasattr(binding, "model_copy"):
+                            effective_binding = binding.model_copy(update={"configuration": merged})
+                        else:
+                            binding.configuration = merged
+        return Ros2Runtime(profile, effective_binding)
 
     def manage(
         self,

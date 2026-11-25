@@ -20,8 +20,9 @@ from nerv.platform.launcher import NodeHandle
 from nerv.platform.project_api import router as project_router
 from nerv.platform.project_api import services, shutdown as shutdown_projects
 from nerv.platform.registry import Registry
-from nerv.platform.registry.schema import BodySpec, BusEndpoint
+from nerv.platform.registry.schema import BodySpec, BusEndpoint, WorldSpec
 from nerv.platform.session import SessionStore
+from nerv.platform.spawns import resolve_spawns
 
 
 # ---------------------------------------------------------------------------
@@ -430,6 +431,11 @@ def _make_orchestration_env(tmp_path, monkeypatch):
             world_clients[key] = c
         return world_clients[key]
 
+    def fake_probe(url, expected_epoch, timeout, *, alive=True):
+        if not alive or not url:
+            return {"state": "failed", "reason": "process_dead", "process_alive": False, "expected_epoch": expected_epoch, "observed_epoch": None}
+        return {"state": "healthy", "reason": "same_instance", "process_alive": True, "expected_epoch": expected_epoch, "observed_epoch": expected_epoch}
+
     monkeypatch.setattr(hub.launcher, "ensure_shared_world", fake_ensure_shared_world)
     monkeypatch.setattr(hub.launcher, "ensure_single_managed_world", fake_ensure_single_world)
     monkeypatch.setattr(hub.launcher, "change_shared_world", fake_change_shared_world)
@@ -437,6 +443,7 @@ def _make_orchestration_env(tmp_path, monkeypatch):
     monkeypatch.setattr(hub.launcher, "_prepare_runtime", lambda _h: None)
     monkeypatch.setattr(hub, "body_client", fake_body_client)
     monkeypatch.setattr(hub, "world_client", fake_world_client)
+    monkeypatch.setattr("nerv.platform.node_health.probe", fake_probe)
 
     app = FastAPI()
     app.include_router(project_router(lambda: hub))
@@ -585,7 +592,7 @@ def test_launch_single_node_reconfigure_lock_safe_remove_and_delete(tmp_path, mo
             observed_lock_state = {}
             orig_rebuild = projects.worlds.rebuild_single_world
 
-            def checked_rebuild(target_wid, cfg):
+            def checked_rebuild(target_wid, cfg, **kw):
                 # In Python threading, if we check from a helper thread whether locks are free,
                 # acquire(blocking=False) succeeds iff NOT held by calling thread!
                 import threading
@@ -606,7 +613,7 @@ def test_launch_single_node_reconfigure_lock_safe_remove_and_delete(tmp_path, mo
                 t.start()
                 t.join(2)
                 observed_lock_state.update(results)
-                return orig_rebuild(target_wid, cfg)
+                return orig_rebuild(target_wid, cfg, **kw)
 
             monkeypatch.setattr(projects.worlds, "rebuild_single_world", checked_rebuild)
             cur_sid = rebuilt_data["session"]["id"]
@@ -879,11 +886,33 @@ def test_per_body_device_endpoints_and_host_provider_setup(tmp_path, monkeypatch
 
         # Host-installed provider acceptance works WITHOUT ~/.nerv/runtimes/ros2.json!
         assert not (home / "runtimes" / "ros2.json").exists()
+        # Case A: managed install where ros2 lives in sibling sim bus python (not in host venv providers()).
+        monkeypatch.setattr("nerv_runtime_sdk.worker.providers", lambda: {"builtin": object()})
+        lekiwi = server.nerv.registry.body("mobile-lekiwi")
+        monkeypatch.setattr(lekiwi.buses["sim"], "python", sys.executable)
         acc = client.post(
             "/api/setup/ros2/acceptance",
             json={"robot": "mobile-lekiwi", "accepted": True},
         )
         assert acc.status_code == 200, acc.text
+        assert ("mobile-lekiwi", "real") in server.nerv.launcher.supervised_acceptance
+
+        # Uninstalled provider (lerobot0.6.1) still fails closed with 409!
+        uninst = client.post(
+            "/api/setup/lerobot0.6.1/acceptance",
+            json={"robot": "arm-lerobot-so101", "accepted": True},
+        )
+        assert uninst.status_code == 409
+
+        # Case B: host-installed provider registered via entry_points with empty bus python.
+        monkeypatch.setattr(lekiwi.buses["sim"], "python", "")
+        monkeypatch.setattr("nerv_runtime_sdk.worker.providers", lambda: {"builtin": object(), "ros2": object()})
+        server.nerv.launcher.supervised_acceptance = set()
+        acc_host = client.post(
+            "/api/setup/ros2/acceptance",
+            json={"robot": "mobile-lekiwi", "accepted": True},
+        )
+        assert acc_host.status_code == 200, acc_host.text
         assert ("mobile-lekiwi", "real") in server.nerv.launcher.supervised_acceptance
 
         # Unknown setup op returns 404, while provider-declared configure_ros2 succeeds!
@@ -1068,4 +1097,266 @@ def test_edge_cases_hanoi_restart_capacity_origin_and_stopped_world_cleanup(tmp_
             assert "capacity" in overflow.text.lower()
     finally:
         shutdown_projects(hub)
+
+
+# ---------------------------------------------------------------------------
+# 9. Review Regressions: Reserved-Run Launch, Stopped Reconfigure, Restart Health,
+#    Invalid-Spawn Rollback, Asset Spawns, Overlay Preservation, Concurrency, Live E2E
+# ---------------------------------------------------------------------------
+
+def test_quick_pair_mode_a_before_launch_and_stopped_world_rebind(tmp_path, monkeypatch):
+    hub, app, _calls = _make_orchestration_env(tmp_path, monkeypatch)
+    try:
+        with TestClient(app) as client:
+            projects, _ = services(hub)
+            p = client.post(
+                "/api/projects",
+                json={"name": "Pair First", "mode": "sim", "robot": "humanoid-unitree-g1", "world": "apt"},
+            ).json()
+
+            # Mode A quick-pair BEFORE launch reserves a Brain + unattached 'reserved' run.
+            qp = client.post(
+                "/api/agent-connections/quick-pair",
+                json={"name": "External Bot", "mode": "attach", "project_id": p["id"]},
+            )
+            assert qp.status_code == 200, qp.text
+            reserved_bid = qp.json()["brain_instance_id"]
+
+            # Launching afterwards binds the reserved Brain into a new World and transitions the run to running!
+            launched = client.post(f"/api/projects/{p['id']}/launch")
+            assert launched.status_code == 200, launched.text
+            d1 = launched.json()
+            assert d1["run"]["brain_instance_id"] == reserved_bid
+            assert d1["run"]["status"] == "running"
+            assert d1["session"]["armed"] is False
+            wid1 = d1["world_instance"]["world_instance_id"]
+
+            # Stop wid1, create & start wid2, then launch into wid2 -> cleanly rebinds from stopped wid1!
+            assert client.post(f"/api/world-instances/{wid1}/stop").status_code == 200
+            w2 = projects.worlds.create("apt", "humanoid-unitree-g1")
+            wid2 = w2["world_instance_id"]
+            assert client.post(f"/api/world-instances/{wid2}/start").status_code == 200
+            rebound = client.post(f"/api/projects/{p['id']}/launch", json={"world_instance_id": wid2})
+            assert rebound.status_code == 200, rebound.text
+            assert rebound.json()["world_instance"]["world_instance_id"] == wid2
+            assert all(s["project_id"] != p["id"] for s in client.get(f"/api/world-instances/{wid1}").json()["roster"])
+    finally:
+        shutdown_projects(hub)
+
+
+def test_restarted_shared_world_refreshes_health_and_bad_spawn_leaves_no_orphan(tmp_path, monkeypatch):
+    hub, app, _calls = _make_orchestration_env(tmp_path, monkeypatch)
+    try:
+        with TestClient(app) as client:
+            projects, _ = services(hub)
+            w = projects.worlds.create("apt", "humanoid-unitree-g1")
+            wid = w["world_instance_id"]
+            # Simulate Host restart leaving status=interrupted and health.state=unknown.
+            w["status"] = "interrupted"
+            w["health"] = {"state": "unknown", "reason": "host_restarted"}
+            projects.worlds.save(w)
+
+            started = client.post(f"/api/world-instances/{wid}/start")
+            assert started.status_code == 200, started.text
+            assert started.json()["health"]["state"] == "healthy"
+
+            p = client.post(
+                "/api/projects",
+                json={"name": "Post-Restart G1", "mode": "sim", "robot": "humanoid-unitree-g1", "world": "apt"},
+            ).json()
+            added = client.post(f"/api/world-instances/{wid}/robots", json={"project_id": p["id"]})
+            assert added.status_code == 200, added.text
+            assert added.json()["run"]["status"] == "running"
+
+            # Invalid spawn in /launch is rejected BEFORE creating any World (zero orphaned worlds!).
+            city = client.post(
+                "/api/projects",
+                json={"name": "Bad Spawn City", "mode": "sim", "robot": "mobile-lekiwi", "world": "city-sandbox"},
+            ).json()
+            before_ids = {item["world_instance_id"] for item in client.get("/api/world-instances").json()}
+            bad = client.post(f"/api/projects/{city['id']}/launch", json={"spawn": {"bad": 1}})
+            assert bad.status_code == 409
+            after_ids = {item["world_instance_id"] for item in client.get("/api/world-instances").json()}
+            assert after_ids == before_ids
+    finally:
+        shutdown_projects(hub)
+
+
+def test_reconfigure_after_stop_run_and_toctou_epoch_guard(tmp_path, monkeypatch):
+    hub, app, _calls = _make_orchestration_env(tmp_path, monkeypatch)
+    try:
+        with TestClient(app) as client:
+            projects, _ = services(hub)
+            p = client.post(
+                "/api/projects",
+                json={"name": "Pick Stopped", "mode": "sim", "robot": "arm-lerobot-so101", "world": "so101-pick-place"},
+            ).json()
+            d1 = client.post(f"/api/projects/{p['id']}/launch").json()
+            wid = d1["world_instance"]["world_instance_id"]
+            run_id = d1["run"]["id"]
+
+            # Stop the active run first, then reconfigure -> must still succeed (not crash on require_session)!
+            assert client.post(f"/api/projects/{p['id']}/runs/{run_id}/stop").status_code == 200
+            r1 = client.post(
+                f"/api/world-instances/{wid}/reconfigure",
+                json={"world_configuration": {"snack": "cloth"}},
+            )
+            assert r1.status_code == 200, r1.text
+            assert r1.json()["project"]["world_configuration"] == {"snack": "cloth"}
+
+            # Simulate health state unknown before reconfigure -> must still succeed!
+            wrec = projects.worlds.get(wid)
+            wrec["health"] = {"state": "unknown", "reason": "probe_timeout"}
+            projects.worlds.save(wrec)
+            r2 = client.post(
+                f"/api/world-instances/{wid}/reconfigure",
+                json={"world_configuration": {"snack": "drink_can"}},
+            )
+            assert r2.status_code == 200, r2.text
+            assert r2.json()["project"]["world_configuration"] == {"snack": "drink_can"}
+
+            # Direct TOCTOU guards on rebuild_single_world: stale expected_epoch or cancelled current() fail closed.
+            with pytest.raises(ValueError, match="changed"):
+                projects.worlds.rebuild_single_world(wid, {"snack": "cloth"}, expected_epoch="stale_epoch")
+            with pytest.raises(ValueError, match="cancelled"):
+                projects.worlds.rebuild_single_world(wid, {"snack": "cloth"}, current=lambda: False)
+    finally:
+        shutdown_projects(hub)
+
+
+def test_asset_runtime_xy_spawn_and_registry_overlay_preserves_metadata(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "NERV_HOME", str(tmp_path / "home"))
+    hub = Nerv(store=SessionStore(str(tmp_path / "sessions")))
+    hub.registry.worlds["asset-xy-demo"] = WorldSpec(
+        name="asset-xy-demo",
+        kind="sim",
+        engine="mujoco",
+        supports={"arm-lerobot-so101": "scene.xml"},
+        spawn={"x": 2.5, "y": -1.5, "yaw": 1.25, "initial_joints": {"shoulder_pan": 0.0}},
+    )
+    resolved = resolve_spawns(hub, "asset-xy-demo", "arm-lerobot-so101")
+    assert resolved["presets"][0]["spawn"]["pos"] == [2.5, -1.5, 0.0]
+    assert resolved["presets"][0]["spawn"]["yaw_rad"] == 1.25
+
+    # Later registry root overlaying body.yaml without descriptive metadata preserves source tagline/preview/actions!
+    overlay = tmp_path / "overlay"
+    bdir = overlay / "bodies" / "arm-lerobot-so101"
+    bdir.mkdir(parents=True)
+    (bdir / "body.yaml").write_text(
+        json.dumps({"name": "arm-lerobot-so101", "family": "arm", "buses": {"sim": {"kind": "zmq", "enabled": True}}}),
+        encoding="utf-8",
+    )
+    reg = Registry([paths.REGISTRY_ROOT, str(overlay)])
+    so101 = reg.body("arm-lerobot-so101")
+    assert so101.tagline and so101.preview.get("model") == "/robots/so101/so101.glb" and so101.actions
+
+
+def test_concurrent_reconfigure_and_health_check_no_deadlock(tmp_path, monkeypatch):
+    import threading
+
+    hub, app, _calls = _make_orchestration_env(tmp_path, monkeypatch)
+    try:
+        with TestClient(app) as client:
+            projects, _ = services(hub)
+            p = client.post(
+                "/api/projects",
+                json={"name": "Concurrent SO101", "mode": "sim", "robot": "arm-lerobot-so101", "world": "so101-pick-place"},
+            ).json()
+            wid = client.post(f"/api/projects/{p['id']}/launch").json()["world_instance"]["world_instance_id"]
+            errors = []
+
+            def worker_reconfigure(snack):
+                try:
+                    projects.worlds.rebuild_single_world(wid, {"snack": snack})
+                except Exception as exc:
+                    errors.append(exc)
+
+            def worker_health():
+                try:
+                    for _ in range(3):
+                        projects.worlds.check_health(force=True)
+                except Exception as exc:
+                    errors.append(exc)
+
+            threads = [
+                threading.Thread(target=worker_reconfigure, args=("cloth",)),
+                threading.Thread(target=worker_health),
+                threading.Thread(target=worker_reconfigure, args=("cookie_box",)),
+            ]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(timeout=10)
+                assert not t.is_alive(), "Deadlock detected during concurrent reconfigure + health check"
+            assert not errors, f"Concurrent errors: {errors}"
+            assert projects.worlds.get(wid)["status"] == "ready"
+    finally:
+        shutdown_projects(hub)
+
+
+def test_live_single_node_launch_reconfigure_and_clean_teardown(tmp_path, monkeypatch):
+    """Real multiprocess E2E: spawns actual mujoco_node.py + BuiltinRuntime (ArmBody) for so101-pick-place."""
+    monkeypatch.setattr(paths, "NERV_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(paths, "CACHE_DIR", str(tmp_path / "cache"))
+    hub = Nerv(store=SessionStore(str(tmp_path / "sessions")))
+    app = FastAPI()
+    app.include_router(project_router(lambda: hub))
+    try:
+        with TestClient(app) as client:
+            p = client.post(
+                "/api/projects",
+                json={
+                    "name": "Live E2E SO101",
+                    "mode": "sim",
+                    "robot": "arm-lerobot-so101",
+                    "world": "so101-pick-place",
+                    "world_configuration": {"snack": "soft_snack"},
+                },
+            ).json()
+            launched = client.post(f"/api/projects/{p['id']}/launch")
+            assert launched.status_code == 200, launched.text
+            d1 = launched.json()
+            wid = d1["world_instance"]["world_instance_id"]
+            rid = d1["run"]["robot_instance_id"]
+            sid1 = d1["session"]["id"]
+            ep1 = d1["session"]["epoch"]
+
+            wc = hub.world_client(wid, rid)
+            assert wc is not None
+            sensors = wc.sensors()
+            assert "camera:top" in sensors and "camera:wrist" in sensors
+
+            caps = hub.world_controls.capabilities(sid1)
+            cmd_names = [c["name"] for c in caps["commands"]]
+            assert "reset" in cmd_names and "rebuild" in cmd_names
+
+            projects, _ = services(hub)
+            assert projects.worlds.check_health(force=True) == []
+            assert projects.worlds.get(wid)["health"]["state"] == "healthy"
+
+            rebuilt = client.post(
+                f"/api/world-instances/{wid}/reconfigure",
+                json={"world_configuration": {"snack": "cloth"}},
+            )
+            assert rebuilt.status_code == 200, rebuilt.text
+            ep2 = rebuilt.json()["session"]["epoch"]
+            sid2 = rebuilt.json()["session"]["id"]
+            assert ep2 != ep1
+            assert rebuilt.json()["project"]["world_configuration"] == {"snack": "cloth"}
+
+            caps2 = hub.world_controls.capabilities(sid2)
+            wc_res = hub.world_controls.invoke(
+                sid2, "rebuild", {"snack": "cookie_box"}, instance_id=ep2, revision=caps2["revision"]
+            )
+            assert wc_res["ok"] is True
+            assert wc_res["session"]["epoch"] != ep2
+
+            assert client.post(f"/api/world-instances/{wid}/stop").status_code == 200
+            assert not hub.launcher.nodes
+            assert client.delete(f"/api/world-instances/{wid}").status_code == 200
+            assert client.delete(f"/api/projects/{p['id']}").status_code == 200
+    finally:
+        shutdown_projects(hub)
+        hub.shutdown()
+
 

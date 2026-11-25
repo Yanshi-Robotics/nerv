@@ -223,7 +223,21 @@ class RclpyTransport(Ros2Transport):
             self._on_odom = on_odom
             self._stop_event.clear()
             ctx = Context()
-            rclpy.init(args=None, context=ctx)
+            raw_domain = self.settings.get("ros_domain_id")
+            domain_id = None
+            if isinstance(raw_domain, int) and not isinstance(raw_domain, bool) and 0 <= raw_domain <= 232:
+                domain_id = raw_domain
+            elif isinstance(raw_domain, str) and raw_domain.strip().isdigit():
+                parsed_domain = int(raw_domain.strip())
+                if 0 <= parsed_domain <= 232:
+                    domain_id = parsed_domain
+            if domain_id is not None:
+                try:
+                    rclpy.init(args=None, context=ctx, domain_id=domain_id)
+                except TypeError:
+                    rclpy.init(args=None, context=ctx)
+            else:
+                rclpy.init(args=None, context=ctx)
             try:
                 node = rclpy.create_node(
                     self.node_name,

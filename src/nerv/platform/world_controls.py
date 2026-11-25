@@ -76,7 +76,12 @@ class WorldControls:
             if isinstance(outcome, tuple) and len(outcome) == 4 and outcome[0] == "_rebuild_single_world":
                 _, wid, values, old_epoch = outcome
                 # Lock DAG: release projects._lock and hub._node_lock before entering worlds.lock.
-                rebuilt = projects.worlds.rebuild_single_world(wid, values)
+                rebuilt = projects.worlds.rebuild_single_world(
+                    wid,
+                    values,
+                    expected_epoch=old_epoch if instance_id is not None else None,
+                    current=current,
+                )
                 result = {
                     "ok": True,
                     "message": "New instance created in standby",

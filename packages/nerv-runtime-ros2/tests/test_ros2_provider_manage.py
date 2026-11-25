@@ -121,3 +121,44 @@ def test_probe_topics_real_rclpy_graph_when_available(tmp_path):
     assert report["rclpy_available"] is True
     assert isinstance(report["topics"], list)
     assert isinstance(report["diagnostics"], list)
+
+
+def test_create_overlays_saved_device_settings_in_real_mode_only(tmp_path, monkeypatch):
+    from nerv_runtime_sdk.contracts import EnvironmentBinding, RobotProfile
+
+    provider = Ros2Provider()
+    monkeypatch.setenv("NERV_HOME", str(tmp_path))
+    provider.manage(
+        "configure_ros2",
+        {
+            "robot": "mobile-lekiwi",
+            "ros_domain_id": 19,
+            "topic_prefix": "/lab",
+            "cmd_vel_topic": "/custom/cmd_vel",
+            "scan_topic": "/custom/scan",
+            "odom_topic": "/custom/odom",
+        },
+        home=tmp_path,
+    )
+    profile = RobotProfile(id="robot_inst_1", family="mobile_base", label="LeKiwi", configuration={})
+    real_binding = EnvironmentBinding(
+        id="robot_inst_1:real:",
+        profile_id="robot_inst_1",
+        mode="real",
+        provider="ros2",
+        world="",
+        configuration={"robot_profile": "mobile-lekiwi", "cmd_vel_topic": "/base_controller/cmd_vel", "odom_topic": "/base_controller/odom"},
+    )
+    rt_real = provider.create(profile, real_binding)
+    assert rt_real.settings["ros_domain_id"] == 19
+    assert rt_real.settings["topic_prefix"] == "/lab"
+    assert rt_real.settings["cmd_vel_topic"] == "/custom/cmd_vel"
+    assert rt_real.settings["scan_topic"] == "/custom/scan"
+    assert rt_real.settings["odom_topic"] == "/custom/odom"
+
+    sim_binding = real_binding.model_copy(update={"id": "robot_inst_1:sim:city-sandbox", "mode": "sim", "world": "city-sandbox"})
+    rt_sim = provider.create(profile, sim_binding)
+    assert rt_sim.settings.get("ros_domain_id") is None
+    assert rt_sim.settings["topic_prefix"] == ""
+    assert rt_sim.settings["cmd_vel_topic"] == "/base_controller/cmd_vel"
+

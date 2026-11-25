@@ -198,8 +198,14 @@ class WorldInstances:
             if existing_slot is not None and existing_res is not None:
                 if world['status'] == 'ready' and existing_res['status'] == 'ready':
                     return {'world': world, 'resource': existing_res}
-            if self.projects.active_run(pid):
-                raise ValueError('End the active run before rebinding this project')
+            active = self.projects.active_run(pid)
+            reserved_run = None
+            if active:
+                if active.get('status') != 'reserved' or (
+                    active.get('shared_world') and active.get('world_instance_id') not in (None, wid)
+                ):
+                    raise ValueError('End the active run before rebinding this project')
+                reserved_run = active
             if (existing_res and existing_res.get('shared_world')
                     and existing_res.get('world_instance_id') not in (None, wid)):
                 other_wid = existing_res['world_instance_id']
@@ -224,13 +230,16 @@ class WorldInstances:
                 rid = resource['robot_instance_id']
                 pose = normalize_spawn_pose(spawn, default_z=start_h) if spawn is not None else {'x': 0.0, 'y': 0.0, 'z': start_h, 'yaw': 0.0}
                 slot = dict(robot_instance_id=rid, project_id=pid, project_name=project['name'],
-                            run_id=None, spawn=pose)
+                            run_id=reserved_run['id'] if reserved_run else None, spawn=pose)
                 resource.update(world_instance_id=wid, shared_world=True, status='preparing')
                 resources.save(resource)
                 world.update(backend='single_node', roster=[slot],
                              world_configuration=dict(project.get('world_configuration') or {}))
                 self.save(world)
                 world = self.prepare(world, restart=True)
+                if reserved_run is not None:
+                    reserved_run.update(world_instance_id=wid, shared_world=True, world_generation=world['generation'])
+                    self.projects.store.save_run(pid, reserved_run)
                 return {'world': world, 'resource': resources.get(rid)}
 
             if project.get('world_configuration'):
@@ -243,10 +252,27 @@ class WorldInstances:
                 pose = normalize_spawn_pose(spawn, default_z=start_h)
             else:
                 pose = pick_spawn_slots(self.hub, world['world'], world['robot_profile'], 1, world_instance_id=wid)[0]
+            prev_res = dict(existing_res) if existing_res is not None else None
             resource = existing_res or resources.reserve(project, None)
             resource.update(world_instance_id=wid, shared_world=True)
             resources.save(resource)
-            world = self.add_robot(resource, pose)
+            try:
+                world = self.add_robot(resource, pose)
+            except Exception:
+                latest_world = self.get(wid)
+                if not any(s.get('robot_instance_id') == resource['robot_instance_id'] for s in latest_world.get('roster') or []):
+                    if prev_res is not None:
+                        resources.save(prev_res)
+                    else:
+                        resources.save(dict(resource, world_instance_id=None, shared_world=False, status='allocated'))
+                raise
+            if reserved_run is not None:
+                reserved_run.update(world_instance_id=wid, shared_world=True, world_generation=world['generation'])
+                self.projects.store.save_run(pid, reserved_run)
+                for s in world['roster']:
+                    if s['robot_instance_id'] == resource['robot_instance_id']:
+                        s['run_id'] = reserved_run['id']
+                self.save(world)
             return {'world': world, 'resource': resources.get(resource['robot_instance_id'])}
 
     def _change_topology(self, world, **change):
@@ -468,7 +494,22 @@ class WorldInstances:
                 if runtimes:
                     with ThreadPoolExecutor(max_workers=len(runtimes)) as pool:
                         list(pool.map(hub.launcher._prepare_runtime, runtimes))
-                world.update(status='ready', epoch=handle.meta['epoch'], receipt=handle.meta.get('configuration', {}))
+                epoch = handle.meta['epoch']
+                world.update(
+                    status='ready',
+                    epoch=epoch,
+                    receipt=handle.meta.get('configuration', {}),
+                    health={
+                        'state': 'healthy',
+                        'reason': 'ok',
+                        'observed_at': time.time(),
+                        'process_alive': True,
+                        'expected_epoch': epoch,
+                        'observed_epoch': epoch,
+                        'generation': world['generation'],
+                        'topology_revision': world.get('topology_revision', 1),
+                    },
+                )
                 self.save(world)
                 self._sync_generation(world)
                 resources = getattr(self.projects, 'resources', None)
@@ -639,11 +680,15 @@ class WorldInstances:
             self.save(world)
             return {'ok': all(s.get('ok') for s in stops), 'world': world, 'stops': stops}
 
-    def rebuild_single_world(self, wid, world_configuration):
+    def rebuild_single_world(self, wid, world_configuration, *, expected_epoch=None, current=lambda: True):
         """Reconfigure and rebuild a single-node World obeying the global lock ordering DAG."""
         from ..world.configuration import resolve_configuration
         with self.lock:
+            if not current():
+                raise ValueError('World change cancelled before application')
             world = self.get(wid)
+            if expected_epoch is not None and world.get('epoch') != expected_epoch:
+                raise ValueError('World instance changed')
             spec = self.hub.registry.world(world['world'])
             if self._backend(world, spec) != 'single_node':
                 raise ValueError('Only single-node configurable worlds support live reconfiguration')
@@ -654,11 +699,20 @@ class WorldInstances:
             pid = slot['project_id']
             core = getattr(self.projects, 'brain_core', None)
             if core is not None:
-                core.set_control(pid, accepting=False, owner_id=None)
+                with core._lock:
+                    core._invalidate_control(pid)
+            self.stop(wid)
             active = self.projects.active_run(pid)
             if active:
-                self.projects.stop_run(pid, active['id'])
-            self.stop(wid)
+                if active.get('session_id'):
+                    self.hub.store.set_armed(active['session_id'], False)
+                    self.hub.store.set_status(active['session_id'], 'reconnect_required')
+                active.update(
+                    status='interrupted',
+                    reason='Single-node World rebuilt by operator',
+                    ended_at=time.time(),
+                )
+                self.projects.store.save_run(pid, active)
             with self.projects._lock:
                 project = self.projects.store.get(pid)
                 self.projects.store.update(

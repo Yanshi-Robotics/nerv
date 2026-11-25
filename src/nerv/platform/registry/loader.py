@@ -124,6 +124,9 @@ class Registry:
                 previous = out[data["name"]].model_dump()
                 data["buses"] = {**previous["buses"], **data.get("buses", {})}
                 data["skills"] = {**previous["skills"], **data.get("skills", {})}
+                for meta_key in ("tagline", "tagline_zh", "description", "description_zh", "preview", "actions"):
+                    if not data.get(meta_key) and previous.get(meta_key):
+                        data[meta_key] = previous[meta_key]
             spec = model(**data)
             out[spec.name] = spec       # append-only: later roots may add, never silently drop
 
