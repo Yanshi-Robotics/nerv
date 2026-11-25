@@ -5,6 +5,7 @@ from jsonschema import validate
 
 from ..world.configuration import resolve_configuration
 from .hub import resolve_world_spec
+from .registry.schema import world_is_single_node
 
 
 class WorldControls:
@@ -33,7 +34,7 @@ class WorldControls:
                 world_instance = projects.worlds.get(world_instance_id)
             except (KeyError, ValueError, OSError):
                 world_instance = None
-        single_node = bool(getattr(spec, "single_node", False))
+        single_node = world_is_single_node(spec) if hasattr(spec, "kind") else bool(getattr(spec, "single_node", False))
         uses_builtin_shared = not getattr(spec, "command", None) and not single_node
         if uses_builtin_shared:
             return True
@@ -68,9 +69,27 @@ class WorldControls:
         session = self.hub.store.get(sid)
         if getattr(session, "project_id", ""):
             from .project_api import services
+            projects, _gateway = services(self.hub)
             # Consistent Project -> node lock ordering also used by run start/end.
-            with services(self.hub)[0]._lock:
-                return self._invoke(sid, name, arguments, instance_id=instance_id, revision=revision, current=current)
+            with projects._lock:
+                outcome = self._invoke(sid, name, arguments, instance_id=instance_id, revision=revision, current=current)
+            if isinstance(outcome, tuple) and len(outcome) == 4 and outcome[0] == "_rebuild_single_world":
+                _, wid, values, old_epoch = outcome
+                # Lock DAG: release projects._lock and hub._node_lock before entering worlds.lock.
+                rebuilt = projects.worlds.rebuild_single_world(wid, values)
+                result = {
+                    "ok": True,
+                    "message": "New instance created in standby",
+                    "session": rebuilt["session"],
+                    "run": rebuilt["run"],
+                    "world": rebuilt["world"],
+                }
+                self.hub.store.memory(sid).append("world_control_result", {"name": name, **result})
+                self.hub.store.memory(sid).append("robot_activity", {"instance_id": old_epoch,
+                    "task_id": None, "version": None, "source": "host", "type": "world_control",
+                    "text": result["message"], "ok": True})
+                return result
+            return outcome
         return self._invoke(sid, name, arguments, instance_id=instance_id, revision=revision, current=current)
 
     def _invoke(self, sid, name, arguments, *, instance_id=None, revision=None, current=lambda: True):
@@ -101,6 +120,8 @@ class WorldControls:
                     raise ValueError(f"Unknown world {session.world!r}")
                 values = resolve_configuration(spec.configuration, arguments)
                 if getattr(session, "project_id", ""):
+                    if getattr(session, "world_instance_id", ""):
+                        return ("_rebuild_single_world", session.world_instance_id, values, session.epoch)
                     from .project_api import services
                     projects, gateway = services(self.hub)
                     gateway.set_control(session.project_id, accepting=False, owner_id=None)

@@ -3,6 +3,36 @@ name: arm-lerobot-so101
 family: arm
 label: SO-101 arm (LeRobot)
 version: "1"
+tagline: 6-DoF desktop manipulator arm with native LeRobot hardware and workbench simulation
+tagline_zh: 6 自由度桌面级机械臂，支持原生 LeRobot 实体接入与 MuJoCo 桌面操作仿真
+description: Compact 6-DoF tabletop manipulator featuring five revolute arm joints, a parallel gripper, overhead and wrist RGB cameras, and supervised joint primitives plus learned ACT skills on physical hardware.
+description_zh: 面向桌面抓取与分拣任务的紧凑型 6 自由度机械臂，配备 5 轴臂关节与并行夹爪、顶视与腕部双 RGB 相机，支持仿真关节原语与真机 LeRobot ACT 策略。
+preview:
+  model: /robots/so101/so101.glb
+  view: /robots/so101/view.json
+  poster: /robots/so101/poster.webp
+  idle: arm
+actions:
+  - name: move_joints
+    kind: primitive
+    modes: [sim, real]
+    description: Move arm joints to bounded target angles in degrees.
+  - name: nudge
+    kind: primitive
+    modes: [sim]
+    description: Move a single arm joint by a bounded relative delta in degrees.
+  - name: nudge_joints
+    kind: primitive
+    modes: [real]
+    description: Move arm joints by bounded relative degree increments.
+  - name: set_gripper
+    kind: primitive
+    modes: [sim, real]
+    description: Open or close the gripper between 0 (closed) and 100 (open).
+  - name: snack_into_box
+    kind: skill
+    modes: [real]
+    description: Run the registered ACT manipulation skill on physical hardware.
 sensors:
   - {name: "camera:top", camera: "top", description: "fixed overhead camera"}
   - {name: "camera:wrist", camera: "wrist", description: "camera on the wrist (sim: MJCF camera 'wrist'; real: LeRobot camera key 'wrist')"}

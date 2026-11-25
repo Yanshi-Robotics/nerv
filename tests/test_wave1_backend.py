@@ -1,0 +1,1071 @@
+"""Wave 1 backend tests: Real World map, orchestration, single_node, spawns, quick-pair, policies, setup, CLI."""
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+import yaml
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from nerv import paths
+from nerv.platform.control_schemes import ensure_default_scheme, resolve_robot_actions
+from nerv.platform.hub import Nerv
+from nerv.platform.launcher import NodeHandle
+from nerv.platform.project_api import router as project_router
+from nerv.platform.project_api import services, shutdown as shutdown_projects
+from nerv.platform.registry import Registry
+from nerv.platform.registry.schema import BodySpec, BusEndpoint
+from nerv.platform.session import SessionStore
+
+
+# ---------------------------------------------------------------------------
+# 1. Real World synthesis & bilingual descriptor metadata
+# ---------------------------------------------------------------------------
+
+def test_real_world_synthesized_in_summary_only_and_ordered_first():
+    reg = Registry()
+    assert "real-world" not in reg.worlds
+
+    summary = reg.summary()
+    worlds = summary["worlds"]
+    assert worlds[0]["name"] == "real-world"
+    assert worlds[0]["kind"] == "real"
+    assert worlds[0]["label"] == "Real World"
+    assert worlds[0]["label_zh"] == "真实世界"
+    assert worlds[0]["engine"] == "hardware"
+    assert worlds[0]["max_robots"] == 1
+    assert worlds[0]["effective_max_robots"] == 1
+    assert worlds[0]["single_node"] is True
+    assert worlds[0]["supports_multi_robot"] is False
+    assert worlds[0]["explore_ready"] is False
+    assert worlds[0]["cover"] == "/worlds/real-world/cover.webp"
+    assert worlds[0]["description"] and worlds[0]["description_zh"]
+    assert worlds[0]["highlights"] and worlds[0]["highlights_zh"]
+
+    real_matrix = [row for row in summary["matrix"] if row["world"] == "real-world"]
+    assert len(real_matrix) == len(reg.bodies)
+    # Matrix rows for real-world are prepended ahead of simulation worlds.
+    assert [row["world"] for row in summary["matrix"][:len(reg.bodies)]] == ["real-world"] * len(reg.bodies)
+    by_body = {row["body"]: row["ok"] for row in real_matrix}
+    assert by_body["arm-lerobot-so101"] is True
+    assert by_body["mobile-lekiwi"] is True
+    assert by_body["mobile-manipulator-lekiwi"] is True
+    assert by_body["humanoid-unitree-g1"] is False
+    assert by_body["quadruped-unitree-go2"] is False
+
+
+def test_real_world_omitted_when_no_body_has_real_enabled(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "NERV_HOME", str(tmp_path / "home"))
+    root = tmp_path / "reg"
+    body_dir = root / "bodies" / "sim-only-bot"
+    body_dir.mkdir(parents=True)
+    body = BodySpec(
+        name="sim-only-bot",
+        family="arm",
+        buses={"sim": BusEndpoint(kind="zmq", enabled=True), "real": BusEndpoint(kind="serial", enabled=False)},
+    )
+    (body_dir / "body.yaml").write_text(json.dumps(body.model_dump()))
+    world_dir = root / "nerv-assets" / "demo-world"
+    world_dir.mkdir(parents=True)
+    (world_dir / "world.yaml").write_text(
+        json.dumps({"name": "demo-world", "kind": "sim", "engine": "mujoco", "supports": {"sim-only-bot": "a.xml"}})
+    )
+    reg = Registry(roots=[str(root)])
+    summary = reg.summary()
+    assert [w["name"] for w in summary["worlds"]] == ["demo-world"]
+    assert all(row["world"] != "real-world" for row in summary["matrix"])
+
+
+def test_all_bodies_and_worlds_have_bilingual_metadata_and_g1_profile_sha_intact():
+    reg = Registry()
+    for name in (
+        "arm-lerobot-so101",
+        "mobile-lekiwi",
+        "mobile-manipulator-lekiwi",
+        "humanoid-unitree-g1",
+        "quadruped-unitree-go2",
+    ):
+        body = reg.body(name)
+        assert body.tagline and body.tagline_zh
+        assert body.description and body.description_zh
+        assert {"model", "view", "poster", "idle"} <= set(body.preview)
+        assert body.actions
+
+    # Verify G1 profile_sha256 over {actuators, locomotion, sensors} is 100% intact.
+    g1_raw = yaml.safe_load((Path(paths.BODIES_DIR) / "humanoid-unitree-g1" / "body.yaml").read_text())
+    expected_sha = g1_raw["buses"]["sim"]["settings"]["skill_transitions"]["profile_sha256"]
+    g1_loaded = reg.body("humanoid-unitree-g1").model_dump()
+    encoded = json.dumps(
+        {k: g1_loaded.get(k, {}) for k in ("actuators", "locomotion", "sensors")},
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode()
+    assert hashlib.sha256(encoded).hexdigest() == expected_sha
+
+    summary_worlds = {w["name"]: w for w in reg.summary()["worlds"]}
+    for scene_name, expected_single, expected_max, expected_multi in (
+        ("city-sandbox", False, 1, False),
+        ("apt", False, 4, True),
+        ("house", False, 4, True),
+        ("so101-hanoi-five", True, 1, False),
+        ("so101-pick-place", True, 1, False),
+        ("so101-sort-snacks", True, 1, False),
+    ):
+        w = summary_worlds[scene_name]
+        assert w["single_node"] is expected_single
+        assert w["effective_max_robots"] == expected_max
+        assert w["supports_multi_robot"] is expected_multi
+        assert w["cover"] == f"/worlds/{scene_name}/cover.webp"
+        assert w["description"] and w["description_zh"]
+        assert w["highlights"] and w["highlights_zh"]
+
+
+# ---------------------------------------------------------------------------
+# 2. Pure-Python Spawns with mujoco explicitly blocked
+# ---------------------------------------------------------------------------
+
+def test_pure_python_spawns_work_with_mujoco_blocked_and_rank_unoccupied(tmp_path, monkeypatch):
+    monkeypatch.setitem(sys.modules, "mujoco", None)
+    monkeypatch.setattr(paths, "NERV_HOME", str(tmp_path / "home"))
+    hub = Nerv(store=SessionStore(str(tmp_path / "sessions")))
+    app = FastAPI()
+    app.include_router(project_router(lambda: hub))
+    try:
+        with TestClient(app) as client:
+            apt_resp = client.get("/api/worlds/apt/spawns", params={"robot": "humanoid-unitree-g1"})
+            assert apt_resp.status_code == 200
+            apt_data = apt_resp.json()
+            assert apt_data["world"] == "apt"
+            assert apt_data["robot"] == "humanoid-unitree-g1"
+            assert len(apt_data["presets"]) >= 2
+            assert apt_data["presets"][0]["spawn"]["pos"][2] == pytest.approx(0.8)
+            assert all(p["occupied"] is False for p in apt_data["presets"])
+
+            house_resp = client.get("/api/worlds/house/spawns", params={"robot": "humanoid-unitree-g1"})
+            assert house_resp.status_code == 200
+            assert house_resp.json()["presets"][0]["id"] == "home"
+
+            city_resp = client.get("/api/worlds/city-sandbox/spawns", params={"robot": "mobile-lekiwi"})
+            assert city_resp.status_code == 200
+            city_presets = city_resp.json()["presets"]
+            assert city_presets[0]["spawn"]["pos"] == [0.6, -1.5, 0.0]
+
+            hanoi_resp = client.get("/api/worlds/so101-hanoi-five/spawns", params={"robot": "arm-lerobot-so101"})
+            assert hanoi_resp.status_code == 200
+            assert hanoi_resp.json()["presets"][0]["spawn"]["pos"] == [0.0, 0.0, 0.0]
+
+            # Occupy the first preset on a world instance and confirm ranking puts unoccupied first.
+            projects, _ = services(hub)
+            world = projects.worlds.create("apt", "humanoid-unitree-g1")
+            first_pos = apt_data["presets"][0]["spawn"]["pos"]
+            world["roster"] = [
+                {
+                    "robot_instance_id": "robot_occ",
+                    "project_id": "p_occ",
+                    "spawn": {"x": first_pos[0], "y": first_pos[1], "z": first_pos[2], "yaw": 0.0},
+                }
+            ]
+            projects.worlds.save(world)
+
+            ranked = client.get(
+                "/api/worlds/apt/spawns",
+                params={"robot": "humanoid-unitree-g1", "world_instance_id": world["world_instance_id"]},
+            ).json()
+            assert ranked["presets"][0]["occupied"] is False
+            assert any(p["id"] == apt_data["presets"][0]["id"] and p["occupied"] is True for p in ranked["presets"])
+            # Unoccupied always precede occupied.
+            occ_flags = [p["occupied"] for p in ranked["presets"]]
+            assert occ_flags == sorted(occ_flags)
+    finally:
+        shutdown_projects(hub)
+
+
+# ---------------------------------------------------------------------------
+# 3. Offline Actions & Auto-Default Control Schemes
+# ---------------------------------------------------------------------------
+
+def test_robot_actions_precedence_and_default_scheme_inference(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "NERV_HOME", str(tmp_path / "home"))
+    hub = Nerv(store=SessionStore(str(tmp_path / "sessions")))
+    # Disable provider manage subprocess fallback for deterministic descriptor test.
+    monkeypatch.setattr("nerv.platform.control_schemes._provider_scheme_actions", lambda *_a, **_kw: [])
+
+    so_sim = resolve_robot_actions(hub, "arm-lerobot-so101", "sim")
+    assert so_sim["source"] == "descriptor"
+    assert [a["name"] for a in so_sim["actions"]] == ["move_joints", "nudge", "set_gripper"]
+
+    so_real = resolve_robot_actions(hub, "arm-lerobot-so101", "real")
+    assert [a["name"] for a in so_real["actions"]] == ["move_joints", "nudge_joints", "set_gripper", "snack_into_box"]
+
+    g1_sim = resolve_robot_actions(hub, "humanoid-unitree-g1", "sim")
+    assert [a["name"] for a in g1_sim["actions"]] == ["move_forward", "turn_left", "turn_right"]
+    assert all(a["kind"] == "skill" for a in g1_sim["actions"])
+
+    # Default scheme picks external_vlm for primitives, external_skills for skills-only, and reuses idempotently.
+    s_so = ensure_default_scheme(hub, "arm-lerobot-so101", "sim")
+    assert s_so is not None and s_so.template == "external_vlm"
+    assert s_so.actions == ["move_joints", "nudge", "set_gripper"]
+    assert ensure_default_scheme(hub, "arm-lerobot-so101", "sim").id == s_so.id
+
+    s_g1 = ensure_default_scheme(hub, "humanoid-unitree-g1", "sim")
+    assert s_g1 is not None and s_g1.template == "external_skills"
+    assert s_g1.actions == ["move_forward", "turn_left", "turn_right"]
+
+    # Provider fallback takes precedence over descriptor.
+    monkeypatch.setattr(
+        "nerv.platform.control_schemes._provider_scheme_actions",
+        lambda *_a, **_kw: [{"name": "drive_velocity", "kind": "primitive", "description": "from provider"}],
+    )
+    prov = resolve_robot_actions(hub, "mobile-lekiwi", "sim")
+    assert prov["source"] == "provider"
+    assert [a["name"] for a in prov["actions"]] == ["drive_velocity"]
+
+    # Live trusted runtime takes precedence over provider and descriptor; untrusted is ignored.
+    handle = NodeHandle(
+        kind="body",
+        name="body:robot_live",
+        url="http://127.0.0.1:9991",
+        attached=True,
+        meta={"robot_profile": "mobile-lekiwi", "mode": "sim"},
+    )
+    hub.launcher.nodes["body:robot_live"] = handle
+    fake_client = Mock()
+    fake_client.trust_decision.return_value = SimpleNamespace(state="untrusted")
+    monkeypatch.setattr(hub, "body_client", lambda name: fake_client if name == "robot_live" else None)
+    assert resolve_robot_actions(hub, "mobile-lekiwi", "sim")["source"] == "provider"
+
+    fake_client.trust_decision.return_value = SimpleNamespace(state="trusted")
+    fake_client.capabilities.return_value = SimpleNamespace(
+        operations=[
+            SimpleNamespace(name="drive_velocity", kind="primitive", description="live", parameters={}),
+            SimpleNamespace(name="read_state", kind="read", description="ignored", parameters={}),
+        ]
+    )
+    live = resolve_robot_actions(hub, "mobile-lekiwi", "sim")
+    assert live["source"] == "live"
+    assert [a["name"] for a in live["actions"]] == ["drive_velocity"]
+
+
+# ---------------------------------------------------------------------------
+# 4. Orchestration Fixture (inert launcher + mock clients, real BrainCore & HTTP API)
+# ---------------------------------------------------------------------------
+
+def _make_orchestration_env(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "NERV_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr("nerv.platform.control_schemes._provider_scheme_actions", lambda *_a, **_kw: [])
+    hub = Nerv(store=SessionStore(str(tmp_path / "sessions")))
+    # Mark G1 policy ready in-memory so apt tests exercise orchestration cleanly.
+    if "humanoid-unitree-g1" in hub.registry.bodies:
+        hub.registry.bodies["humanoid-unitree-g1"].policy_error = ""
+
+    epoch_seq = {"n": 0}
+    calls = {"shared_world": [], "single_world": [], "topology": [], "runtime": []}
+    world_clients = {}
+    body_clients = {}
+
+    def _next_epoch(prefix):
+        epoch_seq["n"] += 1
+        return f"{prefix}_ep_{epoch_seq['n']}"
+
+    def fake_ensure_shared_world(spec, body, request):
+        wid = request["world_instance_id"]
+        calls["shared_world"].append((spec.name, wid))
+        ep = _next_epoch("sw")
+        h = NodeHandle(
+            kind="world",
+            name=f"shared_world:{wid}",
+            url=f"http://127.0.0.1:{9100 + epoch_seq['n']}",
+            attached=True,
+            meta={"epoch": ep, "world": wid, "scene": spec.name, "configuration": {"world": spec.name}},
+        )
+        hub.launcher.nodes[h.name] = h
+        for slot in request["roster"]:
+            rid = slot["robot_instance_id"]
+            alias = f"world:{wid}/{rid}"
+            hub.launcher.nodes[alias] = NodeHandle(
+                kind="world",
+                name=alias,
+                url=h.url + "/robots/" + rid,
+                bus_url="tcp://127.0.0.1:9999",
+                attached=True,
+                meta={**h.meta, "shared_owner": h.name, "scene": spec.name},
+            )
+        return h
+
+    def fake_ensure_single_world(spec, body, wid, rid, configuration=None):
+        calls["single_world"].append((spec.name, wid, rid, dict(configuration or {})))
+        ep = _next_epoch("sn")
+        url = f"http://127.0.0.1:{9200 + epoch_seq['n']}"
+        bus = f"tcp://127.0.0.1:{9300 + epoch_seq['n']}"
+        owner_key = f"shared_world:{wid}"
+        alias_key = f"world:{wid}/{rid}"
+        h = NodeHandle(
+            kind="world",
+            name=owner_key,
+            url=url,
+            bus_url=bus,
+            attached=True,
+            meta={
+                "epoch": ep,
+                "world": spec.name,
+                "scene": spec.name,
+                "world_instance_id": wid,
+                "body": body.name,
+                "single_node": True,
+                "robot_instance_id": rid,
+                "configuration": {"configuration": dict(configuration or {})},
+            },
+        )
+        hub.launcher.nodes[owner_key] = h
+        hub.launcher.nodes[alias_key] = NodeHandle(
+            kind="world",
+            name=alias_key,
+            url=url,
+            bus_url=bus,
+            attached=True,
+            meta={
+                **h.meta,
+                "world": wid,
+                "scene": spec.name,
+                "body": rid,
+                "robot_profile": body.name,
+                "shared_owner": owner_key,
+                "single_node_alias": True,
+            },
+        )
+        return h
+
+    def fake_change_shared_world(world, *, add=None, remove=None):
+        wid = world["world_instance_id"]
+        calls["topology"].append((wid, add, remove))
+        owner = hub.launcher.nodes[f"shared_world:{wid}"]
+        rev = world.get("topology_revision", 1) + 1
+        if add is not None:
+            rid = add["robot_instance_id"]
+            alias = f"world:{wid}/{rid}"
+            hub.launcher.nodes[alias] = NodeHandle(
+                kind="world",
+                name=alias,
+                url=owner.url + "/robots/" + rid,
+                bus_url="tcp://127.0.0.1:9998",
+                attached=True,
+                meta={**owner.meta, "shared_owner": owner.name},
+            )
+        elif remove is not None:
+            hub.launcher.nodes.pop(f"world:{wid}/{remove}", None)
+        return {"ok": True, "topology_revision": rev, "configuration": owner.meta.get("configuration", {})}
+
+    def fake_ensure_runtime(body, mode, world=None, world_handle=None, **kwargs):
+        rid = body.name
+        profile = kwargs.get("robot_profile") or rid
+        calls["runtime"].append((rid, profile, mode))
+        ep = _next_epoch("rt")
+        h = NodeHandle(
+            kind="body",
+            name=f"body:{rid}",
+            url=f"http://127.0.0.1:{9400 + epoch_seq['n']}",
+            attached=True,
+            meta={"epoch": ep, "world": world.name if world else "", "robot_profile": profile, "mode": mode},
+        )
+        hub.launcher.nodes[h.name] = h
+        return h
+
+    def fake_body_client(name):
+        h = hub.launcher.nodes.get(f"body:{name}")
+        if h is None:
+            return None
+        if name not in body_clients or body_clients[name]._epoch != h.meta.get("epoch"):
+            profile = h.meta.get("robot_profile") or name
+            mode = h.meta.get("mode") or "sim"
+            spec = hub.registry.bodies.get(profile)
+            ops = []
+            for act in (getattr(spec, "actions", None) or []):
+                modes = act.get("modes")
+                if modes is not None and mode not in modes:
+                    continue
+                ops.append(
+                    SimpleNamespace(
+                        name=act["name"],
+                        kind=act["kind"],
+                        description=act.get("description", ""),
+                        parameters={},
+                    )
+                )
+            c = Mock()
+            c._epoch = h.meta.get("epoch")
+            c.health.return_value = {"ok": True, "epoch": h.meta.get("epoch"), "held": False}
+            c.status.return_value = {"prepared": True, "stop_evidence": {"stop_confirmed": True}}
+            c.capabilities.return_value = SimpleNamespace(operations=ops, sensors=[], prepare_state="ready", manifest_revision="1")
+            c.trust_decision.return_value = SimpleNamespace(state="trusted", reason="", changes=[])
+            c.set_config.return_value = {"ok": True}
+            c.hold.return_value = {"ok": True, "stop_confirmed": True}
+            c.post.return_value = {"ok": True, "running": False}
+            body_clients[name] = c
+        return body_clients[name]
+
+    def fake_world_client(wid, rid):
+        h = hub.launcher.nodes.get(f"world:{wid}/{rid}")
+        if h is None:
+            return None
+        key = f"{wid}/{rid}"
+        if key not in world_clients or world_clients[key]._epoch != h.meta.get("epoch"):
+            c = Mock()
+            c._epoch = h.meta.get("epoch")
+            c.health.return_value = {"ok": True, "epoch": h.meta.get("epoch")}
+            c.sensors.return_value = ["camera:top", "camera:wrist", "camera:front", "camera:head"]
+            c.control_get.return_value = {
+                "instance_id": h.meta.get("epoch"),
+                "revision": 0,
+                "commands": [{"name": "reset", "parameters": {"type": "object", "properties": {}}}],
+                "state": {},
+            }
+            c.control_post.return_value = {"ok": True, "message": "ok", "revision": 1}
+            world_clients[key] = c
+        return world_clients[key]
+
+    monkeypatch.setattr(hub.launcher, "ensure_shared_world", fake_ensure_shared_world)
+    monkeypatch.setattr(hub.launcher, "ensure_single_managed_world", fake_ensure_single_world)
+    monkeypatch.setattr(hub.launcher, "change_shared_world", fake_change_shared_world)
+    monkeypatch.setattr(hub.launcher, "ensure_runtime", fake_ensure_runtime)
+    monkeypatch.setattr(hub.launcher, "_prepare_runtime", lambda _h: None)
+    monkeypatch.setattr(hub, "body_client", fake_body_client)
+    monkeypatch.setattr(hub, "world_client", fake_world_client)
+
+    app = FastAPI()
+    app.include_router(project_router(lambda: hub))
+    return hub, app, calls
+
+
+def test_launch_city_sandbox_single_active_guard_and_runs_pure_attach(tmp_path, monkeypatch):
+    hub, app, calls = _make_orchestration_env(tmp_path, monkeypatch)
+    try:
+        with TestClient(app) as client:
+            p1 = client.post(
+                "/api/projects",
+                json={"name": "City Rover 1", "mode": "sim", "robot": "mobile-lekiwi", "world": "city-sandbox"},
+            ).json()
+            # Pure-attach POST /runs MUST still fail on unallocated sim project!
+            pure_attach = client.post(f"/api/projects/{p1['id']}/runs")
+            assert pure_attach.status_code == 409
+            assert "simulation_resource_required" in pure_attach.text
+            assert not calls["shared_world"]
+
+            # 1-click POST /launch orchestrates world + bind in-place + default scheme + standby run!
+            launched = client.post(f"/api/projects/{p1['id']}/launch")
+            assert launched.status_code == 200, launched.text
+            data = launched.json()
+            assert data["project"]["id"] == p1["id"]
+            assert data["project"]["scheme"] != ""
+            assert data["project"]["execution"] == "external_vlm"
+            assert data["run"]["status"] == "running"
+            assert data["session"]["armed"] is False
+            wid = data["world_instance"]["world_instance_id"]
+            assert data["world_instance"]["backend"] == "shared_world"
+            assert len(client.get("/api/projects").json()) == 1  # No cloned duplicate project!
+
+            # Idempotent re-launch returns same run & world.
+            again = client.post(f"/api/projects/{p1['id']}/launch")
+            assert again.status_code == 200
+            assert again.json()["run"]["id"] == data["run"]["id"]
+
+            # Second city-sandbox project gets structured 409 single_active_world_conflict!
+            p2 = client.post(
+                "/api/projects",
+                json={"name": "City Rover 2", "mode": "sim", "robot": "mobile-lekiwi", "world": "city-sandbox"},
+            ).json()
+            conflict = client.post(f"/api/projects/{p2['id']}/launch")
+            assert conflict.status_code == 409
+            body = conflict.json()
+            assert body["code"] == "single_active_world_conflict"
+            assert body["world_instance_id"] == wid
+
+            # Direct world_create + prepare also enforces the single-active-instance guard.
+            w2 = client.post(
+                "/api/world-instances",
+                json={"scene": "city-sandbox", "robot_profile": "mobile-lekiwi"},
+            ).json()
+            assert client.post(f"/api/world-instances/{w2['world_instance_id']}/start").status_code == 409
+    finally:
+        shutdown_projects(hub)
+
+
+def test_launch_apt_multi_robot_and_add_project_to_world(tmp_path, monkeypatch):
+    hub, app, _calls = _make_orchestration_env(tmp_path, monkeypatch)
+    try:
+        with TestClient(app) as client:
+            p1 = client.post(
+                "/api/projects",
+                json={"name": "G1 Explorer A", "mode": "sim", "robot": "humanoid-unitree-g1", "world": "apt"},
+            ).json()
+            p2 = client.post(
+                "/api/projects",
+                json={"name": "G1 Explorer B", "mode": "sim", "robot": "humanoid-unitree-g1", "world": "apt"},
+            ).json()
+            r1 = client.post(f"/api/projects/{p1['id']}/launch")
+            assert r1.status_code == 200, r1.text
+            assert r1.json()["project"]["execution"] == "external_skills"
+            wid = r1.json()["world_instance"]["world_instance_id"]
+
+            # Add second existing project directly into the running multi-robot world.
+            added = client.post(
+                f"/api/world-instances/{wid}/robots",
+                json={"project_id": p2["id"], "start_run": True},
+            )
+            assert added.status_code == 200, added.text
+            roster = added.json()["world"]["roster"]
+            assert len(roster) == 2
+            assert {s["project_id"] for s in roster} == {p1["id"], p2["id"]}
+            # Auto-picked spawns are distinct (non-overlapping).
+            sp0, sp1 = roster[0]["spawn"], roster[1]["spawn"]
+            assert (sp0["x"], sp0["y"]) != (sp1["x"], sp1["y"])
+            assert added.json()["run"]["status"] == "running"
+            assert added.json()["session"]["armed"] is False
+    finally:
+        shutdown_projects(hub)
+
+
+def test_launch_single_node_reconfigure_lock_safe_remove_and_delete(tmp_path, monkeypatch):
+    hub, app, calls = _make_orchestration_env(tmp_path, monkeypatch)
+    try:
+        with TestClient(app) as client:
+            p = client.post(
+                "/api/projects",
+                json={
+                    "name": "SO101 Pick",
+                    "mode": "sim",
+                    "robot": "arm-lerobot-so101",
+                    "world": "so101-pick-place",
+                    "world_configuration": {"snack": "soft_snack"},
+                },
+            ).json()
+            launched = client.post(f"/api/projects/{p['id']}/launch")
+            assert launched.status_code == 200, launched.text
+            data = launched.json()
+            wid = data["world_instance"]["world_instance_id"]
+            rid = data["run"]["robot_instance_id"]
+
+            # Used ensure_single_managed_world, NOT ensure_shared_world!
+            assert len(calls["single_world"]) == 1
+            assert len(calls["shared_world"]) == 0
+            assert calls["single_world"][0][3] == {"snack": "soft_snack"}
+            assert f"shared_world:{wid}" in hub.launcher.nodes
+            assert f"world:{wid}/{rid}" in hub.launcher.nodes
+            assert hub.launcher.nodes[f"world:{wid}/{rid}"].meta.get("single_node_alias") is True
+
+            # Invalid reconfiguration is rejected BEFORE stopping active run.
+            bad_rec = client.post(
+                f"/api/world-instances/{wid}/reconfigure",
+                json={"world_configuration": {"snack": "invalid_item"}},
+            )
+            assert bad_rec.status_code == 409
+            assert client.get(f"/api/projects/{p['id']}").json()["active_run"]["id"] == data["run"]["id"]
+
+            # Valid reconfiguration stops old run/world, updates config, restarts single_node, attaches standby run.
+            rebuilt = client.post(
+                f"/api/world-instances/{wid}/reconfigure",
+                json={"world_configuration": {"snack": "cloth"}},
+            )
+            assert rebuilt.status_code == 200, rebuilt.text
+            rebuilt_data = rebuilt.json()
+            assert rebuilt_data["project"]["world_configuration"] == {"snack": "cloth"}
+            assert rebuilt_data["run"]["id"] != data["run"]["id"]
+            assert rebuilt_data["session"]["armed"] is False
+            assert calls["single_world"][-1][3] == {"snack": "cloth"}
+
+            # Verify world_controls.invoke(..., "rebuild", ...) releases projects._lock & hub._node_lock
+            # before entering worlds.rebuild_single_world (Lock DAG verification!).
+            projects, _ = services(hub)
+            observed_lock_state = {}
+            orig_rebuild = projects.worlds.rebuild_single_world
+
+            def checked_rebuild(target_wid, cfg):
+                # In Python threading, if we check from a helper thread whether locks are free,
+                # acquire(blocking=False) succeeds iff NOT held by calling thread!
+                import threading
+
+                results = {}
+
+                def probe():
+                    got_proj = projects._lock.acquire(blocking=False)
+                    if got_proj:
+                        projects._lock.release()
+                    got_node = hub._node_lock.acquire(blocking=False)
+                    if got_node:
+                        hub._node_lock.release()
+                    results["projects_lock_free"] = got_proj
+                    results["node_lock_free"] = got_node
+
+                t = threading.Thread(target=probe)
+                t.start()
+                t.join(2)
+                observed_lock_state.update(results)
+                return orig_rebuild(target_wid, cfg)
+
+            monkeypatch.setattr(projects.worlds, "rebuild_single_world", checked_rebuild)
+            cur_sid = rebuilt_data["session"]["id"]
+            cur_epoch = rebuilt_data["session"]["epoch"]
+            wc_res = hub.world_controls.invoke(
+                cur_sid, "rebuild", {"snack": "cookie_box"}, instance_id=cur_epoch, revision=0
+            )
+            assert wc_res["ok"] is True
+            assert observed_lock_state == {"projects_lock_free": True, "node_lock_free": True}
+            assert calls["single_world"][-1][3] == {"snack": "cookie_box"}
+
+            # Cannot delete active project or active world (409).
+            assert client.delete(f"/api/projects/{p['id']}").status_code == 409
+            assert client.delete(f"/api/world-instances/{wid}").status_code == 409
+
+            # Stop run, remove single-node robot (skips /operator/topology!), then delete world & project.
+            active_run = client.get(f"/api/projects/{p['id']}").json()["active_run"]
+            assert client.post(f"/api/projects/{p['id']}/runs/{active_run['id']}/stop").status_code == 200
+            topo_before = len(calls["topology"])
+            removed = client.post(f"/api/robot-instances/{rid}/remove")
+            assert removed.status_code == 200
+            assert len(calls["topology"]) == topo_before  # Skipped /operator/topology!
+            assert removed.json()["status"] == "stopped"
+            assert f"shared_world:{wid}" not in hub.launcher.nodes
+            assert f"world:{wid}/{rid}" not in hub.launcher.nodes
+
+            assert client.delete(f"/api/world-instances/{wid}").status_code == 200
+            assert client.get(f"/api/world-instances/{wid}").status_code == 404
+            assert client.delete(f"/api/projects/{p['id']}").status_code == 200
+            assert client.get(f"/api/projects/{p['id']}").status_code == 404
+    finally:
+        shutdown_projects(hub)
+
+
+def test_launch_real_world_requires_explicit_hardware_connect_and_never_auto_connects(tmp_path, monkeypatch):
+    hub, app, calls = _make_orchestration_env(tmp_path, monkeypatch)
+    try:
+        with TestClient(app) as client:
+            p = client.post(
+                "/api/projects",
+                json={
+                    "name": "Real SO101",
+                    "mode": "real",
+                    "robot": "arm-lerobot-so101",
+                    "world": "real-world",
+                },
+            ).json()
+            # Readiness accepts world == "real-world" for mode == "real".
+            detail = client.get(f"/api/projects/{p['id']}").json()
+            assert detail["readiness"]["ready"] is True
+
+            # Launch refuses with structured 409 hardware_connect_required without starting any runtime!
+            resp = client.post(f"/api/projects/{p['id']}/launch")
+            assert resp.status_code == 409
+            err = resp.json()
+            assert err["code"] == "hardware_connect_required"
+            assert err["robot"] == "arm-lerobot-so101"
+            assert not calls["runtime"]
+
+            # Once operator explicitly connects hardware, launch starts a disarmed standby run.
+            connected = client.post(f"/api/projects/{p['id']}/runtime/connect")
+            assert connected.status_code == 200, connected.text
+            launched = client.post(f"/api/projects/{p['id']}/launch")
+            assert launched.status_code == 200, launched.text
+            assert launched.json()["run"]["status"] == "running"
+            assert launched.json()["session"]["armed"] is False
+            assert launched.json()["world_instance"] is None
+    finally:
+        shutdown_projects(hub)
+
+
+def test_quick_pair_mode_a_and_mode_b_and_agent_allocated_origin(tmp_path, monkeypatch):
+    hub, app, _calls = _make_orchestration_env(tmp_path, monkeypatch)
+    monkeypatch.setenv("NERV_CHANNEL", "preview")
+    try:
+        with TestClient(app) as client:
+            # Mode A: attach to existing project.
+            p = client.post(
+                "/api/projects",
+                json={"name": "Attach Target", "mode": "sim", "robot": "mobile-lekiwi", "world": "city-sandbox"},
+            ).json()
+            qa = client.post(
+                "/api/agent-connections/quick-pair",
+                json={"name": "Claude Code", "mode": "attach", "project_id": p["id"]},
+            )
+            assert qa.status_code == 200, qa.text
+            a_data = qa.json()
+            assert a_data["mode"] == "attach"
+            assert a_data["channel"] == "preview"
+            assert a_data["brain_instance_id"].startswith("brain_")
+            assert "--channel preview" in a_data["cli_command"]
+            assert f"--brain {a_data['brain_instance_id']}" in a_data["cli_command"]
+            assert f"--client {a_data['connection']['id']}" in a_data["cli_command"]
+            assert a_data["mcp_json"]["mcpServers"]["nerv"]["command"] == "nerv"
+            # Auto-assigned default scheme on the project!
+            assert client.get(f"/api/projects/{p['id']}").json()["project"]["scheme"] != ""
+
+            # Mode B: grant a shared world with auto-template and auto-spawn slots.
+            world = client.post(
+                "/api/world-instances",
+                json={"scene": "apt", "robot_profile": "humanoid-unitree-g1"},
+            ).json()
+            assert client.post(f"/api/world-instances/{world['world_instance_id']}/start").status_code == 200
+            qb = client.post(
+                "/api/agent-connections/quick-pair",
+                json={
+                    "name": "nerv-harness",
+                    "mode": "world",
+                    "world_instance_id": world["world_instance_id"],
+                    "max_instances": 2,
+                },
+            )
+            assert qb.status_code == 200, qb.text
+            b_data = qb.json()
+            assert b_data["mode"] == "world"
+            assert len(b_data["spawn_slots"]) == 2
+            assert (b_data["spawn_slots"][0]["x"], b_data["spawn_slots"][0]["y"]) != (
+                b_data["spawn_slots"][1]["x"],
+                b_data["spawn_slots"][1]["y"],
+            )
+            tpl = client.get(f"/api/projects/{b_data['template_project_id']}").json()["project"]
+            assert tpl["origin"] == "internal_template"
+            assert tpl["execution"] == "external_skills"
+            assert tpl["scheme"] != ""
+            assert client.get(f"/api/world-instances/{world['world_instance_id']}").json()["topology_policy"]["allow_agent_changes"] is True
+
+            # Second quick-pair on same world reuses existing internal_template!
+            qb2 = client.post(
+                "/api/agent-connections/quick-pair",
+                json={"name": "nerv-harness-2", "mode": "world", "world_instance_id": world["world_instance_id"]},
+            )
+            assert qb2.status_code == 200
+            assert qb2.json()["template_project_id"] == b_data["template_project_id"]
+
+            # Agent dynamic robot_allocate tags cloned project with origin == "agent_allocated".
+            _, core = services(hub)
+            alloc_resp = client.post(
+                "/api/agent/invoke",
+                headers={"Authorization": "Bearer " + b_data["token"]},
+                json={
+                    "operation": "robot_allocate",
+                    "arguments": {"world_instance_id": world["world_instance_id"], "request_id": "req-1"},
+                },
+            )
+            assert alloc_resp.status_code == 200
+            op_id = alloc_resp.json()["operation_id"]
+            import time
+            deadline = time.monotonic() + 3.0
+            op_state = alloc_resp.json()
+            while op_state["status"] in ("pending", "running") and time.monotonic() < deadline:
+                time.sleep(0.02)
+                op_state = client.post(
+                    "/api/agent/invoke",
+                    headers={"Authorization": "Bearer " + b_data["token"]},
+                    json={"operation": "operation_get", "arguments": {"operation_id": op_id}},
+                ).json()
+            assert op_state["status"] == "complete", op_state
+            cloned = client.get(f"/api/projects/{op_state['resource']['project_id']}").json()["project"]
+            assert cloned["origin"] == "agent_allocated"
+    finally:
+        shutdown_projects(hub)
+
+
+# ---------------------------------------------------------------------------
+# 5. Official 1-Click Motion Policy Install + Per-Body Device + Host Setup
+# ---------------------------------------------------------------------------
+
+def test_install_official_motion_policy_endpoint_and_worker_chain(tmp_path, monkeypatch):
+    from nerv import installation, motion_policies, policy_sources
+    from nerv.asset_credentials import CredentialStore
+    from nerv.platform import module_jobs, server
+
+    home = tmp_path / "home"
+    monkeypatch.setattr(paths, "NERV_HOME", str(home))
+    monkeypatch.setenv("NERV_HOME", str(home))
+    monkeypatch.setattr(installation, "home", lambda: home)
+
+    catalog_row = {
+        "id": "g1-29dof-turn",
+        "name": "G1 29-DoF",
+        "version": "0.1.0",
+        "format": "onnx-motion",
+        "robot": "unitree/g1/dof29",
+        "license": "AGPL-3.0-only",
+        "repository": "yanshi-robotics/g1-29dof-turn",
+        "commit": "1" * 40,
+        "files": [{"path": "policy.onnx", "sha256": "a" * 64, "bytes": 12}],
+    }
+    manifest = {"products": {}, "policy_catalog": {"schema": 1, "policies": [catalog_row]}}
+    monkeypatch.setattr(installation, "read_manifest", lambda: (manifest, home / "release.json"))
+
+    spawned = []
+    monkeypatch.setattr(module_jobs, "_spawn", lambda jid: spawned.append(jid) or {"ok": True, "id": jid, "pid": 12345})
+
+    with TestClient(server.app) as client:
+        # Unknown policy -> 404
+        assert client.post("/api/motion-policies/install-official", json={"id": "nonexistent"}).status_code == 404
+
+        resp = client.post("/api/motion-policies/install-official", json={"id": "g1-29dof-turn"})
+        assert resp.status_code == 200, resp.text
+        job_id = resp.json()["job_id"]
+        assert spawned == [job_id]
+
+        # Run worker inline with stubbed download/import/check/select to verify full chain order!
+        steps = []
+        plan = {"repository": catalog_row["repository"], "commit": catalog_row["commit"], "files": catalog_row["files"]}
+        monkeypatch.setattr(CredentialStore, "resolve", lambda self, key: None)
+        monkeypatch.setattr(policy_sources, "resolve", lambda *a, **kw: steps.append("resolve") or plan)
+        monkeypatch.setattr(
+            policy_sources,
+            "download",
+            lambda *a, **kw: steps.append("download") or {"path": str(tmp_path / "dl"), "validation": "download_verified"},
+        )
+
+        def fake_manage(home_arg, op, payload, python=""):
+            steps.append(op)
+            if op == "import":
+                return {"id": payload["id"], "revision": "r" * 64, "path": payload["path"]}
+            if op == "check":
+                assert python
+                return {"state": "loaded", "revision": payload["revision"]}
+            if op == "select":
+                return {"id": payload["id"], "revision": payload["revision"]}
+            raise AssertionError(f"unexpected op {op}")
+
+        monkeypatch.setattr(motion_policies, "manage", fake_manage)
+        module_jobs._work(job_id)
+
+        assert steps == ["resolve", "download", "import", "check", "select"]
+        status_resp = client.get(f"/api/modules/jobs/{job_id}")
+        assert status_resp.status_code == 200
+        job_data = status_resp.json()
+        assert job_data["state"] == "complete"
+        assert job_data["phase"] == "complete"
+        assert job_data["result"]["checked"]["state"] == "loaded"
+
+
+def test_per_body_device_endpoints_and_host_provider_setup(tmp_path, monkeypatch):
+    from nerv.platform import server
+
+    home = tmp_path / "home"
+    monkeypatch.setattr(paths, "NERV_HOME", str(home))
+    with TestClient(server.app) as client:
+        # Unknown body -> 404
+        assert client.get("/api/robots/no-such-body/device").status_code == 404
+
+        # Unconfigured body -> empty record, legacy /api/robot untouched.
+        empty = client.get("/api/robots/mobile-lekiwi/device")
+        assert empty.status_code == 200
+        assert empty.json() == {"robot": "mobile-lekiwi", "configured": False, "device": {}}
+
+        # MCP bearer rejected (403)
+        assert client.patch(
+            "/api/robots/mobile-lekiwi/device",
+            json={"ros_domain_id": 7},
+            headers={"Authorization": "Bearer secret"},
+        ).status_code == 403
+
+        # Operator update persists ~/.nerv/devices/mobile-lekiwi.json without touching standard.json.
+        saved = client.patch(
+            "/api/robots/mobile-lekiwi/device",
+            json={"ros_domain_id": 7, "cmd_vel_topic": "/lekiwi/cmd_vel"},
+        )
+        assert saved.status_code == 200
+        assert saved.json()["configured"] is True
+        assert saved.json()["device"]["ros_domain_id"] == 7
+        assert (home / "devices" / "mobile-lekiwi.json").is_file()
+        assert not (home / "devices" / "standard.json").exists()
+        assert client.get("/api/robot").json()["registered"] is False
+
+        # Host-installed provider acceptance works WITHOUT ~/.nerv/runtimes/ros2.json!
+        assert not (home / "runtimes" / "ros2.json").exists()
+        acc = client.post(
+            "/api/setup/ros2/acceptance",
+            json={"robot": "mobile-lekiwi", "accepted": True},
+        )
+        assert acc.status_code == 200, acc.text
+        assert ("mobile-lekiwi", "real") in server.nerv.launcher.supervised_acceptance
+
+        # Unknown setup op returns 404, while provider-declared configure_ros2 succeeds!
+        monkeypatch.setattr(
+            "nerv.platform.runtime_management.manage",
+            lambda py, prov, op, pl, **kw: (
+                {"provider": prov, "operations": ["describe", "environment", "probe_topics", "configure_ros2"]}
+                if op == "describe"
+                else {"ok": True, "op": op, "payload": pl}
+            ),
+        )
+        assert client.post("/api/setup/ros2/not_a_real_op", json={}).status_code == 404
+        cfg_resp = client.post(
+            "/api/setup/ros2/configure_ros2",
+            json={"robot": "mobile-lekiwi", "ros_domain_id": 12},
+        )
+        assert cfg_resp.status_code == 200, cfg_resp.text
+        assert cfg_resp.json()["op"] == "configure_ros2"
+
+
+# ---------------------------------------------------------------------------
+# 6. Launcher.ensure_single_managed_world handle & alias contract
+# ---------------------------------------------------------------------------
+
+def test_launcher_ensure_single_managed_world_registers_owner_and_alias(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "NERV_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(paths, "CACHE_DIR", str(tmp_path / "cache"))
+    hub = Nerv(store=SessionStore(str(tmp_path / "sessions")))
+    world_spec = hub.registry.world("so101-pick-place")
+    body_spec = hub.registry.body("arm-lerobot-so101")
+    spawned = []
+
+    def fake_spawn(key, kind, py, args, url, extra_env=None, bus_url="", resource_paths=(), **_kw):
+        spawned.append((key, kind, py, args, url, bus_url))
+        h = NodeHandle(
+            kind=kind,
+            name=key,
+            url=url,
+            bus_url=bus_url,
+            attached=True,
+            meta={"ok": True, "epoch": "ep_single_1"},
+        )
+        hub.launcher.nodes[key] = h
+        return h
+
+    monkeypatch.setattr(hub.launcher, "_spawn", fake_spawn)
+    owner = hub.launcher.ensure_single_managed_world(
+        world_spec, body_spec, "world_abc", "robot_xyz", configuration={"snack": "cloth"}
+    )
+    assert owner.name == "shared_world:world_abc"
+    assert owner.meta["single_node"] is True
+    assert owner.meta["scene"] == "so101-pick-place"
+    assert owner.meta["robot_instance_id"] == "robot_xyz"
+    assert spawned[0][3][:6] == ["-m", "nerv.world", "--world", "so101-pick-place", "--body", "arm-lerobot-so101"]
+    assert "--instance-config" in spawned[0][3]
+    cfg_path = Path(spawned[0][3][spawned[0][3].index("--instance-config") + 1])
+    assert json.loads(cfg_path.read_text()) == {"values": {"snack": "cloth"}}
+
+    alias = hub.launcher.nodes["world:world_abc/robot_xyz"]
+    assert alias.proc is None and alias.attached is True
+    assert alias.url == owner.url and alias.bus_url == owner.bus_url
+    assert alias.meta["single_node_alias"] is True
+    assert alias.meta["robot_profile"] == "arm-lerobot-so101"
+
+
+# ---------------------------------------------------------------------------
+# 7. CLI: nerv projects list, nerv worlds list, nerv worlds stop <wid>
+# ---------------------------------------------------------------------------
+
+def test_cli_projects_and_worlds_local_and_host_paths(tmp_path, monkeypatch, capsys):
+    from nerv.platform import cli
+    from nerv.platform.projects import ProjectStore
+
+    home = tmp_path / "home"
+    monkeypatch.setattr(paths, "NERV_HOME", str(home))
+    store = ProjectStore(home / "projects")
+    p = store.create({"name": "CLI Project", "mode": "sim", "robot": "arm-lerobot-so101", "world": "so101-hanoi-five"})
+    worlds_dir = home / "world-instances"
+    worlds_dir.mkdir(parents=True, exist_ok=True)
+    w_rec = {"world_instance_id": "world_cli1", "world": "apt", "status": "stopped", "roster": []}
+    (worlds_dir / "world_cli1.json").write_text(json.dumps(w_rec))
+
+    assert cli.main(["projects", "list"]) == 0
+    listed_projects = json.loads(capsys.readouterr().out)
+    assert [row["id"] for row in listed_projects] == [p["id"]]
+
+    assert cli.main(["worlds", "list"]) == 0
+    listed_worlds = json.loads(capsys.readouterr().out)
+    assert [row["world_instance_id"] for row in listed_worlds] == ["world_cli1"]
+
+    # Offline stop on already-stopped world reports ok cleanly; missing world returns 1.
+    assert cli.main(["worlds", "stop", "world_cli1"]) == 0
+    assert json.loads(capsys.readouterr().out)["ok"] is True
+    assert cli.main(["worlds", "stop", "world_missing"]) == 1
+    capsys.readouterr()
+
+    # Live host path: agent-host.json present -> calls HTTP POST /api/world-instances/<wid>/stop.
+    (home / "agent-host.json").write_text(
+        json.dumps({"url": "http://127.0.0.1:8199", "channel": "preview", "instance_id": "i1", "stopped": False})
+    )
+    posted = []
+
+    def fake_post(url, **_kw):
+        posted.append(url)
+        return SimpleNamespace(status_code=200, json=lambda: {"ok": True, "world": {"world_instance_id": "world_cli1", "status": "stopped"}}, text="")
+
+    monkeypatch.setattr("httpx.post", fake_post)
+    assert cli.main(["worlds", "stop", "world_cli1"]) == 0
+    assert posted == ["http://127.0.0.1:8199/api/world-instances/world_cli1/stop"]
+    assert json.loads(capsys.readouterr().out)["ok"] is True
+
+
+def test_edge_cases_hanoi_restart_capacity_origin_and_stopped_world_cleanup(tmp_path, monkeypatch):
+    hub, app, calls = _make_orchestration_env(tmp_path, monkeypatch)
+    monkeypatch.delenv("NERV_CHANNEL", raising=False)
+    try:
+        with TestClient(app) as client:
+            # Invalid origin rejected (409).
+            assert client.post(
+                "/api/projects",
+                json={"name": "Bad Origin", "mode": "sim", "origin": "untrusted"},
+            ).status_code == 409
+
+            # Sim project pointing at real-world reports world_mode_mismatch cleanly (without duplicate world_missing).
+            sim_real = client.post(
+                "/api/projects",
+                json={"name": "Mismatch", "mode": "sim", "robot": "arm-lerobot-so101", "world": "real-world"},
+            ).json()
+            issues = [i["code"] for i in client.get(f"/api/projects/{sim_real['id']}").json()["readiness"]["issues"]]
+            assert "world_mode_mismatch" in issues and "world_missing" not in issues
+
+            # Launch so101-hanoi-five (single_node), stop world, then re-launch cleanly!
+            hanoi = client.post(
+                "/api/projects",
+                json={"name": "Hanoi", "mode": "sim", "robot": "arm-lerobot-so101", "world": "so101-hanoi-five"},
+            ).json()
+            r1 = client.post(f"/api/projects/{hanoi['id']}/launch")
+            assert r1.status_code == 200, r1.text
+            wid = r1.json()["world_instance"]["world_instance_id"]
+            assert len(calls["single_world"]) == 1
+
+            # Quick-pair Mode B rejects single_node worlds with 409; Mode A in stable omits --channel preview.
+            assert client.post(
+                "/api/agent-connections/quick-pair",
+                json={"name": "Bad World Pair", "mode": "world", "world_instance_id": wid},
+            ).status_code == 409
+            qa_stable = client.post(
+                "/api/agent-connections/quick-pair",
+                json={"name": "Stable Agent", "mode": "attach", "project_id": hanoi["id"]},
+            )
+            assert qa_stable.status_code == 200, qa_stable.text
+            assert qa_stable.json()["channel"] == "stable"
+            assert "--channel" not in qa_stable.json()["cli_command"]
+
+            # Stop world, then re-launch restarts single_node world and creates fresh standby run.
+            assert client.post(f"/api/world-instances/{wid}/stop").status_code == 200
+            r2 = client.post(f"/api/projects/{hanoi['id']}/launch")
+            assert r2.status_code == 200, r2.text
+            assert r2.json()["world_instance"]["world_instance_id"] == wid
+            assert r2.json()["run"]["id"] != r1.json()["run"]["id"]
+            assert len(calls["single_world"]) == 2
+
+            # Stop world and delete the bound project -> slot pruned & resource removed so _bindings() never breaks!
+            assert client.post(f"/api/world-instances/{wid}/stop").status_code == 200
+            assert client.delete(f"/api/projects/{hanoi['id']}").status_code == 200
+            assert client.get(f"/api/world-instances/{wid}").json()["roster"] == []
+            _, core = services(hub)
+            assert list(core._bindings()) == []
+
+            # Capacity enforcement on POST /world-instances/{wid}/robots for max_robots=1 city-sandbox.
+            c1 = client.post(
+                "/api/projects",
+                json={"name": "City 1", "mode": "sim", "robot": "mobile-lekiwi", "world": "city-sandbox"},
+            ).json()
+            c2 = client.post(
+                "/api/projects",
+                json={"name": "City 2", "mode": "sim", "robot": "mobile-lekiwi", "world": "city-sandbox"},
+            ).json()
+            cw = client.post(f"/api/projects/{c1['id']}/launch").json()["world_instance"]["world_instance_id"]
+            overflow = client.post(f"/api/world-instances/{cw}/robots", json={"project_id": c2["id"]})
+            assert overflow.status_code == 409
+            assert "capacity" in overflow.text.lower()
+    finally:
+        shutdown_projects(hub)
+

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import tempfile
 import threading
 import time
@@ -58,6 +59,7 @@ class ProjectInput(BaseModel):
     world_configuration: dict = Field(default_factory=dict)
     view_layout: dict = Field(default_factory=dict)
     notes: str = Field(default="", max_length=10000)
+    origin: str = "operator"
 
     def checked(self):
         if not self.name.strip():
@@ -66,6 +68,8 @@ class ProjectInput(BaseModel):
             raise ValueError("This project type is in development")
         if self.execution not in {"external_vlm", "external_skills", "act"}:
             raise ValueError("This execution capability is in development")
+        if self.origin not in {"operator", "agent_allocated", "internal_template"}:
+            raise ValueError("Invalid project origin")
         if self.mode == "real" and self.world_configuration:
             raise ValueError("World configuration is simulation-only")
         # Reject non-finite values and keep presentation metadata bounded.
@@ -84,7 +88,9 @@ class ProjectStore:
         path = self.root / _id(project_id) / "project.json"
         if not path.is_file():
             raise KeyError("Project not found")
-        return json.loads(path.read_text(encoding="utf-8"))
+        value = json.loads(path.read_text(encoding="utf-8"))
+        value.setdefault("origin", "operator")
+        return value
 
     def list(self):
         projects = [self.get(p.parent.name) for p in self.root.glob("*/project.json")]
@@ -115,11 +121,17 @@ class ProjectStore:
                 raise ValueError("Unknown project fields")
             if payload.get("mode", current["mode"]) != current["mode"]:
                 raise ValueError("Create a separate project for another environment")
-            value = ProjectInput.model_validate({**{k: current[k] for k in allowed}, **payload}).checked().model_dump()
+            value = ProjectInput.model_validate({**{k: current[k] for k in allowed if k in current}, **payload}).checked().model_dump()
             current.update(value, revision=current["revision"] + 1, updated_at=time.time())
             _write(self.root / project_id / f"revisions/{current['revision']}.json", current)
             _write(self.root / project_id / "project.json", current)
             return current
+
+    def delete(self, project_id):
+        with self.lock:
+            self.get(project_id)
+            shutil.rmtree(self.root / _id(project_id))
+            return {"ok": True, "deleted": project_id}
 
     def open(self, project_id):
         with self.lock:
@@ -192,6 +204,45 @@ class ProjectService:
                 values["scheme_revision"] = pinned["scheme_revision"]
             return self.store.update(project_id, values)
 
+    def delete(self, project_id):
+        from contextlib import ExitStack
+        with ExitStack() as locks:
+            if hasattr(self, "brain_core"):
+                locks.enter_context(self.worlds.lock)
+            locks.enter_context(self._lock)
+            locks.enter_context(self._run_locks.setdefault(project_id, threading.RLock()))
+            locks.enter_context(self.store.lock)
+            self.store.get(project_id)
+            if self.active_run(project_id):
+                raise ValueError("End the active run before deleting this project")
+            resources = getattr(self, "resources", None)
+            resource = resources.for_project(project_id) if resources is not None else None
+            if resource:
+                if resource.get("status") in {"preparing", "ready"}:
+                    raise ValueError("Remove or disconnect the active robot before deleting this project")
+                if resource.get("runtime_attachment", {}).get("status") == "close_unconfirmed":
+                    raise ValueError("Confirm device disconnect before deleting this project")
+                wid = resource.get("world_instance_id")
+                if resource.get("shared_world") and wid:
+                    try:
+                        world = self.worlds.get(wid)
+                    except (OSError, KeyError, ValueError):
+                        world = None
+                    if world:
+                        if world.get("status") in {"preparing", "ready", "changing"} and any(
+                            slot.get("project_id") == project_id for slot in world.get("roster") or []
+                        ):
+                            raise ValueError("Remove this project from the active world before deleting")
+                        new_roster = [
+                            slot for slot in (world.get("roster") or [])
+                            if slot.get("project_id") != project_id
+                        ]
+                        if len(new_roster) != len(world.get("roster") or []):
+                            world["roster"] = new_roster
+                            self.worlds.save(world)
+                resources.save(dict(resource, status="removed", removed_at=time.time()))
+            return self.store.delete(project_id)
+
     def active_run(self, project_id):
         return next((r for r in self.store.runs(project_id) if r["status"] in ACTIVE_RUNS), None)
 
@@ -212,12 +263,15 @@ class ProjectService:
             issues.append({"code": "legacy_internal_model", "reason": "Choose an external control scheme", "destination": "projects"})
         if project["robot"] not in self.hub.registry.bodies:
             issues.append({"code": "robot_missing", "destination": "robots"})
-        if project["world"] in self.hub.registry.worlds and self.hub.registry.world(project["world"]).kind != project["mode"]:
+        if project["world"] == "real-world":
+            if project["mode"] != "real":
+                issues.append({"code": "world_mode_mismatch", "destination": "worlds"})
+        elif project["world"] in self.hub.registry.worlds and self.hub.registry.world(project["world"]).kind != project["mode"]:
             issues.append({"code": "world_mode_mismatch", "destination": "worlds"})
         if project["mode"] == "sim":
-            if project["world"] not in self.hub.registry.worlds:
+            if project["world"] != "real-world" and project["world"] not in self.hub.registry.worlds:
                 issues.append({"code": "world_missing", "destination": "worlds"})
-            elif project["robot"] in self.hub.registry.bodies and self.hub.registry.world(project["world"]).kind == "sim":
+            elif project["world"] in self.hub.registry.worlds and project["robot"] in self.hub.registry.bodies and self.hub.registry.world(project["world"]).kind == "sim":
                 from .registry.compat import check
                 ok, reason = check(self.hub.registry.world(project["world"]), self.hub.registry.body(project["robot"]))
                 if not ok:
@@ -332,7 +386,7 @@ class ProjectService:
             run["status"] = "starting"
             self.store.save_run(project_id, run)
             try:
-                session = self.attachments.attach_run(run) if attached_device else self.worlds.attach(run) if bound_simulation or self.worlds.for_run(run) else self.hub.new_session("operator", project["robot"], project["world"] or None,
+                session = self.attachments.attach_run(run) if attached_device else self.worlds.attach(run) if bound_simulation or self.worlds.for_run(run) else self.hub.new_session("operator", project["robot"], None if project["mode"] == "real" else (project["world"] or None),
                     project["sensors"], [], project["mode"], project["world_configuration"], operator_workspace=True,
                     project_id=project_id, run_id=run["id"], project_revision=project["revision"])
                 bound_session = self.hub.store.get(session["id"])

@@ -4,7 +4,10 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
+import sys
 import threading
+from pathlib import Path
 from typing import Optional
 
 import httpx
@@ -189,6 +192,20 @@ def modules_catalog():
                             "for this NERV installation, then retry.") from None
 
 
+@app.get("/api/modules/jobs/{job_id}")
+def module_job_status(job_id: str):
+    from .module_jobs import job_status
+    try:
+        job = job_status(job_id)
+    except ValueError as error:
+        raise HTTPException(404, str(error)) from None
+    if job.get("state") == "complete" and not nerv._bound_runtime:
+        from .registry import Registry
+        nerv.registry = Registry()
+        nerv.launcher.registry = nerv.registry
+    return job
+
+
 @app.get("/api/modules/jobs/{job_id}/log")
 def module_log(job_id: str):
     from .module_jobs import log_tail
@@ -260,6 +277,40 @@ def manage_runtime(body: RuntimeManagementIn, request: Request):
             raise HTTPException(400, str(error))
 
 
+def _host_provider_installation(product: str, bound_python: str | None = None) -> dict | None:
+    """Resolve a host-installed or registry-declared runtime provider without requiring a runtimes/*.json entry."""
+    matching_bus = None
+    for body in nerv.registry.bodies.values():
+        bus = body.buses.get("real")
+        if bus and bus.provider == product:
+            matching_bus = bus
+            break
+    host_registered = False
+    try:
+        from nerv_runtime_sdk.worker import providers
+        host_registered = product in providers()
+    except Exception:
+        host_registered = False
+    if not host_registered and matching_bus is None:
+        return None
+    py = ""
+    if bound_python and Path(bound_python).is_file():
+        py = bound_python
+    elif matching_bus and matching_bus.python and Path(matching_bus.python).is_file():
+        py = matching_bus.python
+    elif host_registered and Path(sys.executable).is_file():
+        py = sys.executable
+    if not py:
+        return None
+    return {
+        "product": product,
+        "provider": product,
+        "python": py,
+        "host_installed": True,
+        "env": dict(matching_bus.env) if matching_bus and matching_bus.env else {},
+    }
+
+
 def _setup_installation(product, bound_python=None):
     from .runtime_management import installed_products
     from .module_jobs import _needs_repair
@@ -271,6 +322,8 @@ def _setup_installation(product, bound_python=None):
                       and product in (item["provider"], item["product"])), None)
     if _needs_repair(value["product"] if value else product, available):
         raise HTTPException(409, "Repair the selected runtime before setup")
+    if not value:
+        value = _host_provider_installation(product, bound_python)
     if not value:
         raise HTTPException(409, "Install the device runtime first")
     return value
@@ -332,33 +385,115 @@ def adapter_setup(provider: str, operation: str, payload: dict):
         bound = robot.buses.get("real") if robot else None
         if not bound:
             raise HTTPException(409, "Select a robot with a registered real runtime")
-    installation = _setup_installation(provider, bound.python if bound else None)
+    installation = _setup_installation(provider, (bound.python or None) if bound else None)
     if operation == "acceptance":
         if payload.get("accepted") is not True:
             raise HTTPException(400, "Explicit supervised acceptance is required")
         body = nerv.registry.bodies.get(payload.get("robot"))
-        if not body or "real" not in body.buses or body.buses["real"].provider != installation["provider"] or body.buses["real"].python != installation["python"]:
+        if not body or "real" not in body.buses or body.buses["real"].provider != installation["provider"]:
             raise HTTPException(400, "Select a device registered by this provider")
-        nerv.launcher.supervised_acceptance = {(body.name, "real")}
+        declared_py = body.buses["real"].python or sys.executable
+        if declared_py != installation["python"]:
+            raise HTTPException(400, "Select a device registered by this provider")
+        accepted = set(getattr(nerv.launcher, "supervised_acceptance", set()))
+        accepted.add((body.name, "real"))
+        nerv.launcher.supervised_acceptance = accepted
         return {"ok": True, "verified": False}
-    if operation not in ("environment", "prerequisite_status", "scheme_options", "discover", "calibrations", "validate_calibration", "configure_standard", "policies", "import", "inspect", "check"):
-        raise HTTPException(404, "Unknown setup operation")
     from .runtime_management import manage
+    core_ops = (
+        "environment", "prerequisite_status", "scheme_options", "discover",
+        "calibrations", "validate_calibration", "configure_standard",
+        "policies", "import", "inspect", "check", "probe_topics", "configure_device",
+    )
+    extra_env = installation.get("env") or None
+
+    def _call_manage(op_name: str, op_payload: dict):
+        if extra_env:
+            return manage(installation["python"], installation["provider"], op_name, op_payload, extra_env=extra_env)
+        return manage(installation["python"], installation["provider"], op_name, op_payload)
+
+    if operation not in core_ops:
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", operation):
+            raise HTTPException(404, "Unknown setup operation")
+        try:
+            descriptor = _call_manage("describe", {})
+            declared_ops = descriptor.get("operations") if isinstance(descriptor, dict) else None
+        except Exception:
+            declared_ops = None
+        if not isinstance(declared_ops, list) or operation not in declared_ops:
+            raise HTTPException(404, "Unknown setup operation")
+    is_mutating = operation in ("configure_standard", "import") or operation.startswith("configure_")
     with nerv._node_lock:
         from .setup_checks import checks
         if checks.active() and operation != "prerequisite_status":
             raise HTTPException(409, "Wait for or cancel the device check")
-        if operation in ("configure_standard", "import") and nerv._bound_runtime:
+        if is_mutating and nerv._bound_runtime:
             raise HTTPException(409, "Close the robot instance before changing its configuration")
         try:
-            result = manage(installation["python"], installation["provider"], operation, payload)
-            if operation in ("configure_standard", "import"):
+            result = _call_manage(operation, payload)
+            if is_mutating:
                 from .registry import Registry
                 nerv.registry = Registry()
                 nerv.launcher.registry = nerv.registry
             return result
         except Exception as error:
             raise HTTPException(400, str(error))
+
+
+@app.post("/api/motion-policies/install-official")
+def motion_policy_install_official(payload: dict):
+    from .. import installation, policy_catalog
+    from .module_jobs import start_official_motion_policy
+    if not isinstance(payload, dict):
+        raise HTTPException(400, "Invalid motion policy request")
+    allowed = {"id", "conditions"}
+    if set(payload) - allowed or not isinstance(payload.get("id"), str) or not payload["id"].strip():
+        raise HTTPException(400, "Provide an official policy id")
+    if "conditions" in payload and not isinstance(payload["conditions"], str):
+        raise HTTPException(400, "Invalid motion policy request")
+    with nerv._node_lock:
+        if nerv._bound_runtime:
+            raise HTTPException(409, "Close the robot instance before changing its policies")
+        try:
+            manifest, _ = installation.read_manifest()
+            catalog_entries = policy_catalog.entries(manifest)
+            entry = next(
+                (item for item in catalog_entries if item.get("id") == payload["id"] and item.get("format") == "onnx-motion"),
+                None,
+            )
+            if entry is None:
+                raise HTTPException(404, f"Official motion policy not found: {payload['id']}")
+            target_robot = entry.get("robot", "")
+            explicit_py = {
+                body.buses["sim"].python
+                for body in nerv.registry.bodies.values()
+                if body.policy_robot == target_robot
+                and "sim" in body.buses
+                and body.buses["sim"].enabled
+                and body.buses["sim"].python
+            }
+            if len(explicit_py) == 1:
+                check_python = explicit_py.pop()
+            elif not explicit_py and any(
+                body.policy_robot == target_robot
+                and "sim" in body.buses
+                and body.buses["sim"].enabled
+                and not body.buses["sim"].python
+                for body in nerv.registry.bodies.values()
+            ):
+                check_python = sys.executable
+            else:
+                raise ValueError("Install a compatible simulation component before installing this policy")
+            return start_official_motion_policy(
+                entry,
+                check_python=check_python,
+                conditions=payload.get("conditions", ""),
+                manifest=manifest,
+            )
+        except HTTPException:
+            raise
+        except (OSError, ValueError, KeyError) as error:
+            raise HTTPException(409, str(error)) from error
 
 
 @app.post('/api/motion-policies/{operation}')
@@ -886,18 +1021,8 @@ def imgfile(ref: str = Query(...)) -> FileResponse:
 
 # ---- status / config / signals ------------------------------------------------------------
 def _current_channel() -> str:
-    from pathlib import Path
-    from ..managed import channel_home, storage_root
-    try:
-        home = Path(paths.NERV_HOME).expanduser().resolve()
-        if home == channel_home("preview", storage_root(paths.NERV_HOME)).resolve():
-            return "preview"
-    except Exception:
-        pass
-    env_channel = os.environ.get("NERV_CHANNEL", "").strip().lower()
-    if env_channel in ("preview", "stable"):
-        return env_channel
-    return "stable"
+    from .mcp_host import current_channel
+    return current_channel()
 
 
 @app.get("/api/status")
@@ -972,6 +1097,33 @@ async def robot_image_save(request: Request):
 def robot_image_reset():
     from .robot_profile import reset_image
     return reset_image()
+
+
+@app.get("/api/robots/{body}/device")
+def robot_device_get(body: str):
+    if body not in nerv.registry.bodies:
+        raise HTTPException(404, "Unknown robot profile")
+    from .robot_profile import read_device
+    try:
+        return read_device(body)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
+
+
+@app.patch("/api/robots/{body}/device")
+def robot_device_patch(body: str, request: Request, payload: dict):
+    if request.headers.get("authorization"):
+        raise HTTPException(403, "Use the NERV operator interface")
+    if body not in nerv.registry.bodies:
+        raise HTTPException(404, "Unknown robot profile")
+    with nerv._node_lock:
+        if nerv._bound_runtime:
+            raise HTTPException(409, "Close the robot instance before changing its device configuration")
+        from .robot_profile import update_device
+        try:
+            return update_device(body, payload)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from None
 
 
 @app.get("/api/config")

@@ -3,16 +3,31 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from pathlib import Path
 from urllib.parse import urlsplit
 import uuid
 
 import httpx
 
+from .. import paths
 from ..install_system import atomic_json
 from ..managed import channel_home, storage_root
 from ..brain_core.core import OPERATIONS
 from ..brain_core.discovery import DISCOVERY_OPERATIONS
+
+
+def current_channel() -> str:
+    try:
+        home = Path(paths.NERV_HOME).expanduser().resolve()
+        if home == channel_home("preview", storage_root(paths.NERV_HOME)).resolve():
+            return "preview"
+    except Exception:
+        pass
+    env_channel = os.environ.get("NERV_CHANNEL", "").strip().lower()
+    if env_channel in ("preview", "stable"):
+        return env_channel
+    return "stable"
 
 
 def publish_host(home, host, port):

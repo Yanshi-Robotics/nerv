@@ -3,6 +3,28 @@ name: mobile-manipulator-lekiwi
 family: mobile_manipulator
 label: LeKiwi mobile manipulator (3-omni + 6-DoF arm + LD19 + dual cameras)
 version: "1"
+tagline: Holonomic mobile base paired with an onboard 6-DoF arm and dual cameras
+tagline_zh: 全向移动底盘搭配车载 6 自由度机械臂与前视/腕部双目相机
+description: Combined mobile manipulation platform uniting the 3-omni LeKiwi chassis, LD19 LiDAR, 6-axis IMU, nose and wrist RGB cameras, and a mounted 6-DoF manipulator over ROS 2 for navigation and tabletop reach workflows.
+description_zh: 融合三全向轮 LeKiwi 移动底盘、LD19 激光雷达、6 轴 IMU、前视与腕部双 RGB 相机及车载 6 自由度机械臂的移动操作平台，经由 ROS 2 统一接入仿真与真机。
+preview:
+  model: /robots/lekiwi-full/model.glb
+  view: /robots/lekiwi-full/view.json
+  poster: /robots/lekiwi-full/poster.webp
+  idle: rover_arm
+actions:
+  - name: drive_velocity
+    kind: primitive
+    modes: [sim, real]
+    description: Drive with bounded body-frame velocity (vx, vy, wz) with live directional LiDAR braking.
+  - name: move_relative
+    kind: primitive
+    modes: [sim, real]
+    description: Execute a closed-loop odometry displacement (dx, dy, dyaw) with live LiDAR braking.
+  - name: stop_base
+    kind: primitive
+    modes: [sim, real]
+    description: Publish a zero-velocity burst and confirm a quiet odometry window.
 sensors:
   - name: "camera:front"
     camera: "front_camera"

@@ -142,6 +142,112 @@ def cmd_session(a) -> int:
     return 2
 
 
+def _cli_home(channel: str | None = None):
+    from pathlib import Path
+    if not channel:
+        return Path(paths.NERV_HOME)
+    from ..managed import channel_home, storage_root
+    return channel_home(channel, storage_root(paths.NERV_HOME))
+
+
+def _running_host_url(home) -> str | None:
+    from urllib.parse import urlsplit
+    receipt = home / "agent-host.json"
+    if not receipt.is_file():
+        return None
+    try:
+        data = json.loads(receipt.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if data.get("stopped"):
+        return None
+    url = str(data.get("url") or "")
+    parsed = urlsplit(url)
+    if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "::1", "localhost"}:
+        return None
+    return url.rstrip("/")
+
+
+def cmd_projects(a) -> int:
+    import httpx
+    from .projects import ProjectStore
+    home = _cli_home(getattr(a, "channel", None))
+    if a.action == "list":
+        host_url = _running_host_url(home)
+        if host_url:
+            try:
+                resp = httpx.get(host_url + "/api/projects", timeout=5.0, trust_env=False)
+                if resp.status_code == 200:
+                    print(json.dumps(resp.json(), indent=2, ensure_ascii=False))
+                    return 0
+            except httpx.HTTPError:
+                pass
+        items = ProjectStore(home / "projects").list()
+        print(json.dumps(items, indent=2, ensure_ascii=False))
+        return 0
+    return 2
+
+
+def cmd_worlds(a) -> int:
+    import httpx
+    from .projects import _id
+    home = _cli_home(getattr(a, "channel", None))
+    worlds_dir = home / "world-instances"
+    if a.action == "list":
+        host_url = _running_host_url(home)
+        if host_url:
+            try:
+                resp = httpx.get(host_url + "/api/world-instances", timeout=5.0, trust_env=False)
+                if resp.status_code == 200:
+                    print(json.dumps(resp.json(), indent=2, ensure_ascii=False))
+                    return 0
+            except httpx.HTTPError:
+                pass
+        items = (
+            [json.loads(p.read_text(encoding="utf-8")) for p in sorted(worlds_dir.glob("world_*.json"))]
+            if worlds_dir.is_dir()
+            else []
+        )
+        print(json.dumps(items, indent=2, ensure_ascii=False))
+        return 0
+    if a.action == "stop":
+        if not a.wid:
+            print("Provide a world instance ID: nerv worlds stop <wid>", file=sys.stderr)
+            return 2
+        try:
+            wid = _id(a.wid)
+        except ValueError as error:
+            print(str(error), file=sys.stderr)
+            return 2
+        host_url = _running_host_url(home)
+        if host_url:
+            try:
+                resp = httpx.post(f"{host_url}/api/world-instances/{wid}/stop", timeout=30.0, trust_env=False)
+                if resp.status_code == 200:
+                    print(json.dumps(resp.json(), indent=2, ensure_ascii=False))
+                    return 0
+                try:
+                    detail = resp.json().get("detail", resp.text)
+                except ValueError:
+                    detail = resp.text
+                print(str(detail), file=sys.stderr)
+                return 1
+            except httpx.HTTPError as error:
+                print(f"Failed to contact running NERV Host: {error}", file=sys.stderr)
+                return 1
+        target = worlds_dir / f"{wid}.json"
+        if not target.is_file():
+            print(f"World instance not found: {wid}", file=sys.stderr)
+            return 1
+        record = json.loads(target.read_text(encoding="utf-8"))
+        if record.get("status") in {"stopped", "configured", "interrupted", "failed"}:
+            print(json.dumps({"ok": True, "world": record, "note": "World is already inactive"}, indent=2, ensure_ascii=False))
+            return 0
+        print("NERV Host is not running; start the Host to manage active world instances.", file=sys.stderr)
+        return 1
+    return 2
+
+
 def cmd_policy(a):
     from .runtime_management import manage
     payload = {"id": a.id} if a.action in ("inspect", "check", "select") else {}
@@ -452,6 +558,15 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("session", help="session list")
     p.add_argument("action", choices=["list"])
     p.set_defaults(fn=cmd_session)
+    p = sub.add_parser("projects", help="list operator projects")
+    p.add_argument("action", choices=["list"])
+    p.add_argument("--channel", choices=["stable", "preview"], default=None)
+    p.set_defaults(fn=cmd_projects)
+    p = sub.add_parser("worlds", help="list or stop simulation world instances")
+    p.add_argument("action", choices=["list", "stop"])
+    p.add_argument("wid", nargs="?", default=None)
+    p.add_argument("--channel", choices=["stable", "preview"], default=None)
+    p.set_defaults(fn=cmd_worlds)
     arguments = sys.argv[1:] if argv is None else argv
     a = ap.parse_args(arguments or ["serve"])
     if a.cmd == "node" and a.rest[:1] == ["--"]:

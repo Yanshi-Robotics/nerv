@@ -245,7 +245,20 @@ class Launcher:
                     elif h.proc is not None and h.proc.poll() is not None:
                         last = "owned process exited during health check"
                     else:
-                        preserved = {k: h.meta[k] for k in ("robot_profile", "mode", "scene", "shared_owner") if k in h.meta}
+                        preserved = {
+                            k: h.meta[k]
+                            for k in (
+                                "robot_profile",
+                                "mode",
+                                "scene",
+                                "shared_owner",
+                                "world_instance_id",
+                                "single_node",
+                                "single_node_alias",
+                                "robot_instance_id",
+                            )
+                            if k in h.meta
+                        }
                         h.meta = {**metadata, **preserved}
                         return h.meta
                 else:
@@ -404,6 +417,103 @@ class Launcher:
             self.nodes[alias] = NodeHandle(kind='world', name=alias,
                 url=handle.url + '/robots/' + rid, bus_url=record['bus_url'], attached=True,
                 meta={**handle.meta, 'shared_owner': key, 'scene': world.name})
+        return handle
+
+    @_serialized_launch
+    def ensure_single_managed_world(self, world: WorldSpec, body: BodySpec, wid: str, rid: str,
+                                    configuration=None) -> NodeHandle:
+        """Spawn a single-node managed world process with an owning shared_world:<wid> handle
+        and a non-owning world:<wid>/<rid> alias pointing to the same HTTP/bus endpoints."""
+        if world.kind != KIND_SIM:
+            raise ValueError("Only simulation worlds can launch a managed single-node process")
+        owner_key = f"shared_world:{wid}"
+        alias_key = f"world:{wid}/{rid}"
+        existing = self.nodes.get(owner_key)
+        if existing and existing.alive():
+            self.nodes[alias_key] = NodeHandle(
+                kind="world",
+                name=alias_key,
+                url=existing.url,
+                bus_url=existing.bus_url,
+                attached=True,
+                meta={
+                    **existing.meta,
+                    "world": wid,
+                    "scene": world.name,
+                    "body": rid,
+                    "robot_profile": body.name,
+                    "shared_owner": owner_key,
+                    "single_node_alias": True,
+                },
+            )
+            return existing
+        http_port = self._free_port()
+        self.nodes[owner_key] = NodeHandle(
+            kind="world", name=owner_key, url=f"http://{config.NODE_BIND_HOST}:{http_port}"
+        )
+        try:
+            bus_port = self._free_port()
+        finally:
+            self.nodes.pop(owner_key, None)
+        from ..world.configuration import resolve_configuration
+        values = resolve_configuration(world.configuration, configuration or {})
+        directory = Path(paths.CACHE_DIR) / "single-worlds" / wid
+        directory.mkdir(parents=True, exist_ok=True)
+        request = directory / "configuration.json"
+        request.write_text(json.dumps({"values": values}))
+        url = f"http://{config.NODE_BIND_HOST}:{http_port}"
+        bus = f"tcp://{config.NODE_BIND_HOST}:{bus_port}"
+        extra_env = _expand_env_map(world.env)
+        py = self._python(world.python)
+        handle = self._spawn(
+            owner_key,
+            "world",
+            py,
+            [
+                "-m",
+                "nerv.world",
+                "--world",
+                world.name,
+                "--body",
+                body.name,
+                "--http-port",
+                str(http_port),
+                "--bus-port",
+                str(bus_port),
+                "--host",
+                config.NODE_BIND_HOST,
+                "--instance-config",
+                str(request),
+            ],
+            url,
+            extra_env=extra_env,
+            bus_url=bus,
+            resource_paths=[world.assets_root] if world.asset else [],
+        )
+        handle.meta.update({
+            "world": world.name,
+            "scene": world.name,
+            "world_instance_id": wid,
+            "body": body.name,
+            "single_node": True,
+            "robot_instance_id": rid,
+        })
+        self.nodes[alias_key] = NodeHandle(
+            kind="world",
+            name=alias_key,
+            url=handle.url,
+            bus_url=handle.bus_url,
+            attached=True,
+            meta={
+                **handle.meta,
+                "world": wid,
+                "scene": world.name,
+                "body": rid,
+                "robot_profile": body.name,
+                "shared_owner": owner_key,
+                "single_node_alias": True,
+            },
+        )
         return handle
 
     @_serialized_launch

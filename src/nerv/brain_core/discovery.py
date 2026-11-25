@@ -197,8 +197,9 @@ class Discovery:
         used = {r.get('spawn_slot') for r in existing}
         index = next(i for i in range(len(grant['spawn_slots'])) if i not in used)
         template = core.projects.store.get(grant['template_project_id'])
-        project = core.projects.create({k:v for k,v in template.items() if k in ProjectInput.model_fields}
-                                       | {'name':template['name'] + ' ' + uuid.uuid4().hex[:8]})
+        project = core.projects.create({k: v for k, v in template.items() if k in ProjectInput.model_fields}
+                                       | {'name': template['name'] + ' ' + uuid.uuid4().hex[:8],
+                                          'origin': 'agent_allocated'})
         resource = core.resources.reserve(project, record['id'])
         resource.update(world_instance_id=wid, shared_world=True, spawn_slot=index,
                         allow_control=grant['allow_control'], allocation_operation_id=operation_id)
