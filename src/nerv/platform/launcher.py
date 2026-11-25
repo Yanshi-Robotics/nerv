@@ -181,7 +181,7 @@ class Launcher:
         if len(log_name) > 160:
             log_name = log_name[:120] + '-' + hashlib.sha256(key.encode()).hexdigest()[:32]
         log_path = os.path.join(self.log_dir, log_name + ".log")
-        safe = ("PATH", "HOME", "USER", "LOGNAME", "LANG", "SYSTEMROOT", "SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "NERV_HOME", "LD_LIBRARY_PATH",
+        safe = ("PATH", "HOME", "USER", "LOGNAME", "LANG", "SYSTEMROOT", "SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "NERV_HOME", "NERV_REGISTRY_PATHS", "LD_LIBRARY_PATH",
                 "CUDA_VISIBLE_DEVICES", "MUJOCO_GL", "DISPLAY", "XAUTHORITY", "PYTHONDONTWRITEBYTECODE",
                 "LIBGL_ALWAYS_SOFTWARE", "__EGL_VENDOR_LIBRARY_FILENAMES", "MUJOCO_EGL_DEVICE_ID", "EGL_PLATFORM")
         env = {k: v for k, v in os.environ.items() if k in safe or k.startswith("LC_")}
@@ -300,6 +300,12 @@ class Launcher:
             raise ValueError(f"body `{body.name}` is connected to an earlier world bus; "
                              "stop that body node explicitly before reconnecting")
 
+    def _world_python_spec(self, world: WorldSpec, body: BodySpec | None) -> str:
+        if world.python:
+            return world.python
+        sim_bus = body.buses.get(KIND_SIM) if body is not None else None
+        return sim_bus.python if sim_bus and sim_bus.python else ""
+
     @_serialized_launch
     def ensure_world(self, world: WorldSpec, body: BodySpec, configuration=None) -> NodeHandle | None:
         if world.kind != KIND_SIM:
@@ -331,6 +337,7 @@ class Launcher:
         url = f"http://{config.NODE_BIND_HOST}:{http_port}"
         bus = f"tcp://{config.NODE_BIND_HOST}:{bus_port}"
         extra_env = _expand_env_map(world.env)
+        world_py = self._world_python_spec(world, body)
         if world.command:
             arena = (str(Path(world.assets_root) / world.supports[body.name])
                      if world.assets_root and body.name in world.supports else "")
@@ -356,14 +363,14 @@ class Launcher:
                 "configuration": str(request),
                 "world": world.name,
                 "body": body.name,
-                "python": self._python(world.python),
+                "python": self._python(world_py),
             }
-            exe, args, check_py = self._resolve_command(world.command, world.python, placeholders, extra_env)
+            exe, args, check_py = self._resolve_command(world.command, world_py, placeholders, extra_env)
             return self._spawn(key, "world", exe, args, url, extra_env=extra_env, bus_url=bus,
                                resource_paths=[world.assets_root] if world.asset else [],
                                interpreter_check=check_py)
         request.write_text(json.dumps({"values": values}))
-        py = self._python(world.python)
+        py = self._python(world_py)
         return self._spawn(key, "world", py,
                            ["-m", "nerv.world", "--world", world.name, "--body", body.name,
                             "--http-port", str(http_port), "--bus-port", str(bus_port),
@@ -396,6 +403,7 @@ class Launcher:
             for slot in reserved:
                 self.nodes.pop(slot, None)
         extra_env = _expand_env_map(getattr(world, 'env', None))
+        world_py = self._world_python_spec(world, body)
         world_command = getattr(world, 'command', None) or []
         if world_command:
             placeholders = {
@@ -404,11 +412,11 @@ class Launcher:
                 'configuration': str(filename),
                 'world': world.name,
                 'body': body.name if body else '',
-                'python': self._python(world.python),
+                'python': self._python(world_py),
             }
-            exe, args, check_py = self._resolve_command(world_command, world.python, placeholders, extra_env)
+            exe, args, check_py = self._resolve_command(world_command, world_py, placeholders, extra_env)
         else:
-            exe = self._python(world.python)
+            exe = self._python(world_py)
             check_py = exe
             args = ['-m', 'nerv.world.shared_node', '--configuration', str(filename),
                     '--host', config.NODE_BIND_HOST, '--port', str(http_port)]
@@ -471,7 +479,7 @@ class Launcher:
         url = f"http://{config.NODE_BIND_HOST}:{http_port}"
         bus = f"tcp://{config.NODE_BIND_HOST}:{bus_port}"
         extra_env = _expand_env_map(world.env)
-        py = self._python(world.python)
+        py = self._python(self._world_python_spec(world, body))
         handle = self._spawn(
             owner_key,
             "world",
