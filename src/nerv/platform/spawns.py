@@ -166,7 +166,9 @@ def resolve_spawns(
                 named = [("start", "Entrance", start_xy, start_yaw), ("home", "Home", home_xy, home_yaw)]
             for pid, label, xy, yaw in named:
                 if isinstance(xy, (list, tuple)) and len(xy) >= 2 and _is_finite_number(xy[0]) and _is_finite_number(xy[1]):
-                    _add(pid, label, float(xy[0]), float(xy[1]), start_height, yaw)
+                    px, py = float(xy[0]), float(xy[1])
+                    if not _too_close(px, py, chosen_xy, 0.25):
+                        _add(pid, label, px, py, start_height, yaw)
 
             rooms = getattr(layout, "ROOMS", None)
             if isinstance(rooms, dict):
@@ -193,9 +195,21 @@ def resolve_spawns(
                     _add(f"room:{room_key}", label, cx, cy, start_height, 0.0)
                     added_rooms += 1
 
-    elif "pos" in spawn_cfg:
-        pose = normalize_spawn_pose(spawn_cfg, default_z=start_height)
+    elif isinstance(spawn_cfg.get("by_body"), dict) and robot and isinstance(spawn_cfg["by_body"].get(robot), dict):
+        body_spawn = spawn_cfg["by_body"][robot]
+        pose_keys = {k: body_spawn[k] for k in ("pos", "yaw_rad", "yaw", "x", "y", "z") if k in body_spawn}
+        pose = normalize_spawn_pose(pose_keys, default_z=start_height)
         _add("default", "Default start", pose["x"], pose["y"], pose["z"], pose["yaw"])
+    elif "pos" in spawn_cfg:
+        pose_keys = {k: spawn_cfg[k] for k in ("pos", "yaw_rad", "yaw") if k in spawn_cfg}
+        pose = normalize_spawn_pose(pose_keys, default_z=start_height)
+        _add("default", "Default start", pose["x"], pose["y"], pose["z"], pose["yaw"])
+    elif _is_finite_number(spawn_cfg.get("x")) and _is_finite_number(spawn_cfg.get("y")):
+        raw_z = spawn_cfg.get("z")
+        z = float(raw_z) if _is_finite_number(raw_z) and float(raw_z) != 0.0 else start_height
+        raw_yaw = spawn_cfg.get("yaw", spawn_cfg.get("yaw_rad", 0.0))
+        yaw = float(raw_yaw) if _is_finite_number(raw_yaw) else 0.0
+        _add("default", "Default start", float(spawn_cfg["x"]), float(spawn_cfg["y"]), z, yaw)
 
     if not presets:
         _add("default", "Default start", 0.0, 0.0, start_height, 0.0)

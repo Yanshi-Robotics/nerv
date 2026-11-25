@@ -194,6 +194,11 @@ def _provider_scheme_actions(body_spec, mode: str) -> list[dict]:
     if ep.python and Path(ep.python).is_file():
         python = ep.python
     else:
+        for sibling in body_spec.buses.values():
+            if sibling.provider == ep.provider and sibling.python and Path(sibling.python).is_file():
+                python = sibling.python
+                break
+    if not python:
         for item in installed_products().values():
             if item.get("provider") == ep.provider and Path(item["python"]).is_file():
                 python = item["python"]

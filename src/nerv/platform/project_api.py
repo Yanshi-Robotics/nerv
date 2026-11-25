@@ -104,12 +104,17 @@ def _ensure_project_scheme(hub, projects, pid: str) -> dict:
         "external_skills": "external_skills",
         "fixed_policy": "act",
     }.get(scheme.template, project["execution"])
-    return projects.update(pid, {
+    updated = projects.update(pid, {
         "expected_revision": project["revision"],
         "scheme": scheme.id,
         "scheme_revision": scheme.revision,
         "execution": execution,
     })
+    active = projects.active_run(pid)
+    if active and active.get("status") == "reserved":
+        active.update(project_revision=updated["revision"], snapshot=updated)
+        projects.store.save_run(pid, active)
+    return updated
 
 
 def _mcp_snippet(channel: str, client_id: str, brain_id: str | None = None) -> tuple[str, dict]:
@@ -245,26 +250,105 @@ def router(get_hub):
         if not ok:
             raise HTTPException(409, reason)
 
+        if opts.spawn is not None:
+            start_h = float((body_spec.actuators or {}).get("start_height", 0.0))
+            call(normalize_spawn_pose, opts.spawn, default_z=start_h)
+
+        is_single = world_is_single_node(world_spec)
+        eff_max = world_effective_max_robots(world_spec)
+        is_ext_single = bool(world_spec.command) and eff_max == 1
+
+        def _conflict_409(active_world):
+            return JSONResponse(
+                status_code=409,
+                content={
+                    "detail": (
+                        f"Scene '{project['world']}' already has an active instance "
+                        f"({active_world['world_instance_id']}); stop it before launching another"
+                    ),
+                    "code": "single_active_world_conflict",
+                    "world_instance_id": active_world["world_instance_id"],
+                },
+            )
+
+        def _create_and_bind(policy_max: int, *, prepare_first: bool) -> str:
+            created = call(
+                projects.worlds.create,
+                project["world"],
+                project["robot"],
+                topology_policy={"max_robots": policy_max},
+            )
+            created_wid = created["world_instance_id"]
+            try:
+                if prepare_first:
+                    projects.worlds.prepare(created)
+                bound = projects.worlds.bind_existing_project(created_wid, pid, spawn=opts.spawn)
+                return bound["world"]["world_instance_id"]
+            except Exception as error:
+                try:
+                    projects.worlds.stop(created_wid)
+                except Exception:
+                    pass
+                try:
+                    projects.worlds.delete_world(created_wid)
+                except Exception:
+                    pass
+                if isinstance(error, (KeyError, FileNotFoundError)):
+                    raise HTTPException(404, "Project, world, or run not found") from error
+                if isinstance(error, ValidationError):
+                    raise HTTPException(409, getattr(error, "message", str(error))) from error
+                if isinstance(error, (ValueError, RuntimeError)):
+                    raise HTTPException(409, str(error)) from error
+                raise
+
         resource = core.resources.for_project(pid)
         wid = None
         if resource and resource.get("shared_world") and resource.get("world_instance_id"):
-            wid = resource["world_instance_id"]
-            if opts.world_instance_id and opts.world_instance_id != wid:
-                raise HTTPException(409, "Project is already bound to another World; remove it first")
-            world_rec = call(projects.worlds.get, wid)
-            if world_rec["status"] == "ready" and resource.get("status") == "ready":
-                pass
-            elif world_rec["status"] in {"stopped", "interrupted", "configured"}:
-                call(projects.worlds.prepare, world_rec, restart=True)
-            else:
-                raise HTTPException(
-                    409,
-                    f"Assigned World ({wid}) is in state '{world_rec['status']}'; stop or recover it first",
-                )
-        else:
-            is_single = world_is_single_node(world_spec)
-            eff_max = world_effective_max_robots(world_spec)
-            is_ext_single = bool(world_spec.command) and eff_max == 1
+            assigned_wid = resource["world_instance_id"]
+            try:
+                world_rec = projects.worlds.get(assigned_wid)
+            except (KeyError, FileNotFoundError, OSError, ValueError):
+                world_rec = None
+            if world_rec is not None:
+                if opts.world_instance_id and opts.world_instance_id != assigned_wid:
+                    if world_rec["status"] in {"preparing", "ready", "changing"}:
+                        raise HTTPException(409, "Project is already bound to another active World; remove or stop it first")
+                else:
+                    wid = assigned_wid
+                    if world_rec["status"] == "ready" and resource.get("status") == "ready":
+                        pass
+                    elif world_rec["status"] == "ready":
+                        raise HTTPException(
+                            409,
+                            f"Assigned robot runtime in World ({wid}) is in state '{resource.get('status')}'; stop or recover the World first",
+                        )
+                    elif world_rec["status"] in {"stopped", "interrupted", "configured"}:
+                        if is_ext_single:
+                            active_other = next(
+                                (
+                                    w for w in projects.worlds.list()
+                                    if w.get("world") == project["world"]
+                                    and w.get("world_instance_id") != wid
+                                    and w.get("status") in {"preparing", "ready", "changing"}
+                                ),
+                                None,
+                            )
+                            if active_other is not None:
+                                return _conflict_409(active_other)
+                        in_roster = any(s.get("project_id") == pid for s in (world_rec.get("roster") or []))
+                        if in_roster:
+                            call(projects.worlds.prepare, world_rec, restart=True)
+                        else:
+                            if not is_single:
+                                call(projects.worlds.prepare, world_rec, restart=True)
+                            call(projects.worlds.bind_existing_project, wid, pid, spawn=opts.spawn)
+                    else:
+                        raise HTTPException(
+                            409,
+                            f"Assigned World ({wid}) is in state '{world_rec['status']}'; stop or recover it first",
+                        )
+
+        if wid is None:
             if opts.world_instance_id:
                 target = call(projects.worlds.get, opts.world_instance_id)
                 if not is_single and target["status"] in {"configured", "stopped", "interrupted"}:
@@ -294,61 +378,13 @@ def router(get_hub):
                         )
                         wid = bound["world"]["world_instance_id"]
                     else:
-                        return JSONResponse(
-                            status_code=409,
-                            content={
-                                "detail": (
-                                    f"Scene '{project['world']}' already has an active instance "
-                                    f"({active_same['world_instance_id']}); stop it before launching another"
-                                ),
-                                "code": "single_active_world_conflict",
-                                "world_instance_id": active_same["world_instance_id"],
-                            },
-                        )
+                        return _conflict_409(active_same)
                 else:
-                    created = call(
-                        projects.worlds.create,
-                        project["world"],
-                        project["robot"],
-                        topology_policy={"max_robots": eff_max},
-                    )
-                    call(projects.worlds.prepare, created)
-                    bound = call(
-                        projects.worlds.bind_existing_project,
-                        created["world_instance_id"],
-                        pid,
-                        spawn=opts.spawn,
-                    )
-                    wid = bound["world"]["world_instance_id"]
+                    wid = _create_and_bind(eff_max, prepare_first=True)
             elif is_single:
-                created = call(
-                    projects.worlds.create,
-                    project["world"],
-                    project["robot"],
-                    topology_policy={"max_robots": 1},
-                )
-                bound = call(
-                    projects.worlds.bind_existing_project,
-                    created["world_instance_id"],
-                    pid,
-                    spawn=opts.spawn,
-                )
-                wid = bound["world"]["world_instance_id"]
+                wid = _create_and_bind(1, prepare_first=False)
             else:
-                created = call(
-                    projects.worlds.create,
-                    project["world"],
-                    project["robot"],
-                    topology_policy={"max_robots": eff_max},
-                )
-                call(projects.worlds.prepare, created)
-                bound = call(
-                    projects.worlds.bind_existing_project,
-                    created["world_instance_id"],
-                    pid,
-                    spawn=opts.spawn,
-                )
-                wid = bound["world"]["world_instance_id"]
+                wid = _create_and_bind(eff_max, prepare_first=True)
 
         started = call(projects.create_run, pid, operator=True)
         return {

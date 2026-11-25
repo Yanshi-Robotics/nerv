@@ -334,13 +334,20 @@ class Launcher:
         if world.command:
             arena = (str(Path(world.assets_root) / world.supports[body.name])
                      if world.assets_root and body.name in world.supports else "")
+            raw_spawn = dict(world.spawn or {})
+            by_body = raw_spawn.get("by_body")
+            resolved_spawn = (
+                dict(by_body[body.name])
+                if isinstance(by_body, dict) and isinstance(by_body.get(body.name), dict)
+                else raw_spawn
+            )
             request.write_text(json.dumps({
                 "values": values,
                 "world": world.name,
                 "body": body.name,
                 "arena": arena,
                 "physics": dict(world.physics),
-                "spawn": dict(world.spawn),
+                "spawn": resolved_spawn,
             }))
             placeholders = {
                 "host": config.NODE_BIND_HOST,
@@ -601,7 +608,9 @@ class Launcher:
         bus_url = world_handle.bus_url if world_handle else ""
         binding = EnvironmentBinding(id=f"{body.name}:{mode}:{world_name}", profile_id=body.name,
                                      mode=mode, provider=ep.provider, world=world_name,
-                                     configuration={**ep.settings, "bus_url": bus_url, "scene_profile": scene_profile or world_name,
+                                     configuration={**ep.settings, "bus_url": bus_url,
+                                                    "scene_profile": scene_profile or world_name,
+                                                    "robot_profile": profile_name,
                                                     "assets_root": getattr(world, "assets_root", "")})
         profile = RobotProfile(id=body.name, family=body.family, label=body.label,
                                configuration={**body.model_dump(), "skills": {name: skill.model_dump() for name, skill in body.skills.items() if mode in skill.modes}})
@@ -622,6 +631,12 @@ class Launcher:
                 ref = artifact.get("root_env")
                 if ref and ref in os.environ:
                     declared_env[ref] = os.environ[ref]
+        ep_python = ep.python
+        if not ep_python and ep.provider and ep.provider != "builtin":
+            for sibling in body.buses.values():
+                if sibling.provider == ep.provider and sibling.python and Path(sibling.python).is_file():
+                    ep_python = sibling.python
+                    break
         if ep.command:
             placeholders = {
                 "host": config.NODE_BIND_HOST,
@@ -629,11 +644,11 @@ class Launcher:
                 "configuration": str(filename),
                 "body": body.name,
                 "world": world_name,
-                "python": self._python(ep.python),
+                "python": self._python(ep_python),
             }
-            py, args, check_py = self._resolve_command(ep.command, ep.python, placeholders, declared_env)
+            py, args, check_py = self._resolve_command(ep.command, ep_python, placeholders, declared_env)
         else:
-            py = self._python(ep.python)
+            py = self._python(ep_python)
             check_py = py
             args = ["-m", "nerv_runtime_sdk.worker", "serve", "--provider", ep.provider,
                     "--configuration", str(filename), "--port", str(port), "--host", config.NODE_BIND_HOST]

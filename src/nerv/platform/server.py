@@ -192,6 +192,9 @@ def modules_catalog():
                             "for this NERV installation, then retry.") from None
 
 
+_reloaded_module_jobs: set[str] = set()
+
+
 @app.get("/api/modules/jobs/{job_id}")
 def module_job_status(job_id: str):
     from .module_jobs import job_status
@@ -199,10 +202,13 @@ def module_job_status(job_id: str):
         job = job_status(job_id)
     except ValueError as error:
         raise HTTPException(404, str(error)) from None
-    if job.get("state") == "complete" and not nerv._bound_runtime:
-        from .registry import Registry
-        nerv.registry = Registry()
-        nerv.launcher.registry = nerv.registry
+    if job.get("state") == "complete" and job_id not in _reloaded_module_jobs:
+        with nerv._node_lock:
+            if job_id not in _reloaded_module_jobs and not nerv._bound_runtime:
+                from .registry import Registry
+                nerv.registry = Registry()
+                nerv.launcher.registry = nerv.registry
+                _reloaded_module_jobs.add(job_id)
     return job
 
 
@@ -279,12 +285,17 @@ def manage_runtime(body: RuntimeManagementIn, request: Request):
 
 def _host_provider_installation(product: str, bound_python: str | None = None) -> dict | None:
     """Resolve a host-installed or registry-declared runtime provider without requiring a runtimes/*.json entry."""
-    matching_bus = None
+    matching_real = None
+    matching_sibling = None
     for body in nerv.registry.bodies.values():
-        bus = body.buses.get("real")
-        if bus and bus.provider == product:
-            matching_bus = bus
-            break
+        real_bus = body.buses.get("real")
+        if real_bus and real_bus.provider == product and matching_real is None:
+            matching_real = real_bus
+        for mode_name, bus in body.buses.items():
+            if mode_name != "real" and bus.provider == product and bus.python and Path(bus.python).is_file():
+                matching_sibling = bus
+                break
+    matching_bus = matching_real or matching_sibling
     host_registered = False
     try:
         from nerv_runtime_sdk.worker import providers
@@ -296,18 +307,21 @@ def _host_provider_installation(product: str, bound_python: str | None = None) -
     py = ""
     if bound_python and Path(bound_python).is_file():
         py = bound_python
-    elif matching_bus and matching_bus.python and Path(matching_bus.python).is_file():
-        py = matching_bus.python
+    elif matching_real and matching_real.python and Path(matching_real.python).is_file():
+        py = matching_real.python
+    elif matching_sibling and matching_sibling.python and Path(matching_sibling.python).is_file():
+        py = matching_sibling.python
     elif host_registered and Path(sys.executable).is_file():
         py = sys.executable
     if not py:
         return None
+    env_source = matching_real if (matching_real and matching_real.env) else matching_sibling
     return {
         "product": product,
         "provider": product,
         "python": py,
         "host_installed": True,
-        "env": dict(matching_bus.env) if matching_bus and matching_bus.env else {},
+        "env": dict(env_source.env) if env_source and env_source.env else {},
     }
 
 
@@ -392,8 +406,20 @@ def adapter_setup(provider: str, operation: str, payload: dict):
         body = nerv.registry.bodies.get(payload.get("robot"))
         if not body or "real" not in body.buses or body.buses["real"].provider != installation["provider"]:
             raise HTTPException(400, "Select a device registered by this provider")
-        declared_py = body.buses["real"].python or sys.executable
-        if declared_py != installation["python"]:
+        declared_py = body.buses["real"].python
+        allowed_pythons = (
+            {declared_py}
+            if declared_py
+            else {
+                sys.executable,
+                *(
+                    bus.python
+                    for bus in body.buses.values()
+                    if bus.provider == installation["provider"] and bus.python
+                ),
+            }
+        )
+        if installation["python"] not in allowed_pythons:
             raise HTTPException(400, "Select a device registered by this provider")
         accepted = set(getattr(nerv.launcher, "supervised_acceptance", set()))
         accepted.add((body.name, "real"))

@@ -226,6 +226,10 @@ def start_official_motion_policy(entry, *, check_python, conditions='', manifest
 
 
 def job_status(job_id):
+    proc = WORKERS.get(job_id)
+    if proc is not None and proc.poll() is not None:
+        proc.wait()
+        WORKERS.pop(job_id, None)
     path = _job_path(job_id)
     job = json.loads(path.read_text(encoding='utf-8'))
     if job.get('state') == 'failed' and not job.get('error_code'):
