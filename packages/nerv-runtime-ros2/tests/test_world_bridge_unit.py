@@ -202,3 +202,28 @@ def test_empty_shared_world_roster_and_monotonic_reset_clock():
         assert float(sim.data.time) > t_before
     finally:
         sim.stop()
+
+
+def test_world_app_exposes_declared_body_sensor_aliases():
+    sim = MuJoCoRos2Sim(
+        ARENA_BASE,
+        world_instance_id="world_city_aliases",
+        roster=[{"robot_instance_id": "robot_1", "spawn": {"x": 0.6, "y": -1.5, "z": 0.0, "yaw": math.pi}}],
+        enable_renderer=False,
+    )
+    app = build_world_app(
+        sim,
+        ["http://localhost:8100"],
+        body_sensors=[
+            {"name": "camera:front", "camera": "front_camera"},
+            {"name": "lidar:scan"},
+            {"name": "imu:base"},
+        ],
+    )
+    try:
+        with TestClient(app) as client:
+            offered = set(client.get("/sensors").json()["sensors"])
+            assert {"camera:front", "lidar:scan", "imu:base", "camera:front_camera"} <= offered
+            assert set(client.get("/robots/robot_1/sensors").json()["sensors"]) == offered
+    finally:
+        sim.stop()
