@@ -743,15 +743,30 @@ html:not([data-theme="light"]) .console-brand img { filter: invert(1); }
   text-overflow: ellipsis;
   min-width: 0;
 }
+.workbench-roster-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 6px;
+  padding-left: 10px;
+  border-left: 1px solid var(--color-neutral-800);
+  min-width: 0;
+  overflow: visible;
+}
 .workbench-roster-pills {
   display: flex;
   align-items: center;
   gap: 5px;
-  margin-left: 6px;
-  padding-left: 10px;
-  border-left: 1px solid var(--color-neutral-800);
   overflow-x: auto;
   min-width: 0;
+}
+.workbench-roster-add {
+  position: relative;
+  flex-shrink: 0;
+}
+.workbench-add-popover {
+  left: 0;
+  right: auto;
 }
 .workbench-roster-pill {
   display: inline-flex;
@@ -985,6 +1000,9 @@ html:not([data-theme="light"]) .console-brand img { filter: invert(1); }
   left: 12px;
   top: 48px;
   z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 6px 10px;
   border-radius: 8px;
   background: var(--state-danger-bg);
@@ -1535,7 +1553,7 @@ html:not([data-theme="light"]) .console-brand img { filter: invert(1); }
     border-left: 0;
     border-top: 1px solid var(--color-neutral-700);
   }
-  .workbench-roster-pills { display: none; }
+  .workbench-roster-wrap { display: none; }
 }
 @media (max-width: 800px) {
   .console-header { gap: 10px; padding: 10px 14px; flex-wrap: wrap; }

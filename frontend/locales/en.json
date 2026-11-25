@@ -1685,6 +1685,12 @@
     "Set traffic light": "Set traffic light",
     "Set junction sign": "Set junction sign",
     "Live": "Live",
-    "Waiting…": "Waiting…"
+    "Waiting…": "Waiting…",
+    "Pair an agent with project control permission in the Agent tab first": "Pair an agent with project control permission in the Agent tab first",
+    "This agent is paired to the shared world only. Pair it directly to this project to transfer control.": "This agent is paired to the shared world only. Pair it directly to this project to transfer control.",
+    "End the active run before disconnecting the device.": "End the active run before disconnecting the device.",
+    "This agent is not authorized to control this project. Pair it directly to this project with control permission.": "This agent is not authorized to control this project. Pair it directly to this project with control permission.",
+    "Per-robot reset is not supported in a shared multi-robot world. Stop and restart the world instance instead.": "Per-robot reset is not supported in a shared multi-robot world. Stop and restart the world instance instead.",
+    "Project configuration changed concurrently. Please try again.": "Project configuration changed concurrently. Please try again."
   }
 }

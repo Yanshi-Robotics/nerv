@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   POLL_NODES_MS,
   SO101_ACT_RUNTIME,
@@ -29,13 +29,15 @@ import {
   type AgentConnection,
   type ControlState,
   type Project,
-  type ProjectApiError,
   type ProjectDetail,
   type RobotDeviceRecord,
   type SpawnPreset,
   type WorldInstance,
 } from "@/lib/projects";
 import {
+  canAgentControlProject,
+  extractConflictWorldId,
+  filterLaunchBlockingIssues,
   localizeError,
   type ControlMode,
 } from "@/lib/workbench";
@@ -154,6 +156,7 @@ export default function Workbench({
   }, [project.id]);
 
   useEffect(() => {
+    if (inactive) return;
     let gone = false;
     const poll = async () => {
       if (gone) return;
@@ -165,7 +168,7 @@ export default function Workbench({
       gone = true;
       clearInterval(timer);
     };
-  }, [refreshControl]);
+  }, [refreshControl, inactive]);
 
   // Paired external agents matching this project or its shared world
   const [allAgents, setAllAgents] = useState<AgentConnection[]>([]);
@@ -205,9 +208,12 @@ export default function Workbench({
   const [addSpawnId, setAddSpawnId] = useState("");
   const [addProjectId, setAddProjectId] = useState("");
   const [addBusy, setAddBusy] = useState(false);
+  const detailsMenuRef = useRef<HTMLDivElement | null>(null);
+  const addRobotMenuRef = useRef<HTMLDivElement | null>(null);
 
   // Perception shared between SensingArea, TelemetryHudStrip, and TeleopPanel
   const [perc, setPerc] = useState<Perception | null>(null);
+  const [percRefreshToken, setPercRefreshToken] = useState(0);
 
   // Global workbench action state
   const [busy, setBusy] = useState(false);
@@ -232,6 +238,8 @@ export default function Workbench({
     setAcceptanceSaved(Boolean(bodySpec?.buses?.real?.verified));
   }, [project.id, bodySpec?.buses?.real?.verified]);
 
+  const usesLegacyStandardDevice = bodySpec?.buses?.real?.kind === "lerobot";
+
   useEffect(() => {
     if (!isReal || !project.robot) return;
     let alive = true;
@@ -242,17 +250,21 @@ export default function Workbench({
       .catch(() => {
         if (alive) setDeviceRecord(null);
       });
-    userApi<RobotDisplay>("robot")
-      .then((rec) => {
-        if (alive) setLegacyRobot(rec);
-      })
-      .catch(() => {
-        if (alive) setLegacyRobot(null);
-      });
+    if (usesLegacyStandardDevice) {
+      userApi<RobotDisplay>("robot")
+        .then((rec) => {
+          if (alive) setLegacyRobot(rec);
+        })
+        .catch(() => {
+          if (alive) setLegacyRobot(null);
+        });
+    } else {
+      setLegacyRobot(null);
+    }
     return () => {
       alive = false;
     };
-  }, [isReal, project.robot, project.revision]);
+  }, [isReal, project.robot, project.revision, usesLegacyStandardDevice]);
 
   // Multi-robot Add Project popover spawns fetch
   const compatibleAddProjects = useMemo(() => {
@@ -263,6 +275,7 @@ export default function Workbench({
         p.mode === "sim" &&
         p.world === sharedWorld.world &&
         p.robot === sharedWorld.robot_profile &&
+        p.active_run?.status !== "running" &&
         !sharedWorld.roster.some((r) => r.project_id === p.id),
     );
   }, [sharedWorld, projects]);
@@ -287,7 +300,7 @@ export default function Workbench({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addRobotOpen, sharedWorld?.world_instance_id]);
 
-  // Close popovers on Escape
+  // Close popovers on Escape or outside click
   useEffect(() => {
     if (!detailsOpen && !addRobotOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -296,8 +309,21 @@ export default function Workbench({
         setAddRobotOpen(false);
       }
     };
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (detailsOpen && detailsMenuRef.current && !detailsMenuRef.current.contains(target)) {
+        setDetailsOpen(false);
+      }
+      if (addRobotOpen && addRobotMenuRef.current && !addRobotMenuRef.current.contains(target)) {
+        setAddRobotOpen(false);
+      }
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onPointerDown);
+    };
   }, [detailsOpen, addRobotOpen]);
 
   // Resolve live nodes for this session
@@ -444,15 +470,21 @@ export default function Workbench({
   async function handleChangeControlMode(nextMode: ControlMode, preferredAgentId?: string) {
     if (!session) return;
     if (nextMode === "agent") {
-      const targetId =
-        preferredAgentId ||
-        control?.owner_id ||
-        pairedAgents.find((a) => a.permissions.includes("control"))?.id;
-      if (!targetId) {
+      const candidate =
+        (preferredAgentId &&
+        pairedAgents.some((a) => a.id === preferredAgentId && canAgentControlProject(a, project.id))
+          ? preferredAgentId
+          : "") ||
+        (control?.owner_id &&
+        pairedAgents.some((a) => a.id === control.owner_id && canAgentControlProject(a, project.id))
+          ? control.owner_id
+          : "") ||
+        pairedAgents.find((a) => canAgentControlProject(a, project.id))?.id;
+      if (!candidate) {
         setInspectorTab("agent");
         return;
       }
-      await handleHandToAgent(targetId);
+      await handleHandToAgent(candidate);
       return;
     }
     if (nextMode === "observe") {
@@ -503,8 +535,7 @@ export default function Workbench({
       refresh();
     } catch (e) {
       if (apiErrorCode(e) === "single_active_world_conflict") {
-        const wid = (e as ProjectApiError)?.payload?.world_instance_id;
-        setConflictWorldId(typeof wid === "string" ? wid : "");
+        setConflictWorldId(extractConflictWorldId(e));
       }
       setError(localizeError(e, t));
     } finally {
@@ -583,8 +614,9 @@ export default function Workbench({
       await projectRequest(`projects/${encodeURIComponent(project.id)}/runtime/connect`, "POST", {});
       try {
         await startProject(project.id);
-      } catch {
-        // Connected cleanly; user can inspect ResourceObservation and click Start Run
+      } catch (startErr) {
+        // Connected cleanly; surface why Run did not auto-attach so user can inspect ResourceObservation & Start Run
+        setError(localizeError(startErr, t));
       }
       refresh();
     } catch (e) {
@@ -630,10 +662,11 @@ export default function Workbench({
   }
 
   // Format saved hardware summary entries for Pre-Flight Safety Card
+  // Strictly gate legacy `GET /api/robot` (`standard.json`) on `lerobot` buses to avoid cross-robot leaks.
   const hardwareSummaryRows = useMemo(() => {
     const rows: [string, string][] = [];
     const d = (deviceRecord?.device || {}) as Record<string, unknown>;
-    const legacy = legacyRobot?.device;
+    const legacy = usesLegacyStandardDevice ? legacyRobot?.device : undefined;
     if (d.port || legacy?.port) rows.push([t("Serial port"), String(d.port || legacy?.port)]);
     if (d.id || legacy?.id) rows.push([t("Device ID"), String(d.id || legacy?.id)]);
     if (d.calibration_dir || legacy?.calibration_dir) {
@@ -649,7 +682,15 @@ export default function Workbench({
       rows.push([t("Cameras"), Object.keys(cams).join(", ")]);
     }
     return rows;
-  }, [deviceRecord, legacyRobot, t]);
+  }, [deviceRecord, legacyRobot, usesLegacyStandardDevice, t]);
+
+  const blockingIssues = useMemo(
+    () => filterLaunchBlockingIssues(detail?.readiness?.issues),
+    [detail?.readiness?.issues],
+  );
+  const hardwareConfigured = Boolean(
+    deviceRecord?.configured || (usesLegacyStandardDevice && legacyRobot?.registered),
+  );
 
   const mapBadgeLabel = isReal
     ? t("Real World")
@@ -684,39 +725,42 @@ export default function Workbench({
 
           {/* Multi-Robot Switcher Pills (ONLY when supports_multi_robot or roster.length > 1) */}
           {showMultiRobotBar && sharedWorld && (
-            <div className="workbench-roster-pills" role="group" aria-label={t("Robots in world")}>
-              {sharedWorld.roster.map((member) => {
-                const isSelf = member.project_id === project.id;
-                const memberProject = projects.find((p) => p.id === member.project_id);
-                const isAgentMember =
-                  member.origin === "agent_allocated" ||
-                  memberProject?.origin === "agent_allocated";
-                const label = member.project_name || memberProject?.name || member.project_id;
-                return (
-                  <button
-                    key={member.robot_instance_id}
-                    type="button"
-                    className={`nerv-control workbench-roster-pill ${
-                      isSelf ? "nerv-selected" : ""
-                    }`}
-                    title={t("Switching view does not transfer control.")}
-                    onClick={() => {
-                      if (!isSelf) onNavigate(`project/${member.project_id}`);
-                    }}
-                  >
-                    <span
-                      className={isAgentMember ? "roster-dot-agent" : "live-dot-emerald"}
-                      aria-hidden="true"
-                    />
-                    <span className="truncate max-w-[130px]">
-                      {isAgentMember ? `${t("Agent")} · ${label}` : label}
-                    </span>
-                  </button>
-                );
-              })}
+            <div className="workbench-roster-wrap">
+              <div className="workbench-roster-pills" role="group" aria-label={t("Robots in world")}>
+                {sharedWorld.roster.map((member) => {
+                  const isSelf = member.project_id === project.id;
+                  const memberProject = projects.find((p) => p.id === member.project_id);
+                  const isAgentMember =
+                    member.origin === "agent_allocated" ||
+                    memberProject?.origin === "agent_allocated";
+                  const label = member.project_name || memberProject?.name || member.project_id;
+                  return (
+                    <button
+                      key={member.robot_instance_id}
+                      type="button"
+                      className={`nerv-control workbench-roster-pill ${
+                        isSelf ? "nerv-selected" : ""
+                      }`}
+                      title={t("Switching view does not transfer control.")}
+                      onClick={() => {
+                        if (!isSelf) onNavigate(`project/${member.project_id}`);
+                      }}
+                    >
+                      <span
+                        className={isAgentMember ? "roster-dot-agent" : "live-dot-emerald"}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate max-w-[130px]">
+                        {isAgentMember ? `${t("Agent")} · ${label}` : label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
 
+              {/* Anchored OUTSIDE the scrolling pill strip so the popover is never overflow-clipped */}
               {sharedWorld.roster.length < sharedWorldMaxCap && (
-                <div className="relative">
+                <div className="workbench-roster-add" ref={addRobotMenuRef}>
                   <button
                     type="button"
                     className={`nerv-control workbench-roster-pill ${addRobotOpen ? "nerv-selected" : ""}`}
@@ -728,7 +772,7 @@ export default function Workbench({
 
                   {addRobotOpen && (
                     <div
-                      className="workbench-topbar-popover"
+                      className="workbench-topbar-popover workbench-add-popover"
                       role="dialog"
                       aria-label={t("Add project to shared world")}
                     >
@@ -807,7 +851,7 @@ export default function Workbench({
 
         <div className="workbench-topbar-right">
           {/* (i) Details Popover */}
-          <div className="relative">
+          <div className="relative" ref={detailsMenuRef}>
             <button
               type="button"
               className={`nerv-control workbench-top-btn ${detailsOpen ? "nerv-selected" : ""}`}
@@ -961,6 +1005,8 @@ export default function Workbench({
         <div className="workbench-body">
           <div className="workbench-stage-column">
             <SensingArea
+              inactive={inactive}
+              refreshToken={percRefreshToken}
               session={session}
               bodyNode={bodyNode}
               worldNode={worldNode}
@@ -972,12 +1018,16 @@ export default function Workbench({
             <TelemetryHudStrip
               state={perc?.state}
               sessionId={session.id}
-              hasWorld={!isReal && !!session.world}
-              onStateChanged={refresh}
+              canReset={!isReal && !!session.world && !showMultiRobotBar}
+              onStateChanged={() => {
+                setPercRefreshToken((n) => n + 1);
+                refresh();
+              }}
             />
           </div>
 
           <WorkbenchInspector
+            inactive={inactive}
             open={inspectorOpen}
             activeTab={inspectorTab}
             onSelectTab={setInspectorTab}
@@ -1001,6 +1051,7 @@ export default function Workbench({
             onConfigureHardware={onConfigureHardware}
             onSwitchToReal={() => onSwitchModeProject("real", project.robot)}
             onSwitchToSim={() => onSwitchModeProject("sim", project.robot)}
+            onProjectChanged={onProjectChanged}
             onChanged={refresh}
             onAgentsChanged={refreshAgents}
           />
@@ -1038,9 +1089,9 @@ export default function Workbench({
                 </p>
               </div>
 
-              {detail?.readiness && !detail.readiness.ready && (
+              {blockingIssues.length > 0 && (
                 <div className="state-banner state-banner-warn space-y-2 text-xs">
-                  {detail.readiness.issues.map((issue) => (
+                  {blockingIssues.map((issue) => (
                     <div key={issue.code} className="flex flex-wrap items-center justify-between gap-2">
                       <span>
                         {issue.reason ||
@@ -1097,7 +1148,7 @@ export default function Workbench({
                 <button
                   type="button"
                   className="nerv-control nerv-primary action flex-1"
-                  disabled={busy || detail?.readiness?.ready === false}
+                  disabled={busy || blockingIssues.length > 0}
                   onClick={() => void handleLaunchSim()}
                 >
                   <NavigationIcon name="play" className="h-4 w-4" />
@@ -1290,12 +1341,12 @@ export default function Workbench({
                   <span className="inspector-label">{t("Saved Hardware Configuration")}</span>
                   <span
                     className={`state-pill text-[10px] ${
-                      deviceRecord?.configured || legacyRobot?.registered
+                      hardwareConfigured
                         ? "state-pill-live"
                         : "state-pill-warn"
                     }`}
                   >
-                    {deviceRecord?.configured || legacyRobot?.registered
+                    {hardwareConfigured
                       ? t("Configured")
                       : t("Using defaults")}
                   </span>

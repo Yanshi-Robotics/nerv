@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   changeWorld,
   getWorldControl,
@@ -7,7 +7,7 @@ import {
   type SessionSummary,
   type WorldDescriptor,
 } from "@/lib/api";
-import { reconfigureWorld } from "@/lib/projects";
+import { reconfigureWorld, type Project } from "@/lib/projects";
 import { localizeError } from "@/lib/workbench";
 import { useI18n } from "@/lib/i18n";
 import WorldProperties from "./WorldProperties";
@@ -34,11 +34,15 @@ export default function WorldControlPanel({
   session,
   worldInstanceId,
   isMultiRobot = false,
+  isSingleNode = false,
+  onProjectChanged,
   onChanged,
 }: {
   session: SessionSummary;
   worldInstanceId?: string | null;
   isMultiRobot?: boolean;
+  isSingleNode?: boolean;
+  onProjectChanged?: (p: Project) => void;
   onChanged?: () => void;
 }) {
   const { t } = useI18n();
@@ -48,6 +52,7 @@ export default function WorldControlPanel({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const pendingNoticeRef = useRef("");
 
   useEffect(() => {
     let gone = false;
@@ -55,7 +60,12 @@ export default function WorldControlPanel({
     setValues({});
     setCommandValues({});
     setError("");
-    setNotice("");
+    if (pendingNoticeRef.current) {
+      setNotice(pendingNoticeRef.current);
+      pendingNoticeRef.current = "";
+    } else {
+      setNotice("");
+    }
     getWorldControl(session.id)
       .then((data) => {
         if (gone) return;
@@ -87,10 +97,13 @@ export default function WorldControlPanel({
     setError("");
     setNotice("");
     try {
-      if (worldInstanceId) {
-        // Fix C12: Use managed single-world reconfigure endpoint directly when worldInstanceId is bound
-        await reconfigureWorld(worldInstanceId, values);
-        setNotice(t("Scene reconfigured and rebuilt in standby."));
+      if (worldInstanceId && isSingleNode) {
+        // Fix C12: Use managed single-world reconfigure endpoint directly when single_node worldInstanceId is bound
+        const rebuilt = await reconfigureWorld(worldInstanceId, values);
+        const msg = t("Scene reconfigured and rebuilt in standby.");
+        pendingNoticeRef.current = msg;
+        setNotice(msg);
+        if (rebuilt?.project) onProjectChanged?.(rebuilt.project);
       } else {
         const result = await changeWorld(session.id, descriptor, "rebuild", values);
         if (result.session) {
@@ -98,7 +111,9 @@ export default function WorldControlPanel({
             new CustomEvent("nerv-instance-created", { detail: result.session.id }),
           );
         }
-        setNotice(t("Scene rebuilt with updated objects."));
+        const msg = t("Scene rebuilt with updated objects.");
+        pendingNoticeRef.current = msg;
+        setNotice(msg);
       }
       onChanged?.();
     } catch (e) {

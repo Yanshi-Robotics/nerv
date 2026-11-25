@@ -11,10 +11,9 @@ import {
   launchProject,
   projectDate,
   type Project,
-  type ProjectApiError,
   type WorldInstance,
 } from "@/lib/projects";
-import { localizeError } from "@/lib/workbench";
+import { extractConflictWorldId, localizeError } from "@/lib/workbench";
 import { useI18n } from "@/lib/i18n";
 import NavigationIcon from "./NavigationIcon";
 import type { NewProjectPreset } from "./NewProjectModal";
@@ -128,8 +127,7 @@ export default function HomePage({
         onOpenProject(project.id);
       } else {
         if (code === "single_active_world_conflict") {
-          const wid = (e as ProjectApiError)?.payload?.world_instance_id;
-          setConflictWorldId(typeof wid === "string" ? wid : "");
+          setConflictWorldId(extractConflictWorldId(e));
         }
         setError(localizeError(e, t));
       }

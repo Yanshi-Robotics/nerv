@@ -22,6 +22,8 @@ import {
   type SessionSummary,
 } from "@/lib/api";
 import {
+  getProject,
+  ProjectApiError,
   saveProjectLayout,
   type Project,
   type ProjectLayout,
@@ -55,6 +57,8 @@ type CameraTile = {
 };
 
 export default function SensingArea({
+  inactive = false,
+  refreshToken = 0,
   session,
   bodyNode,
   worldNode,
@@ -63,6 +67,8 @@ export default function SensingArea({
   onLayoutSaved,
   onPerception,
 }: {
+  inactive?: boolean;
+  refreshToken?: number;
   session: SessionSummary | null;
   project?: Project;
   onLayoutSaved?: (p: Project) => void;
@@ -84,6 +90,7 @@ export default function SensingArea({
   const [worldSensors, setWorldSensors] = useState<string[]>([]);
   const [camerasOpen, setCamerasOpen] = useState(false);
   const [snapshotOpen, setSnapshotOpen] = useState(false);
+  const camerasMenuRef = useRef<HTMLDivElement | null>(null);
 
   const [layout, setLayout] = useState<ProjectLayout>(project?.view_layout || {});
   const [layoutError, setLayoutError] = useState("");
@@ -94,7 +101,7 @@ export default function SensingArea({
     if (
       !project ||
       project.id !== layoutProject.current?.id ||
-      project.revision >= (layoutProject.current?.revision || 0)
+      project.revision > (layoutProject.current?.revision || 0)
     ) {
       layoutProject.current = project;
       setLayout(project?.view_layout || {});
@@ -118,6 +125,24 @@ export default function SensingArea({
           setLayoutError("");
           onLayoutSaved?.(saved);
         } catch (e) {
+          // Concurrent external revision bump: transparently re-fetch fresh revision and retry once
+          if (e instanceof ProjectApiError && e.status === 409) {
+            try {
+              const fresh = await getProject(id);
+              if (layoutProject.current?.id !== id) return;
+              const merged: ProjectLayout = { ...fresh.project.view_layout, ...patch };
+              const retried = await saveProjectLayout(id, fresh.project.revision, merged);
+              if (layoutProject.current?.id !== id) return;
+              layoutProject.current = retried;
+              setLayout(retried.view_layout || merged);
+              setLayoutError("");
+              onLayoutSaved?.(retried);
+              return;
+            } catch (retryErr) {
+              setLayoutError(localizeError(retryErr, tRef.current));
+              return;
+            }
+          }
           setLayoutError(localizeError(e, tRef.current));
         }
       });
@@ -152,12 +177,21 @@ export default function SensingArea({
     setPerc(null);
     onPerceptionRef.current?.(null);
     setPercErr("");
-    if (!sid || !hasBody || !active) return;
+  }, [sid, hasBody, active]);
+
+  useEffect(() => {
+    if (inactive || !sid || !hasBody || !active) return;
     void loadPerception();
     if (!livePerc) return;
     const timer = setInterval(() => void loadPerception(), POLL_PERCEIVE_MS);
     return () => clearInterval(timer);
-  }, [sid, hasBody, active, livePerc, loadPerception]);
+  }, [inactive, sid, hasBody, active, livePerc, loadPerception]);
+
+  useEffect(() => {
+    if (refreshToken > 0 && !inactive && sid && hasBody && active) {
+      void loadPerception();
+    }
+  }, [refreshToken, inactive, sid, hasBody, active, loadPerception]);
 
   // ---- World sensors list (strictly filtered to `camera:*` below) ----
   const relayed = worldNode?.sensors;
@@ -375,7 +409,7 @@ export default function SensingArea({
     }
   }
 
-  // Close popovers/modals on Escape
+  // Close popovers/modals on Escape or outside click
   useEffect(() => {
     if (!camerasOpen && !snapshotOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -384,8 +418,17 @@ export default function SensingArea({
         setSnapshotOpen(false);
       }
     };
+    const onPointerDown = (e: PointerEvent) => {
+      if (camerasOpen && camerasMenuRef.current && !camerasMenuRef.current.contains(e.target as Node)) {
+        setCamerasOpen(false);
+      }
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onPointerDown);
+    };
   }, [camerasOpen, snapshotOpen]);
 
   function toggleTileVisible(tileId: string, visible: boolean) {
@@ -502,7 +545,7 @@ export default function SensingArea({
           </div>
         )}
 
-        <div className="relative">
+        <div className="relative" ref={camerasMenuRef}>
           <button
             type="button"
             className={`nerv-control stage-pill-btn ${camerasOpen ? "nerv-selected" : ""}`}
@@ -600,10 +643,18 @@ export default function SensingArea({
         </div>
       )}
 
-      {/* Layout Error Banner (non-blocking) */}
+      {/* Layout Error Banner (non-blocking, dismissible) */}
       {layoutError && (
         <div className="stage-floating-alert" role="alert">
-          {layoutError}
+          <span>{layoutError}</span>
+          <button
+            type="button"
+            className="nerv-control action action-xs"
+            onClick={() => setLayoutError("")}
+            aria-label={t("Dismiss")}
+          >
+            ✕
+          </button>
         </div>
       )}
 

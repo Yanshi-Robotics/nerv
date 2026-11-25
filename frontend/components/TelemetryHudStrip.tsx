@@ -84,12 +84,12 @@ function LidarRadarSvg({ sectors }: { sectors: LidarSectorPoint[] }) {
 export default function TelemetryHudStrip({
   state,
   sessionId,
-  hasWorld,
+  canReset,
   onStateChanged,
 }: {
   state: Record<string, unknown> | null | undefined;
   sessionId: string;
-  hasWorld: boolean;
+  canReset: boolean;
   onStateChanged?: () => void;
 }) {
   const { t } = useI18n();
@@ -180,7 +180,7 @@ export default function TelemetryHudStrip({
                   {t("Release Hold")}
                 </button>
               )}
-              {hasWorld && (
+              {canReset && (
                 <button
                   type="button"
                   className="nerv-control action action-xs telemetry-alert-btn"

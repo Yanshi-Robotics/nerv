@@ -16,8 +16,9 @@ import {
   projectRequest,
   type Project,
   type ProjectRun,
+  type WorldInstance,
 } from "@/lib/projects";
-import { localizeError } from "@/lib/workbench";
+import { extractConflictWorldId, localizeError } from "@/lib/workbench";
 import { useI18n } from "@/lib/i18n";
 import NavigationIcon from "./NavigationIcon";
 
@@ -36,6 +37,7 @@ export default function ProjectsPage({
   projects,
   registry,
   sessions,
+  worldInstances = [],
   onOpenProject,
   onNewProject,
   onRefresh,
@@ -44,6 +46,7 @@ export default function ProjectsPage({
   projects: Project[];
   registry: Registry | null;
   sessions: SessionSummary[];
+  worldInstances?: WorldInstance[];
   onOpenProject: (id: string) => void;
   onNewProject: () => void;
   onRefresh: () => void;
@@ -61,7 +64,7 @@ export default function ProjectsPage({
   const [renameText, setRenameText] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [hasWorldConflict, setHasWorldConflict] = useState(false);
+  const [conflictWorldId, setConflictWorldId] = useState<string | null>(null);
   const [runsByProject, setRunsByProject] = useState<Record<string, ProjectRun[]>>({});
   const [expandedRuns, setExpandedRuns] = useState<Record<string, boolean>>({});
 
@@ -115,7 +118,7 @@ export default function ProjectsPage({
     }
     setBusyId(project.id);
     setError("");
-    setHasWorldConflict(false);
+    setConflictWorldId(null);
     try {
       await launchProject(project.id);
       onRefresh();
@@ -125,7 +128,9 @@ export default function ProjectsPage({
       if (code === "hardware_connect_required") {
         onOpenProject(project.id);
       } else {
-        if (code === "single_active_world_conflict") setHasWorldConflict(true);
+        if (code === "single_active_world_conflict") {
+          setConflictWorldId(extractConflictWorldId(e));
+        }
         setError(localizeError(e, t));
       }
     } finally {
@@ -291,20 +296,35 @@ export default function ProjectsPage({
         <div
           role="alert"
           className={
-            hasWorldConflict
+            conflictWorldId !== null
               ? "state-banner state-banner-warn flex flex-wrap items-center justify-between gap-3 text-xs"
               : ""
           }
         >
-          <p className={hasWorldConflict ? "min-w-0 flex-1" : "error-text"}>{error}</p>
-          {hasWorldConflict && (
-            <button
-              type="button"
-              className="nerv-control nerv-primary action action-xs shrink-0"
-              onClick={() => onNavigate("worlds")}
-            >
-              {t("Manage Worlds")}
-            </button>
+          <p className={conflictWorldId !== null ? "min-w-0 flex-1" : "error-text"}>{error}</p>
+          {conflictWorldId !== null && (
+            <div className="flex shrink-0 flex-wrap gap-2">
+              {(() => {
+                const active = worldInstances.find((w) => w.world_instance_id === conflictWorldId);
+                const member = active?.roster[0];
+                return member ? (
+                  <button
+                    type="button"
+                    className="nerv-control nerv-primary action action-xs"
+                    onClick={() => onOpenProject(member.project_id)}
+                  >
+                    {t("Open Running World")}
+                  </button>
+                ) : null;
+              })()}
+              <button
+                type="button"
+                className="nerv-control action action-xs"
+                onClick={() => onNavigate("worlds")}
+              >
+                {t("Manage Worlds")}
+              </button>
+            </div>
           )}
         </div>
       )}
