@@ -1182,9 +1182,20 @@ def session_logs(session: str = "", limit: int = 300) -> dict:
 
 
 # ---- static web app (frontend/out) -------------------------------------------------------
+class _WebStaticFiles(StaticFiles):
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] == "http":
+            path = scope.get("path", "")
+            if path == "/api" or path.startswith("/api/"):
+                response = JSONResponse(status_code=404, content={"detail": "Not Found"})
+                await response(scope, receive, send)
+                return
+        await super().__call__(scope, receive, send)
+
+
 _WEB = paths.WEB_ROOT
 if os.path.isdir(_WEB):
-    app.mount("/", StaticFiles(directory=_WEB, html=True), name="web")
+    app.mount("/", _WebStaticFiles(directory=_WEB, html=True), name="web")
 else:
     @app.get("/")
     def home() -> Response:
