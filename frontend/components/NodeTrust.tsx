@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useI18n } from "@/lib/i18n";
 import { approveNode, getNodeManifest, refreshNode, type NodeInfo, type NodeManifest, type NodeTrust as Trust, type TrustState } from "@/lib/api";
@@ -23,10 +23,10 @@ import { approveNode, getNodeManifest, refreshNode, type NodeInfo, type NodeMani
  */
 
 export const TRUST_STYLE: Record<TrustState, string> = {
-  trusted: "border-green-700/60 bg-green-950/40 text-green-300",
-  unknown: "border-amber-700/60 bg-amber-950/40 text-amber-300",
-  changed: "border-red-700/60 bg-red-950/40 text-red-300",
-  offline: "border-neutral-700 bg-neutral-900 text-neutral-500",
+  trusted: "state-pill-live",
+  unknown: "state-pill-warn",
+  changed: "state-pill-danger",
+  offline: "state-pill-neutral",
 };
 
 export function TrustBadge({ trust }: { trust?: Trust }) {
@@ -35,14 +35,22 @@ export function TrustBadge({ trust }: { trust?: Trust }) {
   const label =
     state === "trusted" ? t("trusted") : state === "unknown" ? t("Awaiting access permission") : state === "changed" ? t("Capabilities changed — review again") : t("Cannot read capabilities");
   return (
-    <span className={`rounded border px-1.5 py-0.5 text-[10px] ${TRUST_STYLE[state]}`} title={trust?.reason ? t(trust.reason) : undefined}>
+    <span className={`state-pill text-[10px] ${TRUST_STYLE[state]}`} title={trust?.reason ? t(trust.reason) : undefined}>
       {label}
     </span>
   );
 }
 
 /** One node's trust row: state, manifest viewer, approve. */
-export function NodeTrust({ node, onChanged }: { node: NodeInfo; onChanged?: () => void }) {
+export function NodeTrust({
+  node,
+  onChanged,
+  autoOpen = false,
+}: {
+  node: NodeInfo;
+  onChanged?: () => void;
+  autoOpen?: boolean;
+}) {
   const { t } = useI18n();
   const [manifest, setManifest] = useState<NodeManifest | null>(null);
   const [busy, setBusy] = useState(false);
@@ -51,6 +59,26 @@ export function NodeTrust({ node, onChanged }: { node: NodeInfo; onChanged?: () 
 
   const state: TrustState = node.online ? node.trust?.state ?? "unknown" : "offline";
   const needsApproval = state === "unknown" || state === "changed";
+
+  useEffect(() => {
+    if (!autoOpen || !node.online) return;
+    let alive = true;
+    setBusy(true);
+    setErr("");
+    getNodeManifest(node.key)
+      .then((res) => {
+        if (alive) setManifest(res);
+      })
+      .catch((e) => {
+        if (alive) setErr((e as Error).message);
+      })
+      .finally(() => {
+        if (alive) setBusy(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [autoOpen, node.key, node.online]);
 
   async function open() {
     setBusy(true);
@@ -96,10 +124,10 @@ export function NodeTrust({ node, onChanged }: { node: NodeInfo; onChanged?: () 
   const changes = manifest?.trust.changes ?? node.trust?.changes ?? [];
 
   return (
-    <div className={`rounded-lg border p-3 ${needsApproval ? TRUST_STYLE[state] : "border-neutral-800 bg-neutral-950/40"}`}>
+    <div className={`rounded-xl border p-3 ${needsApproval ? (state === "changed" ? "state-banner-danger" : "state-banner-warn") : "border-neutral-800 bg-neutral-950/40"}`}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-xs text-neutral-200">{node.key}</span>
-        <span className={`text-[10px] ${node.online ? "text-green-400" : "text-red-400"}`}>● {node.online ? t("online") : t("offline")}</span>
+        <span className="font-mono text-xs text-neutral-100">{node.key}</span>
+        <span className={`text-[10px] ${node.online ? "state-text-live" : "error-text"}`}>● {node.online ? t("online") : t("offline")}</span>
         <TrustBadge trust={node.online ? node.trust : undefined} />
         <span className="ml-auto flex items-center gap-1">
           {manifest === null ? (

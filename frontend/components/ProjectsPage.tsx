@@ -17,6 +17,7 @@ import {
   type Project,
   type ProjectRun,
 } from "@/lib/projects";
+import { localizeError } from "@/lib/workbench";
 import { useI18n } from "@/lib/i18n";
 import NavigationIcon from "./NavigationIcon";
 
@@ -60,6 +61,7 @@ export default function ProjectsPage({
   const [renameText, setRenameText] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [hasWorldConflict, setHasWorldConflict] = useState(false);
   const [runsByProject, setRunsByProject] = useState<Record<string, ProjectRun[]>>({});
   const [expandedRuns, setExpandedRuns] = useState<Record<string, boolean>>({});
 
@@ -113,15 +115,18 @@ export default function ProjectsPage({
     }
     setBusyId(project.id);
     setError("");
+    setHasWorldConflict(false);
     try {
       await launchProject(project.id);
       onRefresh();
       onOpenProject(project.id);
     } catch (e) {
-      if (apiErrorCode(e) === "hardware_connect_required") {
+      const code = apiErrorCode(e);
+      if (code === "hardware_connect_required") {
         onOpenProject(project.id);
       } else {
-        setError((e as Error).message);
+        if (code === "single_active_world_conflict") setHasWorldConflict(true);
+        setError(localizeError(e, t));
       }
     } finally {
       setBusyId(null);
@@ -283,9 +288,25 @@ export default function ProjectsPage({
       </div>
 
       {error && (
-        <p role="alert" className="error-text">
-          {error}
-        </p>
+        <div
+          role="alert"
+          className={
+            hasWorldConflict
+              ? "state-banner state-banner-warn flex flex-wrap items-center justify-between gap-3 text-xs"
+              : ""
+          }
+        >
+          <p className={hasWorldConflict ? "min-w-0 flex-1" : "error-text"}>{error}</p>
+          {hasWorldConflict && (
+            <button
+              type="button"
+              className="nerv-control nerv-primary action action-xs shrink-0"
+              onClick={() => onNavigate("worlds")}
+            >
+              {t("Manage Worlds")}
+            </button>
+          )}
+        </div>
       )}
 
       {filtered.length === 0 ? (
