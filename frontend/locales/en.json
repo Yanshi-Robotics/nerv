@@ -1692,6 +1692,26 @@
     "End the active run before disconnecting the device.": "End the active run before disconnecting the device.",
     "This agent is not authorized to control this project. Pair it directly to this project with control permission.": "This agent is not authorized to control this project. Pair it directly to this project with control permission.",
     "Per-robot reset is not supported in a shared multi-robot world. Stop and restart the world instance instead.": "Per-robot reset is not supported in a shared multi-robot world. Stop and restart the world instance instead.",
-    "Project configuration changed concurrently. Please try again.": "Project configuration changed concurrently. Please try again."
+    "Project configuration changed concurrently. Please try again.": "Project configuration changed concurrently. Please try again.",
+    "All": "All",
+    "Reveal token": "Reveal token",
+    "Hide history": "Hide history",
+    "Configure Physical Hardware": "Configure Physical Hardware",
+    "Hide hardware setup": "Hide hardware setup",
+    "Pause animation": "Pause animation",
+    "Play animation": "Play animation",
+    "Close preview": "Close preview",
+    "Open camera preview": "Open camera preview",
+    "MuJoCo physics and rendering engine shared by simulation worlds. Install scenes from Scene Assets; policies remain separate.": "MuJoCo physics and rendering engine shared by simulation worlds. Install scenes from Scene Assets; policies remain separate.",
+    "Reset robot pose, zero velocity actuators, and restore scene state.": "Reset robot pose, zero velocity actuators, and restore scene state.",
+    "Set traffic light controller mode (auto cycle or forced color).": "Set traffic light controller mode (auto cycle or forced color).",
+    "Switch the junction road sign display.": "Switch the junction road sign display.",
+    "mode": "Mode",
+    "auto": "Auto",
+    "red": "Red",
+    "yellow": "Yellow",
+    "green": "Green",
+    "straight": "Straight",
+    "right_turn": "Right turn"
   }
 }

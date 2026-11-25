@@ -405,7 +405,7 @@ export default function AgentPairModal({
                           className="nerv-control action action-sm"
                           onClick={() => setShowToken((v) => !v)}
                         >
-                          {t(showToken ? "Hide token" : "Reveal token")}
+                          {showToken ? t("Hide token") : t("Reveal token")}
                         </button>
                         <button
                           type="button"

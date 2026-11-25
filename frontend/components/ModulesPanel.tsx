@@ -132,11 +132,9 @@ export default function ModulesPanel({
         </span>
       </div>
       <p className="muted">
-        {t(
-          m.id === "so101-sim"
-            ? "MuJoCo physics and rendering engine shared by simulation worlds. Install scenes from Scene Assets; policies remain separate."
-            : "LeRobot 0.6.1 and Feetech driver. Connecting the arm is a separate step.",
-        )}
+        {m.id === "so101-sim"
+          ? t("MuJoCo physics and rendering engine shared by simulation worlds. Install scenes from Scene Assets; policies remain separate.")
+          : t("LeRobot 0.6.1 and Feetech driver. Connecting the arm is a separate step.")}
       </p>
       {m.id === "so101-sim" && (
         <a className="text-xs underline" href="#library/assets">

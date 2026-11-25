@@ -1360,3 +1360,168 @@ def test_live_single_node_launch_reconfigure_and_clean_teardown(tmp_path, monkey
         hub.shutdown()
 
 
+def test_quick_pair_mode_a_on_running_schemeless_session_binds_scheme(tmp_path, monkeypatch):
+    """Mode A quick-pair on an already-running session with empty control_scheme must bind the scheme."""
+    hub, app, _calls = _make_orchestration_env(tmp_path, monkeypatch)
+    try:
+        with TestClient(app) as client:
+            projects, _ = services(hub)
+            p = client.post(
+                "/api/projects",
+                json={"name": "Running Schemeless", "mode": "sim", "robot": "mobile-lekiwi", "world": "city-sandbox"},
+            ).json()
+            w = projects.worlds.create("city-sandbox", "mobile-lekiwi")
+            wid = w["world_instance_id"]
+            assert client.post(f"/api/world-instances/{wid}/start").status_code == 200
+            added = client.post(f"/api/world-instances/{wid}/robots", json={"project_id": p["id"], "start_run": False})
+            assert added.status_code == 200, added.text
+
+            # Explicitly clear scheme before starting the run to simulate a scheme-less project.
+            cur = client.get(f"/api/projects/{p['id']}").json()["project"]
+            assert client.patch(
+                f"/api/projects/{p['id']}",
+                json={"expected_revision": cur["revision"], "scheme": ""},
+            ).status_code == 200
+
+            run_resp = client.post(f"/api/projects/{p['id']}/runs")
+            assert run_resp.status_code == 200, run_resp.text
+            sid = run_resp.json()["session"]["id"]
+            assert hub.store.get(sid).control_scheme == ""
+
+            qp = client.post(
+                "/api/agent-connections/quick-pair",
+                json={"name": "Late Pair Bot", "mode": "attach", "project_id": p["id"]},
+            )
+            assert qp.status_code == 200, qp.text
+            bound_scheme = hub.store.get(sid).control_scheme
+            assert bound_scheme, "Expected quick-pair to bind default scheme onto running session"
+            assert projects.store.get(p["id"])["scheme"] == bound_scheme
+
+            # Also verify healing when project.scheme is already set but session.control_scheme was blank.
+            sess = hub.store.get(sid)
+            sess.control_scheme = ""
+            hub.store.save(sess)
+            qp2 = client.post(
+                "/api/agent-connections/quick-pair",
+                json={"name": "Second Late Pair Bot", "mode": "attach", "project_id": p["id"]},
+            )
+            assert qp2.status_code == 200, qp2.text
+            assert hub.store.get(sid).control_scheme == bound_scheme
+    finally:
+        shutdown_projects(hub)
+
+
+def test_registry_multi_root_merge_preserves_bus_settings_and_world_metadata(tmp_path):
+    """Later registry roots overriding a body/world must not drop configured bus settings or world metadata."""
+    import yaml
+
+    r1 = tmp_path / "installed"
+    r2 = tmp_path / "extra"
+    (r1 / "bodies" / "demo-bot").mkdir(parents=True)
+    (r2 / "bodies" / "demo-bot").mkdir(parents=True)
+    (r1 / "nerv-assets" / "demo-world").mkdir(parents=True)
+    (r2 / "nerv-assets" / "demo-world").mkdir(parents=True)
+
+    (r1 / "bodies" / "demo-bot" / "body.yaml").write_text(yaml.safe_dump({
+        "name": "demo-bot",
+        "family": "arm",
+        "label": "Demo Bot",
+        "buses": {
+            "real": {
+                "enabled": True,
+                "kind": "serial",
+                "python": "/installed/real/python",
+                "settings": {"port": "/dev/ttyACM0", "cameras": {"top": 0}},
+                "env": {"CUSTOM_VAR": "keep_me"},
+            },
+            "sim": {"enabled": True, "kind": "mujoco", "python": "/installed/sim/python"},
+        },
+    }), encoding="utf-8")
+    (r2 / "bodies" / "demo-bot" / "body.yaml").write_text(yaml.safe_dump({
+        "name": "demo-bot",
+        "family": "arm",
+        "label": "Demo Bot",
+        "tagline": "Added in source",
+        "buses": {
+            "real": {"enabled": True, "kind": "serial", "settings": {}},
+            "sim": {"enabled": True, "kind": "mujoco"},
+        },
+    }), encoding="utf-8")
+
+    (r1 / "nerv-assets" / "demo-world" / "world.yaml").write_text(yaml.safe_dump({
+        "name": "demo-world",
+        "kind": "sim",
+        "engine": "mujoco",
+        "label": "Demo World",
+        "label_zh": "示例世界",
+        "description": "Rich description",
+        "description_zh": "中文介绍",
+        "cover": "/worlds/demo/cover.webp",
+        "python": "/installed/sim/python",
+        "env": {"ROS_DISTRO": "jazzy"},
+        "supports": {"demo-bot": "scene.xml"},
+    }), encoding="utf-8")
+    (r2 / "nerv-assets" / "demo-world" / "world.yaml").write_text(yaml.safe_dump({
+        "name": "demo-world",
+        "kind": "sim",
+        "engine": "mujoco",
+        "label": "Demo World",
+        "supports": {"demo-bot": "scene.xml"},
+    }), encoding="utf-8")
+
+    reg = Registry(roots=[str(r1), str(r2)])
+    body = reg.body("demo-bot")
+    assert body.tagline == "Added in source"
+    assert body.buses["real"].python == "/installed/real/python"
+    assert body.buses["real"].settings == {"port": "/dev/ttyACM0", "cameras": {"top": 0}}
+    assert body.buses["real"].env == {"CUSTOM_VAR": "keep_me"}
+    assert body.buses["sim"].python == "/installed/sim/python"
+
+    world = reg.world("demo-world")
+    assert world.python == "/installed/sim/python"
+    assert world.label_zh == "示例世界"
+    assert world.description == "Rich description"
+    assert world.description_zh == "中文介绍"
+    assert world.cover == "/worlds/demo/cover.webp"
+    assert world.env == {"ROS_DISTRO": "jazzy"}
+
+
+def test_web_mount_and_launcher_world_python_fallback(tmp_path, monkeypatch):
+    """_WebMount must exclude /api/* for both HTTP and WebSocket scopes; _world_python_spec falls back when body is None."""
+    from starlette.routing import Match
+    from nerv.platform.server import _WebMount
+
+    async def dummy_app(scope, receive, send):
+        pass
+
+    mount = _WebMount("/", app=dummy_app, name="web")
+    for scope_type in ("http", "websocket"):
+        assert mount.matches({"type": scope_type, "path": "/api"}) == (Match.NONE, {})
+        assert mount.matches({"type": scope_type, "path": "/api/status"}) == (Match.NONE, {})
+        assert mount.matches({"type": scope_type, "path": "/api-docs"})[0] == Match.FULL
+        assert mount.matches({"type": scope_type, "path": "/index.html"})[0] == Match.FULL
+
+    monkeypatch.setattr(paths, "LOGS_DIR", str(tmp_path / "logs"))
+    monkeypatch.setattr(paths, "CACHE_DIR", str(tmp_path / "cache"))
+    r1 = tmp_path / "reg"
+    (r1 / "bodies" / "sim-bot").mkdir(parents=True)
+    (r1 / "nerv-assets" / "sim-world").mkdir(parents=True)
+    import yaml
+    (r1 / "bodies" / "sim-bot" / "body.yaml").write_text(yaml.safe_dump({
+        "name": "sim-bot",
+        "family": "arm",
+        "buses": {"sim": {"enabled": True, "kind": "mujoco", "python": "/custom/sim/python"}},
+    }), encoding="utf-8")
+    (r1 / "nerv-assets" / "sim-world" / "world.yaml").write_text(yaml.safe_dump({
+        "name": "sim-world",
+        "kind": "sim",
+        "engine": "mujoco",
+        "supports": {"sim-bot": "scene.xml"},
+    }), encoding="utf-8")
+    reg = Registry(roots=[str(r1)])
+    from nerv.platform.launcher import Launcher
+    launcher = Launcher(reg)
+    assert launcher._world_python_spec(reg.world("sim-world"), None) == "/custom/sim/python"
+
+
+

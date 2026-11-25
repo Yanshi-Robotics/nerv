@@ -445,7 +445,7 @@ export default function RobotShowroomStage({
               onClick={() => setPlaying((p) => !p)}
             >
               <NavigationIcon name={playing ? "pause" : "play"} className="h-3.5 w-3.5" />
-              {t(playing ? "Pause animation" : "Play animation")}
+              {playing ? t("Pause animation") : t("Play animation")}
             </button>
             <button
               type="button"

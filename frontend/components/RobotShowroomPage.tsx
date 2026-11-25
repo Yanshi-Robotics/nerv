@@ -179,7 +179,7 @@ export default function RobotShowroomPage({
                 onClick={() => setHardwareDrawerOpen((v) => !v)}
               >
                 <NavigationIcon name="settings" className="h-4 w-4" />
-                {t(hardwareDrawerOpen ? "Hide hardware setup" : "Configure Physical Hardware")}
+                {hardwareDrawerOpen ? t("Hide hardware setup") : t("Configure Physical Hardware")}
               </button>
             )}
             <button

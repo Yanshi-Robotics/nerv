@@ -1189,7 +1189,7 @@ class _WebMount(Mount):
     """Serve static UI files at / without shadowing /api/* 404/405 routing semantics."""
 
     def matches(self, scope):
-        if scope["type"] == "http":
+        if scope.get("type") in {"http", "websocket"}:
             path = scope.get("path", "")
             if path == "/api" or path.startswith("/api/"):
                 return Match.NONE, {}

@@ -304,7 +304,14 @@ class Launcher:
         if world.python:
             return world.python
         sim_bus = body.buses.get(KIND_SIM) if body is not None else None
-        return sim_bus.python if sim_bus and sim_bus.python else ""
+        if sim_bus and sim_bus.python:
+            return sim_bus.python
+        for candidate_name in (world.supports or {}):
+            candidate = self.registry.bodies.get(candidate_name)
+            candidate_sim = candidate.buses.get(KIND_SIM) if candidate is not None else None
+            if candidate_sim and candidate_sim.python:
+                return candidate_sim.python
+        return ""
 
     @_serialized_launch
     def ensure_world(self, world: WorldSpec, body: BodySpec, configuration=None) -> NodeHandle | None:

@@ -128,9 +128,14 @@ class Registry:
                 merged_buses = dict(previous["buses"])
                 for bus_key, bus_val in (data.get("buses") or {}).items():
                     if isinstance(bus_val, dict) and isinstance(merged_buses.get(bus_key), dict):
+                        prev_bus = merged_buses[bus_key]
                         next_bus = dict(bus_val)
-                        if not next_bus.get("python") and merged_buses[bus_key].get("python"):
-                            next_bus["python"] = merged_buses[bus_key]["python"]
+                        for scalar_key in ("python", "url", "command"):
+                            if not next_bus.get(scalar_key) and prev_bus.get(scalar_key):
+                                next_bus[scalar_key] = prev_bus[scalar_key]
+                        for dict_key in ("settings", "env"):
+                            if prev_bus.get(dict_key):
+                                next_bus[dict_key] = {**prev_bus[dict_key], **(next_bus.get(dict_key) or {})}
                         merged_buses[bus_key] = next_bus
                     else:
                         merged_buses[bus_key] = bus_val
@@ -141,8 +146,11 @@ class Registry:
                         data[meta_key] = previous[meta_key]
             elif model is WorldSpec and data["name"] in out:
                 previous = out[data["name"]].model_dump()
-                if not data.get("python") and previous.get("python"):
-                    data["python"] = previous["python"]
+                if previous.get("env"):
+                    data["env"] = {**previous["env"], **(data.get("env") or {})}
+                for meta_key in ("python", "label_zh", "description", "description_zh", "highlights", "highlights_zh", "cover"):
+                    if not data.get(meta_key) and previous.get(meta_key):
+                        data[meta_key] = previous[meta_key]
             spec = model(**data)
             out[spec.name] = spec       # append-only: later roots may add, never silently drop
 

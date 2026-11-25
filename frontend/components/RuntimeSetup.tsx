@@ -526,7 +526,7 @@ function SetupWizard({registry, onChanged, onCreated, runtime, initialStep, choo
                 })
               }
             >
-              {t(preview ? "Close preview" : "Open camera preview")}
+              {preview ? t("Close preview") : t("Open camera preview")}
             </button>
             <label className="flex items-start gap-2 text-sm">
               <input
