@@ -22,6 +22,8 @@ import type { AgentConnection, ControlState } from "@/lib/projects";
 import {
   computeDriveArgs,
   detectControllers,
+  extractMeasuredArmState,
+  isTextEditableTarget,
   localizeError,
   resolveControlMode,
   type ControlMode,
@@ -38,14 +40,15 @@ import NavigationIcon from "./NavigationIcon";
 type Line = { kind: "ok" | "bad" | "info" | "progress"; text: string };
 type Group = { key: string; label: string; tools: ToolSheetEntry[] };
 
-function isEditableElement(target: EventTarget | null): boolean {
+function isEditableElement(target: EventTarget | null, key = ""): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  return (
-    tag === "INPUT" ||
-    tag === "TEXTAREA" ||
-    tag === "SELECT" ||
-    target.isContentEditable
+  return isTextEditableTarget(
+    {
+      tagName: target.tagName,
+      type: target instanceof HTMLInputElement ? target.type : undefined,
+      isContentEditable: target.isContentEditable,
+    },
+    key,
   );
 }
 
@@ -63,6 +66,7 @@ const KEY_TO_DIR: Record<string, DriveDirection> = {
 };
 
 export default function TeleopPanel({
+  inactive = false,
   session,
   projectMode,
   bodyNode,
@@ -74,6 +78,7 @@ export default function TeleopPanel({
   onOpenAgentTab,
   onChanged,
 }: {
+  inactive?: boolean;
   session: SessionSummary;
   projectMode: "sim" | "real";
   bodyNode: NodeInfo | null;
@@ -144,13 +149,10 @@ export default function TeleopPanel({
     ].filter((g) => g.tools.length > 0);
   }, [tools, t]);
 
-  const jointKeys = useMemo(() => {
-    const j = percState?.joints_deg;
-    if (j && typeof j === "object" && !Array.isArray(j)) {
-      return Object.keys(j as Record<string, unknown>);
-    }
-    return [];
-  }, [percState?.joints_deg]);
+  const jointKeys = useMemo(
+    () => extractMeasuredArmState(percState, detected.jointRack?.schemaJointNames ?? []).jointNames,
+    [percState, detected.jointRack?.schemaJointNames],
+  );
 
   const runTool = useCallback(
     async (name: string, rawArgs: Record<string, unknown>) => {
@@ -231,6 +233,11 @@ export default function TeleopPanel({
                 role="radio"
                 aria-checked={active}
                 disabled={disabled}
+                title={
+                  id === "agent" && pairedAgents.length === 0 && !active
+                    ? t("Pair an agent with project control permission in the Agent tab first")
+                    : undefined
+                }
                 className={`control-mode-btn ${active ? `control-mode-btn-${id}` : ""}`}
                 onClick={() => {
                   if (id === "agent" && pairedAgents.length === 0) {
@@ -308,6 +315,8 @@ export default function TeleopPanel({
       {/* 1. Omnidirectional / Differential Drive Pad (Schema-detected via `drive_velocity`) */}
       {detected.driveVelocity && (
         <OmnidirectionalDrivePad
+          key={sessionId}
+          inactive={inactive}
           spec={detected.driveVelocity}
           sessionId={sessionId}
           manualArmed={manualArmed}
@@ -317,6 +326,7 @@ export default function TeleopPanel({
       {/* 2. Stride Pad (Schema-detected via `move_forward` + `turn_left` + `turn_right`) */}
       {detected.stride && (
         <StridePad
+          key={sessionId}
           spec={detected.stride}
           manualArmed={manualArmed}
           running={running}
@@ -328,6 +338,7 @@ export default function TeleopPanel({
       {/* 3. Joint & Gripper Rack (Schema-detected via `move_joints` / `set_gripper`) */}
       {detected.jointRack && (
         <JointGripperRack
+          key={sessionId}
           spec={detected.jointRack}
           percState={percState}
           manualArmed={manualArmed}
@@ -466,10 +477,12 @@ export default function TeleopPanel({
 // 1. Omnidirectional / Differential Drive Pad (Deadman Switch Protocol — BUG-11)
 // ============================================================================================
 function OmnidirectionalDrivePad({
+  inactive = false,
   spec,
   sessionId,
   manualArmed,
 }: {
+  inactive?: boolean;
   spec: DriveVelocitySpec;
   sessionId: string;
   manualArmed: boolean;
@@ -484,23 +497,24 @@ function OmnidirectionalDrivePad({
 
   const heldDirRef = useRef<DriveDirection | null>(null);
   const tokenRef = useRef(0);
+  const cancelInFlightRef = useRef<Promise<void>>(Promise.resolve());
   const speedRef = useRef(speedScale);
   speedRef.current = speedScale;
 
-  const cancelMotion = useCallback(async () => {
+  const cancelMotion = useCallback(() => {
     heldDirRef.current = null;
     tokenRef.current += 1;
     setActiveDir(null);
-    try {
-      await robotTaskOperation(sessionId, "cancel");
-    } catch {
-      /* ignore cancel error when already idle */
-    }
+    const p = robotTaskOperation(sessionId, "cancel")
+      .then(() => undefined)
+      .catch(() => undefined);
+    cancelInFlightRef.current = p;
+    return p;
   }, [sessionId]);
 
   const startDeadman = useCallback(
     (dir: DriveDirection) => {
-      if (!manualArmed) return;
+      if (!manualArmed || inactive) return;
       if (dir === "stop") {
         void cancelMotion();
         setStatusLine({ kind: "info", text: tRef.current("Stop requested") });
@@ -514,12 +528,16 @@ function OmnidirectionalDrivePad({
       setActiveDir(dir);
 
       const driveLoop = async () => {
+        // Wait for any prior release cancel to finish so a stale cancel can never kill this motion
+        await cancelInFlightRef.current;
+        if (heldDirRef.current !== dir || tokenRef.current !== myToken) return;
         if (hadActive) {
           try {
             await robotTaskOperation(sessionId, "cancel");
           } catch {
             /* proceed */
           }
+          if (heldDirRef.current !== dir || tokenRef.current !== myToken) return;
         }
         while (heldDirRef.current === dir && tokenRef.current === myToken) {
           const startedAt = performance.now();
@@ -568,18 +586,18 @@ function OmnidirectionalDrivePad({
 
       void driveLoop();
     },
-    [manualArmed, cancelMotion, sessionId, spec],
+    [manualArmed, inactive, cancelMotion, sessionId, spec],
   );
 
-  // Auto-disable keyboard and cancel active drive whenever disarmed
+  // Auto-disable keyboard and cancel active drive whenever disarmed OR Workbench becomes hidden/inactive
   useEffect(() => {
-    if (!manualArmed) {
+    if (!manualArmed || inactive) {
       setKeyboardEnabled(false);
       if (heldDirRef.current !== null) {
         void cancelMotion();
       }
     }
-  }, [manualArmed, cancelMotion]);
+  }, [manualArmed, inactive, cancelMotion]);
 
   // Safety stop on window blur, visibility hidden, or unmount
   useEffect(() => {
@@ -600,9 +618,9 @@ function OmnidirectionalDrivePad({
 
   // Keyboard WASD / QE + Space deadman binding
   useEffect(() => {
-    if (!keyboardEnabled || !manualArmed) return;
+    if (!keyboardEnabled || !manualArmed || inactive) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isEditableElement(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isEditableElement(e.target, e.key) || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.code === "Space") {
         e.preventDefault();
         void cancelMotion();
@@ -627,7 +645,7 @@ function OmnidirectionalDrivePad({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
     };
-  }, [keyboardEnabled, manualArmed, startDeadman, cancelMotion]);
+  }, [keyboardEnabled, manualArmed, inactive, startDeadman, cancelMotion]);
 
   const bindPointer = (dir: DriveDirection) => ({
     onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => {
@@ -658,8 +676,12 @@ function OmnidirectionalDrivePad({
           <input
             type="checkbox"
             checked={keyboardEnabled}
-            disabled={!manualArmed}
-            onChange={(e) => setKeyboardEnabled(e.target.checked)}
+            disabled={!manualArmed || inactive}
+            onChange={(e) => {
+              const next = e.target.checked;
+              setKeyboardEnabled(next);
+              if (next) e.currentTarget.blur();
+            }}
           />
           <span>{t("Keyboard (WASD/QE)")}</span>
         </label>
@@ -917,36 +939,15 @@ function JointGripperRack({
 }) {
   const { t } = useI18n();
 
-  const measuredJoints = useMemo(() => {
-    const raw = percState?.joints_deg;
-    const out: Record<string, number> = {};
-    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
-      for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-        if (typeof v === "number" && Number.isFinite(v)) out[k] = Math.round(v * 10) / 10;
-      }
-    }
-    return out;
-  }, [percState?.joints_deg]);
+  const armState = useMemo(
+    () => extractMeasuredArmState(percState, spec.schemaJointNames),
+    [percState, spec.schemaJointNames],
+  );
+  const measuredJoints = armState.joints;
+  const limitsDeg = armState.limits;
+  const measuredGripper = armState.gripperPercent;
+  const jointNames = armState.jointNames;
 
-  const limitsDeg = useMemo(() => {
-    const raw = percState?.limits_deg;
-    const out: Record<string, [number, number]> = {};
-    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
-      for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-        if (Array.isArray(v) && v.length === 2 && typeof v[0] === "number" && typeof v[1] === "number") {
-          out[k] = [v[0], v[1]];
-        }
-      }
-    }
-    return out;
-  }, [percState?.limits_deg]);
-
-  const measuredGripper =
-    typeof percState?.gripper_percent === "number" && Number.isFinite(percState.gripper_percent)
-      ? Math.round(percState.gripper_percent)
-      : null;
-
-  const jointNames = useMemo(() => Object.keys(measuredJoints), [measuredJoints]);
   const [targets, setTargets] = useState<Record<string, number>>({});
   const [duration, setDuration] = useState(spec.durationDefault);
   const [gripperVal, setGripperVal] = useState<number>(50);
@@ -955,7 +956,7 @@ function JointGripperRack({
 
   // Initialize sliders once live perception arrives (without stomping operator edits)
   useEffect(() => {
-    if (!initializedJointsRef.current && jointNames.length > 0) {
+    if (!initializedJointsRef.current && Object.keys(measuredJoints).length > 0) {
       setTargets(measuredJoints);
       initializedJointsRef.current = true;
     }
@@ -980,14 +981,34 @@ function JointGripperRack({
     if (manualArmed && !running) {
       if (spec.nudgeTool) {
         void onRun("nudge", { joint: name, delta_deg: delta });
+      } else if (spec.nudgeJointsTool) {
+        void onRun("nudge_joints", {
+          targets: { [name]: delta },
+          duration_s: Math.max(spec.durationMin, Math.min(duration, 1.0)),
+        });
       } else if (spec.moveJointsTool) {
-        void onRun("move_joints", { targets: { [name]: nextVal }, duration_s: Math.min(duration, 1.0) });
+        void onRun("move_joints", {
+          targets: { [name]: nextVal },
+          duration_s: Math.max(spec.durationMin, Math.min(duration, 1.0)),
+        });
       }
     }
   }
 
+  function runGripper(percent: number) {
+    const args: Record<string, unknown> = { percent };
+    if (spec.setGripperHasDuration) {
+      args.duration_s = spec.setGripperDurationDefault;
+    }
+    void onRun("set_gripper", args);
+  }
+
   const recentLine =
-    lines.move_joints?.[0] || lines.nudge?.[0] || lines.set_gripper?.[0] || null;
+    lines.move_joints?.[0] ||
+    lines.nudge?.[0] ||
+    lines.nudge_joints?.[0] ||
+    lines.set_gripper?.[0] ||
+    null;
 
   return (
     <section className="teleop-card space-y-3" aria-label={t("Joint and gripper controls")}>
@@ -1127,7 +1148,7 @@ function JointGripperRack({
               disabled={!manualArmed || !!running}
               onClick={() => {
                 setGripperVal(0);
-                void onRun("set_gripper", { percent: 0 });
+                runGripper(0);
               }}
             >
               {t("Close (0%)")}
@@ -1136,7 +1157,7 @@ function JointGripperRack({
               type="button"
               className="nerv-control nerv-primary action action-xs"
               disabled={!manualArmed || !!running}
-              onClick={() => void onRun("set_gripper", { percent: Math.round(gripperVal) })}
+              onClick={() => runGripper(Math.round(gripperVal))}
             >
               {t("Set {pct}%", { pct: Math.round(gripperVal) })}
             </button>
@@ -1146,7 +1167,7 @@ function JointGripperRack({
               disabled={!manualArmed || !!running}
               onClick={() => {
                 setGripperVal(100);
-                void onRun("set_gripper", { percent: 100 });
+                runGripper(100);
               }}
             >
               {t("Open (100%)")}

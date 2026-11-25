@@ -16,6 +16,7 @@ import {
 } from "@/lib/projects";
 import { getSceneState } from "@/lib/world-explore";
 import {
+  canAgentControlProject,
   formatSupervisionStatus,
   localizeError,
   resolveControlMode,
@@ -34,6 +35,7 @@ import NavigationIcon from "./NavigationIcon";
 export type InspectorTab = "control" | "env" | "agent";
 
 export default function WorkbenchInspector({
+  inactive = false,
   open,
   activeTab,
   onSelectTab,
@@ -57,9 +59,11 @@ export default function WorkbenchInspector({
   onConfigureHardware,
   onSwitchToReal,
   onSwitchToSim,
+  onProjectChanged,
   onChanged,
   onAgentsChanged,
 }: {
+  inactive?: boolean;
   open: boolean;
   activeTab: InspectorTab;
   onSelectTab: (tab: InspectorTab) => void;
@@ -83,6 +87,7 @@ export default function WorkbenchInspector({
   onConfigureHardware: (robotName: string) => void;
   onSwitchToReal: () => void;
   onSwitchToSim: () => void;
+  onProjectChanged?: (p: Project) => void;
   onChanged: () => void;
   onAgentsChanged: () => void;
 }) {
@@ -145,8 +150,8 @@ export default function WorkbenchInspector({
   }, []);
 
   const controlAgents = useMemo(
-    () => pairedAgents.filter((a) => !a.revoked && a.permissions.includes("control")),
-    [pairedAgents],
+    () => pairedAgents.filter((a) => canAgentControlProject(a, project.id)),
+    [pairedAgents, project.id],
   );
 
   useEffect(() => {
@@ -286,6 +291,7 @@ export default function WorkbenchInspector({
         {/* TAB 1: Control */}
         {activeTab === "control" && (
           <TeleopPanel
+            inactive={inactive}
             session={session}
             projectMode={project.mode}
             bodyNode={bodyNode}
@@ -306,6 +312,8 @@ export default function WorkbenchInspector({
               session={session}
               worldInstanceId={worldInstanceId}
               isMultiRobot={isMultiRobot}
+              isSingleNode={Boolean(worldSpec?.single_node)}
+              onProjectChanged={onProjectChanged}
               onChanged={onChanged}
             />
 
@@ -531,12 +539,14 @@ export default function WorkbenchInspector({
                           type="button"
                           className="nerv-control nerv-primary action action-sm w-full"
                           disabled={
-                            modeBusy || !activeAgent.permissions.includes("control")
+                            modeBusy || !canAgentControlProject(activeAgent, project.id)
                           }
                           title={
                             !activeAgent.permissions.includes("control")
                               ? t("This agent has observe-only permission")
-                              : undefined
+                              : !activeAgent.projects.includes(project.id)
+                                ? t("This agent is paired to the shared world only. Pair it directly to this project to transfer control.")
+                                : undefined
                           }
                           onClick={async () => {
                             setAgentError("");

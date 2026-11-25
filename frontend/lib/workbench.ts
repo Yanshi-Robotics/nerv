@@ -2,7 +2,7 @@
 // schema-driven teleop controller detection, control mode resolution, and error localization.
 // Kept strictly free of React/DOM dependencies so Node unit tests can import it directly.
 import type { ChaseView, JsonSchema, SensorDecl, ToolSheetEntry } from "./api";
-import type { ControlState } from "./projects";
+import type { AgentConnection, ControlState } from "./projects";
 
 // ---- Camera filtering & alias ownership (C4, BUG-6, C10) ------------------------------------
 
@@ -242,13 +242,15 @@ export function extractTelemetry(state: Record<string, unknown> | null | undefin
     clearance = { frontConeM, minClearanceM, headingDeg };
   }
 
-  // 4. Joints: `joints_deg` (+ `limits_deg`) OR ROS 2 `joint_states.positions_rad` (rad -> deg)
+  // 4. Joints: `joints_deg` (+ `limits_deg`), real LeRobot `joint_positions` (`*.pos`),
+  // OR ROS 2 `joint_states.positions_rad` (rad -> deg)
   const joints: TelemetryJoint[] = [];
   const rawLimits = (
     state.limits_deg && typeof state.limits_deg === "object" && !Array.isArray(state.limits_deg)
       ? state.limits_deg
       : {}
   ) as Record<string, unknown>;
+  let gripperPercent = finiteNum(state.gripper_percent);
 
   if (state.joints_deg && typeof state.joints_deg === "object" && !Array.isArray(state.joints_deg)) {
     for (const [name, rawVal] of Object.entries(state.joints_deg as Record<string, unknown>)) {
@@ -260,6 +262,26 @@ export function extractTelemetry(state: Record<string, unknown> | null | undefin
           ? [Number(lim[0]), Number(lim[1])]
           : undefined;
       joints.push({ name, deg: Math.round(deg * 10) / 10, limits });
+    }
+  } else if (
+    state.joint_positions &&
+    typeof state.joint_positions === "object" &&
+    !Array.isArray(state.joint_positions)
+  ) {
+    for (const [rawKey, rawVal] of Object.entries(state.joint_positions as Record<string, unknown>)) {
+      const num = finiteNum(rawVal);
+      if (num === null) continue;
+      const name = rawKey.endsWith(".pos") ? rawKey.slice(0, -4) : rawKey;
+      if (name === "gripper") {
+        if (gripperPercent === null) gripperPercent = Math.round(num * 10) / 10;
+        continue;
+      }
+      const lim = rawLimits[name];
+      const limits: [number, number] | undefined =
+        Array.isArray(lim) && lim.length === 2 && finiteNum(lim[0]) !== null && finiteNum(lim[1]) !== null
+          ? [Number(lim[0]), Number(lim[1])]
+          : undefined;
+      joints.push({ name, deg: Math.round(num * 10) / 10, limits });
     }
   } else if (state.joint_states && typeof state.joint_states === "object" && !Array.isArray(state.joint_states)) {
     const js = state.joint_states as Record<string, unknown>;
@@ -274,8 +296,6 @@ export function extractTelemetry(state: Record<string, unknown> | null | undefin
       joints.push({ name, deg });
     }
   }
-
-  const gripperPercent = finiteNum(state.gripper_percent);
 
   // 5. IMU
   let imu: TelemetryImu | null = null;
@@ -391,14 +411,54 @@ export type StrideSpec = {
 export type JointRackSpec = {
   moveJointsTool: ToolSheetEntry | null;
   nudgeTool: ToolSheetEntry | null;
+  nudgeJointsTool: ToolSheetEntry | null;
   setGripperTool: ToolSheetEntry | null;
+  schemaJointNames: string[];
   durationMin: number;
   durationMax: number;
   durationDefault: number;
   nudgeStepDeg: number;
   gripperMin: number;
   gripperMax: number;
+  setGripperHasDuration: boolean;
+  setGripperDurationDefault: number;
 };
+
+export type MeasuredArmState = {
+  joints: Record<string, number>;
+  limits: Record<string, [number, number]>;
+  gripperPercent: number | null;
+  jointNames: string[];
+};
+
+/**
+ * Extract measured joint degrees, limits, and gripper percentage across all NERV arm runtimes:
+ * - Sim MuJoCo arm (`joints_deg`, `limits_deg`, `gripper_percent`)
+ * - Real LeRobot runtime (`joint_positions` with `*.pos` keys including `gripper.pos`)
+ * - ROS 2 runtime (`joint_states.positions_rad` converted to degrees)
+ */
+export function extractMeasuredArmState(
+  state: Record<string, unknown> | null | undefined,
+  schemaJointNames: readonly string[] = [],
+): MeasuredArmState {
+  const snap = extractTelemetry(state);
+  const joints: Record<string, number> = {};
+  const limits: Record<string, [number, number]> = {};
+  for (const j of snap.joints) {
+    joints[j.name] = j.deg;
+    if (j.limits) limits[j.name] = j.limits;
+  }
+  const jointNames =
+    schemaJointNames.length > 0
+      ? schemaJointNames.filter((name) => name in joints || Object.keys(joints).length === 0)
+      : Object.keys(joints);
+  return {
+    joints,
+    limits,
+    gripperPercent: snap.gripperPercent !== null ? Math.round(snap.gripperPercent) : null,
+    jointNames: jointNames.length > 0 ? jointNames : Object.keys(joints),
+  };
+}
 
 export type DetectedControllers = {
   driveVelocity: DriveVelocitySpec | null;
@@ -489,13 +549,16 @@ export function detectControllers(tools: readonly ToolSheetEntry[] | null | unde
     }
   }
 
-  // 3. Joint & Gripper Rack (`move_joints` / `set_gripper`)
+  // 3. Joint & Gripper Rack (`move_joints` / `nudge` / `nudge_joints` / `set_gripper`)
   const moveJointsTool = byName("move_joints");
   const nudgeTool = byName("nudge");
+  const nudgeJointsTool = byName("nudge_joints");
   const setGripperTool = byName("set_gripper");
   let jointRack: JointRackSpec | null = null;
   if (moveJointsTool || setGripperTool) {
-    const durProp = moveJointsTool?.parameters?.properties?.duration_s;
+    const durProp =
+      moveJointsTool?.parameters?.properties?.duration_s ??
+      nudgeJointsTool?.parameters?.properties?.duration_s;
     const [durationMin, durationMax] = numericBound(durProp, 0.3, 10);
     const rawDurDef = typeof durProp?.default === "number" ? durProp.default : 2.0;
     const durationDefault = Math.min(durationMax, Math.max(durationMin, rawDurDef));
@@ -506,17 +569,33 @@ export function detectControllers(tools: readonly ToolSheetEntry[] | null | unde
 
     const pctProp = setGripperTool?.parameters?.properties?.percent;
     const [gripperMin, gripperMax] = numericBound(pctProp, 0, 100);
+    const gripDurProp = setGripperTool?.parameters?.properties?.duration_s;
+    const setGripperHasDuration = Boolean(gripDurProp);
+    const [gripDurMin, gripDurMax] = setGripperHasDuration
+      ? numericBound(gripDurProp, 0.3, 10)
+      : [0.3, 10];
+    const setGripperDurationDefault = Math.min(
+      gripDurMax,
+      Math.max(gripDurMin, typeof gripDurProp?.default === "number" ? gripDurProp.default : 1.0),
+    );
+
+    const targetsProps = moveJointsTool?.parameters?.properties?.targets?.properties;
+    const schemaJointNames = targetsProps ? Object.keys(targetsProps) : [];
 
     jointRack = {
       moveJointsTool,
       nudgeTool,
+      nudgeJointsTool,
       setGripperTool,
+      schemaJointNames,
       durationMin,
       durationMax,
       durationDefault,
       nudgeStepDeg,
       gripperMin,
       gripperMax,
+      setGripperHasDuration,
+      setGripperDurationDefault,
     };
   }
 
@@ -623,6 +702,89 @@ export function formatSupervisionStatus(
   };
 }
 
+// ---- Readiness, Agent Permissions, Conflict Extraction, & Keyboard Safety Helpers -----------
+
+/**
+ * Codes emitted by `GET /api/projects/{pid}` (`projects.readiness()`) that only reflect
+ * unlaunched/stopped runtime lifecycle state for `POST /runs`, NOT blockers for `POST /launch`.
+ */
+const LAUNCH_RESOLVABLE_READINESS_CODES = new Set([
+  "simulation_resource_required",
+  "world_unavailable",
+  "runtime_unavailable",
+]);
+
+export type ReadinessIssue = { code: string; reason?: string; destination: string };
+
+/** Keep only structural readiness issues that actually prevent `POST /api/projects/{pid}/launch`. */
+export function filterLaunchBlockingIssues(
+  issues: readonly ReadinessIssue[] | null | undefined,
+): ReadinessIssue[] {
+  if (!Array.isArray(issues)) return [];
+  return issues.filter((issue) => issue && !LAUNCH_RESOLVABLE_READINESS_CODES.has(issue.code));
+}
+
+/** True iff an agent connection is allowed by `AgentGateway.set_control` to take control of `projectId`. */
+export function canAgentControlProject(
+  agent: Pick<AgentConnection, "revoked" | "permissions" | "projects"> | null | undefined,
+  projectId: string,
+): boolean {
+  if (!agent || agent.revoked || !projectId) return false;
+  return (
+    Array.isArray(agent.permissions) &&
+    agent.permissions.includes("control") &&
+    Array.isArray(agent.projects) &&
+    agent.projects.includes(projectId)
+  );
+}
+
+/** Extract `world_instance_id` from a 409 `single_active_world_conflict` API error payload (top-level or nested `detail`). */
+export function extractConflictWorldId(err: unknown): string {
+  if (!err || typeof err !== "object") return "";
+  const payload = (err as { payload?: Record<string, unknown> }).payload;
+  if (!payload || typeof payload !== "object") return "";
+  if (typeof payload.world_instance_id === "string") return payload.world_instance_id;
+  const nested = payload.detail;
+  if (nested && typeof nested === "object" && typeof (nested as Record<string, unknown>).world_instance_id === "string") {
+    return (nested as Record<string, string>).world_instance_id;
+  }
+  return "";
+}
+
+const NON_TEXT_INPUT_TYPES = new Set([
+  "checkbox",
+  "radio",
+  "button",
+  "submit",
+  "reset",
+  "image",
+  "file",
+  "color",
+]);
+
+/**
+ * Returns true when keyboard focus is inside a text-entry control (`<textarea>`, `<select>`,
+ * `contenteditable`, or text/number `<input>`), or a range slider for arrow keys.
+ * Deliberately returns false for `<input type="checkbox">` so clicking the Keyboard (WASD/QE)
+ * toggle never swallows subsequent drive keys.
+ */
+export function isTextEditableTarget(
+  target: { tagName?: string; type?: string; isContentEditable?: boolean } | null | undefined,
+  key = "",
+): boolean {
+  if (!target || typeof target !== "object") return false;
+  const tag = typeof target.tagName === "string" ? target.tagName.toUpperCase() : "";
+  if (tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable) return true;
+  if (tag === "INPUT") {
+    const inputType = typeof target.type === "string" ? target.type.toLowerCase() : "text";
+    if (inputType === "range") {
+      return key.toLowerCase().startsWith("arrow");
+    }
+    return !NON_TEXT_INPUT_TYPES.has(inputType);
+  }
+  return false;
+}
+
 // ---- Error localization helper (no raw English dumps for known backend codes) ---------------
 
 export function localizeError(
@@ -652,8 +814,20 @@ export function localizeError(
   if (raw.includes("End the previous Run before reconnecting")) {
     return t("End the previous run before reconnecting the device.");
   }
+  if (raw.includes("End the Run before disconnecting its device")) {
+    return t("End the active run before disconnecting the device.");
+  }
   if (raw.includes("Registered device is already attached to another Robot")) {
     return t("This physical robot is already attached to another active project.");
+  }
+  if (raw.includes("Selected connection does not have project control permission")) {
+    return t("This agent is not authorized to control this project. Pair it directly to this project with control permission.");
+  }
+  if (raw.includes("Per-robot reset is not supported in a shared multi-robot world")) {
+    return t("Per-robot reset is not supported in a shared multi-robot world. Stop and restart the world instance instead.");
+  }
+  if (raw.includes("Project revision mismatch") || raw.includes("expected_revision")) {
+    return t("Project configuration changed concurrently. Please try again.");
   }
   return raw;
 }

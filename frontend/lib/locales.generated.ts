@@ -1706,7 +1706,13 @@ export const LOCALES: Record<string, Locale> = {
       "Set traffic light": "Set traffic light",
       "Set junction sign": "Set junction sign",
       "Live": "Live",
-      "Waiting…": "Waiting…"
+      "Waiting…": "Waiting…",
+      "Pair an agent with project control permission in the Agent tab first": "Pair an agent with project control permission in the Agent tab first",
+      "This agent is paired to the shared world only. Pair it directly to this project to transfer control.": "This agent is paired to the shared world only. Pair it directly to this project to transfer control.",
+      "End the active run before disconnecting the device.": "End the active run before disconnecting the device.",
+      "This agent is not authorized to control this project. Pair it directly to this project with control permission.": "This agent is not authorized to control this project. Pair it directly to this project with control permission.",
+      "Per-robot reset is not supported in a shared multi-robot world. Stop and restart the world instance instead.": "Per-robot reset is not supported in a shared multi-robot world. Stop and restart the world instance instead.",
+      "Project configuration changed concurrently. Please try again.": "Project configuration changed concurrently. Please try again."
     }
   },
   "zh": {
@@ -3396,7 +3402,13 @@ export const LOCALES: Record<string, Locale> = {
       "Set traffic light": "切换红绿灯",
       "Set junction sign": "切换路口路牌",
       "Live": "在线",
-      "Waiting…": "等待中…"
+      "Waiting…": "等待中…",
+      "Pair an agent with project control permission in the Agent tab first": "请先在「智能体」页签配对拥有当前项目控制权限的智能体",
+      "This agent is paired to the shared world only. Pair it directly to this project to transfer control.": "该智能体仅配对到共享世界，请直接配对到当前项目后再移交控制权。",
+      "End the active run before disconnecting the device.": "断开实体设备前，请先结束当前正在进行的运行。",
+      "This agent is not authorized to control this project. Pair it directly to this project with control permission.": "该智能体没有当前项目的控制权限，请直接将其配对到当前项目并授予控制权限。",
+      "Per-robot reset is not supported in a shared multi-robot world. Stop and restart the world instance instead.": "多机共享世界不支持单机复位，请先停止并重启整个世界实例。",
+      "Project configuration changed concurrently. Please try again.": "项目配置已被并发修改，请稍后重试。"
     }
   }
 };

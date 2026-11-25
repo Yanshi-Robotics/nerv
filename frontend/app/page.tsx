@@ -358,6 +358,7 @@ export default function ConsoleApp() {
                 projects={projects}
                 registry={registry}
                 sessions={sessions}
+                worldInstances={worldInstances}
                 onOpenProject={openProject}
                 onNewProject={() => openNewProjectModal()}
                 onRefresh={refresh}

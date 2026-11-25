@@ -165,7 +165,7 @@ export function NodeTrust({
         <div className="mt-3 space-y-3">
           {changes.length > 0 && (
             <div>
-              <div className="text-xs font-medium text-amber-300">{t("What changed")}</div>
+              <div className="text-xs font-medium state-text-warn">{t("What changed")}</div>
               <ul className="mt-1 space-y-0.5">
                 {changes.map((c, i) => (
                   <li key={i} className="text-xs text-neutral-300">· {c}</li>
@@ -183,7 +183,7 @@ export function NodeTrust({
                 <div key={tool.name} className="rounded border border-neutral-800 bg-neutral-950 p-2">
                   <div className="text-xs">
                     <span className="font-mono text-neutral-200">{tool.name}</span>{" "}
-                    <span className={tool.kind === "read" || tool.kind === "judge" ? "text-neutral-500" : "text-amber-400"}>
+                    <span className={tool.kind === "read" || tool.kind === "judge" ? "text-neutral-500" : "state-text-warn"}>
                       [{tool.kind}] {tool.kind === "read" || tool.kind === "judge" ? t("read-only") : t("acts on the body / the world")}
                     </span>
                   </div>
@@ -192,8 +192,8 @@ export function NodeTrust({
                     {tool.description || t("(no description)")}
                   </p>
                   <details className="mt-0.5">
-                    <summary className="cursor-pointer text-[10px] text-neutral-600">{t("parameter schema")}</summary>
-                    <pre className="mt-1 overflow-x-auto rounded border border-neutral-800 bg-black/40 p-2 text-[10px] text-neutral-500">
+                    <summary className="cursor-pointer text-[10px] text-neutral-500">{t("parameter schema")}</summary>
+                    <pre className="mt-1 overflow-x-auto rounded border border-neutral-800 bg-neutral-900 p-2 text-[10px] text-neutral-300">
                       {JSON.stringify(tool.parameters ?? {}, null, 2)}
                     </pre>
                   </details>
@@ -223,7 +223,7 @@ export function NodeTrust({
           {needsApproval && node.online && (
             <div className="flex items-center gap-2">
               <button onClick={approve} disabled={busy || !node.online || !manifest?.hash}
-                className="nerv-control rounded nerv-warning bg-amber-700 px-3 py-1 text-xs text-white hover:bg-amber-600">
+                className="nerv-control nerv-warning action action-sm">
                 {busy ? t("Working…") : state === "changed" ? t("Allow updated capabilities") : t("Allow access")}
               </button>
               <span className="text-[11px] text-neutral-500">{t("Only approve nodes you trust")}</span>
@@ -232,7 +232,7 @@ export function NodeTrust({
         </div>
       )}
 
-      {note && <div className="mt-2 text-xs text-green-400">{note}</div>}
+      {note && <div className="mt-2 text-xs state-text-live">{note}</div>}
       {err && <div className="mt-2 text-xs text-[var(--control-danger-text)]">{err}</div>}
     </div>
   );

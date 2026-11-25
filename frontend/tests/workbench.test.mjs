@@ -2,15 +2,20 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   buildRobotCameraSet,
+  canAgentControlProject,
   clampChaseView,
   classifyLidarDistance,
   computeDriveArgs,
   detectControllers,
+  extractConflictWorldId,
+  extractMeasuredArmState,
   extractTelemetry,
   filterCameraSensors,
+  filterLaunchBlockingIssues,
   formatSupervisionStatus,
   isCameraSensor,
   isRobotOwnedCamera,
+  isTextEditableTarget,
   localizeError,
   orderCameraSensors,
   resolveControlMode,
@@ -337,4 +342,139 @@ test("control mode, supervision liveness, chase view bounds, and error localizat
   assert.match(conflictMsg, /already running/i);
   const closeMsg = localizeError(new Error("Confirm device disconnect before another preparation"), t);
   assert.match(closeMsg, /Retry safe disconnect/i);
+});
+
+// ---- Real-Backend Readiness, Real LeRobot Arm State, Agent Scope, & Keyboard Focus ---------
+
+test("filterLaunchBlockingIssues ignores launch-resolvable lifecycle states and keeps structural errors", () => {
+  const unlaunchedIssues = [
+    { code: "simulation_resource_required", destination: "worlds" },
+    { code: "world_unavailable", destination: "worlds" },
+    { code: "runtime_unavailable", destination: "robots" },
+  ];
+  assert.deepEqual(filterLaunchBlockingIssues(unlaunchedIssues), []);
+
+  const mixed = [
+    ...unlaunchedIssues,
+    { code: "robot_missing", destination: "robots" },
+    { code: "incompatible_world", destination: "worlds" },
+  ];
+  assert.deepEqual(
+    filterLaunchBlockingIssues(mixed).map((i) => i.code),
+    ["robot_missing", "incompatible_world"],
+  );
+  assert.deepEqual(filterLaunchBlockingIssues(undefined), []);
+});
+
+test("extractTelemetry, extractMeasuredArmState, and detectControllers support real LeRobot joint_positions and duration_s", () => {
+  const realState = {
+    prepared: true,
+    joint_positions: {
+      "shoulder_pan.pos": 15.24,
+      "shoulder_lift.pos": -20.0,
+      "elbow_flex.pos": 35.5,
+      "gripper.pos": 62.4,
+    },
+    frame_seq: 10,
+    instance_id: "ep_real",
+  };
+  const snap = extractTelemetry(realState);
+  assert.deepEqual(snap.joints, [
+    { name: "shoulder_pan", deg: 15.2, limits: undefined },
+    { name: "shoulder_lift", deg: -20, limits: undefined },
+    { name: "elbow_flex", deg: 35.5, limits: undefined },
+  ]);
+  assert.equal(snap.gripperPercent, 62.4);
+
+  const arm = extractMeasuredArmState(realState, ["shoulder_pan", "shoulder_lift", "elbow_flex"]);
+  assert.deepEqual(arm.joints, { shoulder_pan: 15.2, shoulder_lift: -20, elbow_flex: 35.5 });
+  assert.equal(arm.gripperPercent, 62);
+  assert.deepEqual(arm.jointNames, ["shoulder_pan", "shoulder_lift", "elbow_flex"]);
+
+  const realTools = [
+    {
+      domain: "robot_actions",
+      name: "move_joints",
+      kind: "primitive",
+      origin: "body",
+      node: "body:real",
+      description: "",
+      parameters: {
+        properties: {
+          targets: {
+            type: "object",
+            properties: { shoulder_pan: { type: "number" }, elbow_flex: { type: "number" } },
+          },
+          duration_s: { type: "number", minimum: 0.3, maximum: 10 },
+        },
+      },
+    },
+    {
+      domain: "robot_actions",
+      name: "nudge_joints",
+      kind: "primitive",
+      origin: "body",
+      node: "body:real",
+      description: "",
+      parameters: {
+        properties: {
+          targets: { type: "object" },
+          duration_s: { type: "number", minimum: 0.3, maximum: 10 },
+        },
+      },
+    },
+    {
+      domain: "robot_actions",
+      name: "set_gripper",
+      kind: "primitive",
+      origin: "body",
+      node: "body:real",
+      description: "",
+      parameters: {
+        properties: {
+          percent: { type: "number", minimum: 0, maximum: 100 },
+          duration_s: { type: "number", minimum: 0.3, maximum: 10 },
+        },
+      },
+    },
+  ];
+  const detected = detectControllers(realTools);
+  assert.ok(detected.jointRack);
+  assert.ok(detected.jointRack.nudgeJointsTool);
+  assert.equal(detected.jointRack.setGripperHasDuration, true);
+  assert.equal(detected.jointRack.setGripperDurationDefault, 1.0);
+  assert.deepEqual(detected.jointRack.schemaJointNames, ["shoulder_pan", "elbow_flex"]);
+});
+
+test("canAgentControlProject, extractConflictWorldId, and isTextEditableTarget enforce exact safety bounds", () => {
+  assert.equal(
+    canAgentControlProject({ revoked: false, permissions: ["observe", "control"], projects: ["p1"] }, "p1"),
+    true,
+  );
+  // World-grant-only agent cannot be handed direct project control
+  assert.equal(
+    canAgentControlProject({ revoked: false, permissions: ["observe", "control"], projects: [] }, "p1"),
+    false,
+  );
+  assert.equal(
+    canAgentControlProject({ revoked: false, permissions: ["observe"], projects: ["p1"] }, "p1"),
+    false,
+  );
+  assert.equal(
+    canAgentControlProject({ revoked: true, permissions: ["observe", "control"], projects: ["p1"] }, "p1"),
+    false,
+  );
+
+  assert.equal(extractConflictWorldId({ payload: { world_instance_id: "wi_1" } }), "wi_1");
+  assert.equal(extractConflictWorldId({ payload: { detail: { world_instance_id: "wi_2" } } }), "wi_2");
+  assert.equal(extractConflictWorldId({}), "");
+
+  // Checkbox must NOT swallow WASD; text/number/textarea/select MUST block WASD
+  assert.equal(isTextEditableTarget({ tagName: "INPUT", type: "checkbox" }, "w"), false);
+  assert.equal(isTextEditableTarget({ tagName: "INPUT", type: "text" }, "w"), true);
+  assert.equal(isTextEditableTarget({ tagName: "INPUT", type: "number" }, "w"), true);
+  assert.equal(isTextEditableTarget({ tagName: "TEXTAREA" }, "w"), true);
+  assert.equal(isTextEditableTarget({ tagName: "SELECT" }, "w"), true);
+  assert.equal(isTextEditableTarget({ tagName: "INPUT", type: "range" }, "w"), false);
+  assert.equal(isTextEditableTarget({ tagName: "INPUT", type: "range" }, "ArrowLeft"), true);
 });

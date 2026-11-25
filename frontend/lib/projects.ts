@@ -290,11 +290,19 @@ export const addRobotToWorld = (
     session: SessionSummary | null;
   }>(`world-instances/${encodeURIComponent(wid)}/robots`, "POST", body);
 
+export type ReconfigureWorldResult = {
+  ok: boolean;
+  world: WorldInstance;
+  project: Project;
+  run: ProjectRun;
+  session: SessionSummary;
+};
+
 export const reconfigureWorld = (
   wid: string,
   world_configuration: Record<string, unknown>,
 ) =>
-  projectRequest<WorldInstance>(
+  projectRequest<ReconfigureWorldResult>(
     `world-instances/${encodeURIComponent(wid)}/reconfigure`,
     "POST",
     { world_configuration },
