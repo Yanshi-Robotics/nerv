@@ -21,8 +21,20 @@ export class ProjectApiError extends Error {
 export type ProjectLayout = {
   primary?: string;
   hidden?: string[];
+  pipCollapsed?: boolean;
   monitorSize?: string;
   dock?: string;
+};
+
+export type ControlState = {
+  accepting?: boolean;
+  owner_id?: string | null;
+  owner?: { kind?: string; id?: string } | null;
+  control_generation?: number;
+  supervision_state?: "confirmed" | "expired" | "not_confirmed";
+  last_observation_at?: number | null;
+  last_acknowledged_at?: number | null;
+  supervision?: { acknowledged_at?: number; expires_at?: number; task_id?: string } | null;
 };
 
 export type ProjectRun = {
@@ -46,6 +58,14 @@ export type RobotResource = {
   status: string;
   client_id?: string;
   shared_world: boolean;
+  runtime_epoch?: string;
+  runtime_attachment?: {
+    id?: string;
+    generation?: number;
+    profile_id?: string;
+    status?: string;
+    epoch?: string;
+  };
 };
 
 export type WorldRosterEntry = {

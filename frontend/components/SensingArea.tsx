@@ -1,63 +1,67 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-
-import { useI18n } from "@/lib/i18n";
-
-import { ToolboxSlot } from "./OperatorToolbox";
-import RobotActivity from "./RobotActivity";
-import { type Project, type ProjectLayout, saveProjectLayout } from "@/lib/projects";
-
-
-
 import {
-  getPerception,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
+import {
   DEFAULT_CHASE_VIEW,
+  POLL_PERCEIVE_MS,
+  getPerception,
   getWorldSensors,
   setWorldChaseView,
-  type ChaseView,
-  type SensorDecl,
-  POLL_PERCEIVE_MS,
   worldCameraStreamUrl,
+  type ChaseView,
   type NodeInfo,
   type Perception,
+  type SensorDecl,
   type SessionSummary,
 } from "@/lib/api";
+import {
+  saveProjectLayout,
+  type Project,
+  type ProjectLayout,
+} from "@/lib/projects";
+import {
+  CHASE_PRESETS,
+  buildRobotCameraSet,
+  clampChaseView,
+  filterCameraSensors,
+  isRobotOwnedCamera,
+  localizeError,
+  orderCameraSensors,
+} from "@/lib/workbench";
+import { useI18n } from "@/lib/i18n";
+import NavigationIcon from "./NavigationIcon";
 
-// 中间区：可选视图，多选，按会话记在 localStorage 里。
-//   observation   大脑看到的：GET /api/perceive 的结果，每一路一格、带名字。这就是下一回合送进模型的东西。
-//   body          身体节点的连续视频（MJPEG /stream）——给人看的，大脑一回合只拿一张快照。
-//   world         世界节点的追拍相机（/stream）——上帝视角，**大脑从来看不到**，标题必须写明。
-//   cam:<name>    Named simulation cameras; robot profile mappings determine sensor ownership.
-// 默认勾 observation + body。
-type ViewId = string;
-const VIEW_OBSERVATION: ViewId = "observation";
-const VIEW_BODY: ViewId = "body";
-const VIEW_WORLD: ViewId = "world";
+const VIEW_WORLD = "world";
 const CAM_VIEW_PREFIX = "cam:";
-const DEFAULT_VIEWS: ViewId[] = [VIEW_OBSERVATION, VIEW_BODY, VIEW_WORLD];
-const viewsKey = (sid: string) => `nerv-views:${sid}`;
+const RUNTIME_VIEW_PREFIX = "runtime:";
+const OBS_VIEW_PREFIX = "obs:";
+const CHASE_THROTTLE_MS = 66;
 
-function readViews(sid: string): ViewId[] {
-  try {
-    const raw = localStorage.getItem(viewsKey(sid));
-    if (raw) {
-      const arr = JSON.parse(raw);
-      if (Array.isArray(arr)) return arr.filter((x) => typeof x === "string");
-    }
-  } catch {
-    /* 读不了就用默认 */
-  }
-  return DEFAULT_VIEWS;
-}
+type CameraTile = {
+  id: string;
+  label: string;
+  operatorOnly: boolean;
+  isChase?: boolean;
+  streamUrl: string | null;
+  dataUrl?: string;
+  missingText: string;
+};
 
 export default function SensingArea({
   session,
   bodyNode,
   worldNode,
   robotSensors = [],
-  onStateChanged,
   project,
   onLayoutSaved,
+  onPerception,
 }: {
   session: SessionSummary | null;
   project?: Project;
@@ -65,107 +69,97 @@ export default function SensingArea({
   bodyNode: NodeInfo | null;
   worldNode: NodeInfo | null;
   robotSensors?: SensorDecl[];
-  onStateChanged?: () => void;
+  onPerception?: (perc: Perception | null) => void;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
+  const onPerceptionRef = useRef(onPerception);
+  onPerceptionRef.current = onPerception;
   const [perc, setPerc] = useState<Perception | null>(null);
-  const [err, setErr] = useState("");
-  const [live, setLive] = useState(true); // 自动刷新开关；真机上每次 perceive 都是一次真实采样，所以能关
-  const [busy, setBusy] = useState(false);
-  const [nonce, setNonce] = useState(0); // 视频流重连
-  const [views, setViews] = useState<ViewId[]>(DEFAULT_VIEWS);
+  const [percErr, setPercErr] = useState("");
+  const [percBusy, setPercBusy] = useState(false);
+  const [livePerc, setLivePerc] = useState(true);
+  const [nonce, setNonce] = useState(0);
   const [worldSensors, setWorldSensors] = useState<string[]>([]);
-  const [expanded, setExpanded] = useState<ViewId | null>(null); // 放大到整块中间区的那一格
+  const [camerasOpen, setCamerasOpen] = useState(false);
+  const [snapshotOpen, setSnapshotOpen] = useState(false);
 
-  const [layout,setLayout] = useState<ProjectLayout>(project?.view_layout || {});
-  const [layoutError,setLayoutError] = useState("");
-  const layoutProject=useRef(project);
-  const layoutSaves=useRef<Promise<void>>(Promise.resolve());
-  useEffect(()=>{
-    if(!project || project.id!==layoutProject.current?.id || project.revision>=(layoutProject.current?.revision||0)){
-      layoutProject.current=project;
+  const [layout, setLayout] = useState<ProjectLayout>(project?.view_layout || {});
+  const [layoutError, setLayoutError] = useState("");
+  const layoutProject = useRef(project);
+  const layoutSaves = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    if (
+      !project ||
+      project.id !== layoutProject.current?.id ||
+      project.revision >= (layoutProject.current?.revision || 0)
+    ) {
+      layoutProject.current = project;
       setLayout(project?.view_layout || {});
     }
-  },[project?.id,project?.revision]);
-  function changeLayout(patch:Partial<ProjectLayout>) {
-    if (!project) return;
-    const id=project.id;
-    layoutSaves.current=layoutSaves.current.then(async()=>{
-      const current=layoutProject.current;
-      if(!current || current.id!==id)return;
-      const next={...current.view_layout,...patch};
-      try {
-        const saved=await saveProjectLayout(id,current.revision,next);
-        if(layoutProject.current?.id!==id)return;
-        layoutProject.current=saved;
-        setLayout(saved.view_layout||next);setLayoutError("");onLayoutSaved?.(saved);
-      }catch(e){setLayoutError((e as Error).message);}
-    });
-  }
+  }, [project?.id, project?.revision]);
+
+  const changeLayout = useCallback(
+    (patch: Partial<ProjectLayout>) => {
+      setLayout((prev) => ({ ...prev, ...patch }));
+      if (!project) return;
+      const id = project.id;
+      layoutSaves.current = layoutSaves.current.then(async () => {
+        const current = layoutProject.current;
+        if (!current || current.id !== id) return;
+        const next: ProjectLayout = { ...current.view_layout, ...patch };
+        try {
+          const saved = await saveProjectLayout(id, current.revision, next);
+          if (layoutProject.current?.id !== id) return;
+          layoutProject.current = saved;
+          setLayout(saved.view_layout || next);
+          setLayoutError("");
+          onLayoutSaved?.(saved);
+        } catch (e) {
+          setLayoutError(localizeError(e, tRef.current));
+        }
+      });
+    },
+    [project, onLayoutSaved],
+  );
+
   const sid = session?.id ?? "";
   const hasBody = !!session?.body;
   const active = session?.status === "active";
   const bodyOnline = active && !!bodyNode?.online;
   const worldOnline = active && !!worldNode?.online;
   const worldUrl = worldNode?.url ?? "";
-  // 追拍相机的手动视角。住在这一层而不是瓦片里：放大瓦片会重挂子组件，视角不该因此跳回去；
-  // 但把第三人称视图关掉再打开、或换会话，就要回到默认——那是有意的。
-  const [chase, setChase] = useState<ChaseView>(DEFAULT_CHASE_VIEW);
-  const chaseOpen = views.includes(VIEW_WORLD);
-  useEffect(() => {
-    if (!chaseOpen) setChase(DEFAULT_CHASE_VIEW);
-  }, [chaseOpen, session?.id]);
-  // 每次视角变化只发一条小请求给世界节点，视频流保持连着，画面在几帧内滑过去；
-  // 视图关掉时发一次默认值，所以世界那边也不会记住上次的角度。
-  useEffect(() => {
-    if (!worldUrl || !worldOnline) return;
-    setWorldChaseView(worldUrl, chaseOpen ? chase : DEFAULT_CHASE_VIEW).catch(() => {});
-  }, [chase, chaseOpen, worldUrl, worldOnline]);
 
-  // 视图选择按会话持久化
-  useEffect(() => {
-    if (!sid) return;
-    setViews(session?.mode === "real" ? [VIEW_OBSERVATION] : readViews(sid));
-    setExpanded(null);
-  }, [sid]);
-  const toggleView = (id: ViewId) =>
-    setViews((cur) => {
-      const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
-      try {
-        localStorage.setItem(viewsKey(sid), JSON.stringify(next));
-      } catch {
-        /* 存不了也照样切 */
-      }
-      return next;
-    });
-
-  // 大脑看到的
-  const load = useCallback(async () => {
+  // ---- Perception polling (shared with TelemetryHudStrip & Agent Snapshot modal) ----
+  const loadPerception = useCallback(async () => {
     if (!sid || !hasBody || !active) return;
-    setBusy(true);
+    setPercBusy(true);
     try {
-      setPerc(await getPerception(sid));
-      setErr("");
+      const next = await getPerception(sid);
+      setPerc(next);
+      onPerceptionRef.current?.(next);
+      setPercErr("");
     } catch (e) {
-      setPerc(null);
-      setErr((e as Error).message);
+      setPercErr(localizeError(e, tRef.current));
+    } finally {
+      setPercBusy(false);
     }
-    setBusy(false);
   }, [sid, hasBody, active]);
 
-  const wantObservation = views.includes(VIEW_OBSERVATION);
   useEffect(() => {
     setPerc(null);
-    setErr("");
-    if (!sid || !hasBody || !active || !wantObservation) return;
-    load();
-    if (!live || !active) return;
-    const id = setInterval(load, POLL_PERCEIVE_MS);
-    return () => clearInterval(id);
-  }, [sid, hasBody, live, active, load, wantObservation]);
+    onPerceptionRef.current?.(null);
+    setPercErr("");
+    if (!sid || !hasBody || !active) return;
+    void loadPerception();
+    if (!livePerc) return;
+    const timer = setInterval(() => void loadPerception(), POLL_PERCEIVE_MS);
+    return () => clearInterval(timer);
+  }, [sid, hasBody, active, livePerc, loadPerception]);
 
-  // 世界节点的相机清单：直接问节点 GET <worldurl>/sensors；问不到（节点的 CORS 白名单默认只有
-  // 开发端口 :8100，网页由 `nerv serve` 端出来时源不在里面）就退回 /api/nodes 已经转述的同一份清单。
+  // ---- World sensors list (strictly filtered to `camera:*` below) ----
   const relayed = worldNode?.sensors;
   useEffect(() => {
     if (!worldUrl || !worldOnline) {
@@ -174,328 +168,623 @@ export default function SensingArea({
     }
     let gone = false;
     getWorldSensors(worldUrl)
-      .then((s) => !gone && setWorldSensors(s))
-      .catch(() => !gone && setWorldSensors(relayed ?? []));
+      .then((s) => !gone && setWorldSensors(filterCameraSensors(s)))
+      .catch(() => !gone && setWorldSensors(filterCameraSensors(relayed ?? [])));
     return () => {
       gone = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [worldUrl, worldOnline, (relayed ?? []).join("|")]);
 
-  useEffect(() => {
-    if (!sid || !worldSensors.length || localStorage.getItem(viewsKey(sid))) return;
-    setViews([VIEW_WORLD,...worldSensors.map(name => CAM_VIEW_PREFIX + name)]);
-  }, [sid, worldSensors.join("|")]);
+  // ---- Camera ownership (both `sensor.name` and `camera:<sensor.camera>`) ----
+  const robotCameraSet = useMemo(() => buildRobotCameraSet(robotSensors), [robotSensors]);
 
-  // Camera ownership and order come from the robot profile, never camera-name guesses.
-  const robotCameras = useMemo(() => robotSensors.map(sensor =>
-    sensor.camera ? `camera:${sensor.camera.replace(/^camera:/, "")}` : sensor.name), [robotSensors]);
-
-  // 可选的视图清单
-  const chips = useMemo(() => {
-    const out: { id: ViewId; label: string; title?: string; group: "robot" | "third" }[] = [
-      { id: VIEW_OBSERVATION, label: t("Observation"), title: t("what the brain sees — one snapshot per turn"), group: "robot" },
-      { id: VIEW_BODY, label: t("Body live"), title: t("the body's own camera, continuous — for you, not the brain"), group: "robot" },
-    ];
-    if (session?.world) {
-      out.push({ id: VIEW_WORLD, label: t("World chase (operator only)"), title: t("the brain never sees this"), group: "third" });
-      for (const s of worldSensors) out.push({ id: CAM_VIEW_PREFIX + s, label: s, group: robotCameras.includes(s) ? "robot" : "third" });
-    }
-    return out;
-  }, [session?.world, worldSensors, robotCameras, t]);
-
-  // 选中的视图 → 一格格瓦片
-  const tiles = useMemo(() => {
+  // ---- Build tiles (strictly `camera:*` streams in BOTH sim and real modes — C4 / BUG-6) ----
+  const tiles = useMemo<CameraTile[]>(() => {
     if (!session || !hasBody || !active) return [];
-    const out: { id: ViewId; label: string; sub?: string; operatorOnly?: boolean; muted?: boolean; body: ReactNode }[] = [];
+    const out: CameraTile[] = [];
+
     if (session.mode === "real" && bodyNode) {
-      for (const name of bodyNode.sensors ?? []) out.push({id: `runtime:${name}`, label: name, sub: t("Live sensor"), body: <Stream nonce={nonce} url={bodyOnline ? `${bodyNode.url}/streams/${encodeURIComponent(name)}` : null} alt={name} missing={t("No fresh camera frame")} />});
-    }
-    for (const v of views) {
-      if (v === VIEW_OBSERVATION) {
-        const images = perc?.images ?? [];
-        if (!perc || images.length === 0) {
-          out.push({
-            id: v,
-            label: t("Observation"),
-            sub: t("what the brain sees"),
-            body: (
-              <span className="p-4 text-[11px] text-neutral-500">
-                {perc ? t("(no images in this observation — the body declares no camera and no ambient stream was selected)") : err ? "" : t("Perceiving…")}
-              </span>
-            ),
-          });
-        } else {
-          for (const im of images)
-            out.push({
-              id: `${v}/${im.name}`,
-              label: `${t("Observation")} · ${im.name}`,
-              sub: t("what the brain sees"),
-              // eslint-disable-next-line @next/next/no-img-element
-              body: <img src={`data:image/png;base64,${im.b64}`} alt={im.name} className="max-h-full max-w-full object-contain" />,
-            });
-        }
-      } else if (v === VIEW_BODY) {
+      const realCams = orderCameraSensors(
+        filterCameraSensors(bodyNode.sensors),
+        robotSensors,
+      );
+      for (const name of realCams) {
         out.push({
-          id: v,
-          label: t("Body live"),
-          sub: t("what the body's own camera is streaming; the brain gets one snapshot per turn, not this"),
-          body: (
-            <Stream nonce={nonce} url={bodyOnline && bodyNode ? `${bodyNode.url}/stream` : null} alt={t("Body live")}
-              missing={bodyNode ? t("body node offline") : t("body node not launched")} />
-          ),
-        });
-      } else if (v === VIEW_WORLD) {
-        if (!session.world) continue;
-        out.push({
-          id: v,
-          label: t("World chase (operator only)"),
-          operatorOnly: true,
-          muted: true,
-          body: (
-            <div className="relative flex h-full w-full items-center justify-center">
-              <Stream nonce={nonce} url={worldOnline && worldNode ? `${worldNode.url}/stream` : null} alt={t("World chase (operator only)")}
-                missing={worldNode ? t("world node offline") : t("world node not launched")} muted />
-            </div>
-          ),
-        });
-      } else if (v.startsWith(CAM_VIEW_PREFIX)) {
-        const name = v.slice(CAM_VIEW_PREFIX.length);
-        if (worldOnline && !worldSensors.includes(name)) continue; // Preserve offline camera tiles and their error state.
-        out.push({
-          id: v,
+          id: `${RUNTIME_VIEW_PREFIX}${name}`,
           label: name,
-          operatorOnly: !robotCameras.includes(name),
-          body: (
-            <Stream nonce={nonce} url={worldOnline && worldNode ? worldCameraStreamUrl(worldNode.url, name) : null} alt={name}
-              missing={worldNode ? t("world node offline") : t("world node not launched")} />
-          ),
+          operatorOnly: false,
+          streamUrl: bodyOnline ? `${bodyNode.url}/streams/${encodeURIComponent(name)}` : null,
+          missingText: t("No fresh camera frame"),
+        });
+      }
+      // Graceful fallback when a real runtime publishes images via /api/perceive without /streams/*
+      if (out.length === 0 && perc?.images?.length) {
+        for (const img of perc.images) {
+          out.push({
+            id: `${OBS_VIEW_PREFIX}${img.name}`,
+            label: img.name,
+            operatorOnly: false,
+            streamUrl: null,
+            dataUrl: `data:image/png;base64,${img.b64}`,
+            missingText: t("No fresh camera frame"),
+          });
+        }
+      }
+      return out;
+    }
+
+    // Simulation mode: robot cameras + ambient `camera:*` + Chase operator view
+    if (session.world) {
+      const simCams = orderCameraSensors(worldSensors, robotSensors);
+      for (const name of simCams) {
+        out.push({
+          id: `${CAM_VIEW_PREFIX}${name}`,
+          label: name,
+          operatorOnly: !isRobotOwnedCamera(name, robotCameraSet),
+          streamUrl: worldOnline && worldNode ? worldCameraStreamUrl(worldNode.url, name) : null,
+          missingText: worldNode ? t("World node offline") : t("World node not launched"),
+        });
+      }
+      out.push({
+        id: VIEW_WORLD,
+        label: t("Chase camera"),
+        operatorOnly: true,
+        isChase: true,
+        streamUrl: worldOnline && worldNode ? `${worldNode.url}/stream` : null,
+        missingText: worldNode ? t("World node offline") : t("World node not launched"),
+      });
+    } else if (bodyNode) {
+      const bodyCams = orderCameraSensors(filterCameraSensors(bodyNode.sensors), robotSensors);
+      for (const name of bodyCams) {
+        out.push({
+          id: `${RUNTIME_VIEW_PREFIX}${name}`,
+          label: name,
+          operatorOnly: false,
+          streamUrl: bodyOnline ? `${bodyNode.url}/streams/${encodeURIComponent(name)}` : null,
+          missingText: t("Body node offline"),
         });
       }
     }
-    return out.sort((a, b) => {
-      const rank = (tile: typeof a) => tile.operatorOnly ? Number.MAX_SAFE_INTEGER
-        : tile.id.startsWith(CAM_VIEW_PREFIX) ? robotCameras.indexOf(tile.id.slice(CAM_VIEW_PREFIX.length)) : -1;
-      return rank(a) - rank(b);
-    });
-  }, [robotCameras, session, hasBody, active, views, perc, err, bodyNode, worldNode, bodyOnline, worldOnline, worldSensors, nonce, t, chase]);
+    return out;
+  }, [
+    session,
+    hasBody,
+    active,
+    bodyNode,
+    bodyOnline,
+    worldNode,
+    worldOnline,
+    worldSensors,
+    robotSensors,
+    robotCameraSet,
+    perc?.images,
+    lang,
+  ]);
 
-  // Esc 关掉放大的那一格
+  const hiddenSet = useMemo(() => new Set(layout.hidden ?? []), [layout.hidden]);
+  const primaryTile = useMemo(() => {
+    if (tiles.length === 0) return null;
+    const saved = layout.primary ? tiles.find((tile) => tile.id === layout.primary) : undefined;
+    if (saved) return saved;
+    if (session?.mode === "sim") {
+      return tiles.find((tile) => tile.id === VIEW_WORLD) ?? tiles[0];
+    }
+    return tiles[0];
+  }, [tiles, layout.primary, session?.mode]);
+
+  const pipTiles = useMemo(
+    () => tiles.filter((tile) => tile.id !== primaryTile?.id && !hiddenSet.has(tile.id)),
+    [tiles, primaryTile?.id, hiddenSet],
+  );
+  const pipCollapsed = Boolean(layout.pipCollapsed);
+
+  // ---- Chase camera orbit/zoom with ~66ms throttle (C3: POST /view on worldNode.url) ----
+  const [chase, setChase] = useState<ChaseView>(DEFAULT_CHASE_VIEW);
+  const chaseRef = useRef<ChaseView>(DEFAULT_CHASE_VIEW);
+  const lastSentRef = useRef<number>(0);
+  const pendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const dragOriginRef = useRef<{ x: number; y: number; view: ChaseView } | null>(null);
+  const stageCanvasRef = useRef<HTMLDivElement | null>(null);
+
+  const sendChaseThrottled = useCallback(
+    (nextView: ChaseView, immediate = false) => {
+      const clamped = clampChaseView(nextView);
+      chaseRef.current = clamped;
+      setChase(clamped);
+      if (!worldUrl || !worldOnline) return;
+
+      const dispatch = () => {
+        lastSentRef.current = performance.now();
+        if (pendingTimerRef.current) {
+          clearTimeout(pendingTimerRef.current);
+          pendingTimerRef.current = null;
+        }
+        setWorldChaseView(worldUrl, chaseRef.current).catch(() => {});
+      };
+
+      const elapsed = performance.now() - lastSentRef.current;
+      if (immediate || elapsed >= CHASE_THROTTLE_MS) {
+        dispatch();
+      } else if (!pendingTimerRef.current) {
+        pendingTimerRef.current = setTimeout(dispatch, CHASE_THROTTLE_MS - elapsed);
+      }
+    },
+    [worldUrl, worldOnline],
+  );
+
   useEffect(() => {
-    if (!expanded) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setExpanded(null);
+    chaseRef.current = DEFAULT_CHASE_VIEW;
+    setChase(DEFAULT_CHASE_VIEW);
+    return () => {
+      if (pendingTimerRef.current) {
+        clearTimeout(pendingTimerRef.current);
+        pendingTimerRef.current = null;
+      }
+    };
+  }, [sid]);
+
+  const isChasePrimary = Boolean(primaryTile?.isChase && worldOnline && worldNode);
+
+  // Non-passive wheel listener for smooth zoom without page scroll or passive warnings
+  useEffect(() => {
+    const el = stageCanvasRef.current;
+    if (!el || !isChasePrimary) return;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const factor = event.deltaY > 0 ? 1.12 : 1 / 1.12;
+      sendChaseThrottled({
+        ...chaseRef.current,
+        zoom: chaseRef.current.zoom * factor,
+      });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [isChasePrimary, sendChaseThrottled]);
+
+  function onStagePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
+    if (!isChasePrimary || e.button !== 0) return;
+    if ((e.target as HTMLElement).closest("button, [role='dialog'], .stage-floating-bar, .stage-pip-dock")) {
+      return;
+    }
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDragging(true);
+    dragOriginRef.current = { x: e.clientX, y: e.clientY, view: { ...chaseRef.current } };
+  }
+
+  function onStagePointerMove(e: ReactPointerEvent<HTMLDivElement>) {
+    if (!dragOriginRef.current) return;
+    const dx = e.clientX - dragOriginRef.current.x;
+    const dy = e.clientY - dragOriginRef.current.y;
+    const origin = dragOriginRef.current.view;
+    sendChaseThrottled({
+      zoom: origin.zoom,
+      yaw: origin.yaw + dx * 0.45,
+      pitch: origin.pitch - dy * 0.35,
+    });
+  }
+
+  function onStagePointerUp(e: ReactPointerEvent<HTMLDivElement>) {
+    if (!dragOriginRef.current) return;
+    dragOriginRef.current = null;
+    setDragging(false);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  }
+
+  // Close popovers/modals on Escape
+  useEffect(() => {
+    if (!camerasOpen && !snapshotOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setCamerasOpen(false);
+        setSnapshotOpen(false);
+      }
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [expanded]);
+  }, [camerasOpen, snapshotOpen]);
 
-  const primaryTile = tiles.find(tile=>tile.id===layout.primary) || (session?.mode==='sim' ? tiles.find(tile=>tile.id===VIEW_WORLD) : tiles.find(tile=>tile.id===`runtime:${robotSensors[0]?.name}`)) || tiles[0];
-  const monitors=tiles.filter(tile=>tile.id!==primaryTile?.id && !layout.hidden?.includes(tile.id));
-  const stateKeys = perc ? Object.keys(perc.state ?? {}) : [];
-  const expandedTile = expanded ? tiles.find((x) => x.id === expanded) ?? null : null;
+  function toggleTileVisible(tileId: string, visible: boolean) {
+    const nextHidden = visible
+      ? (layout.hidden ?? []).filter((id) => id !== tileId)
+      : [...new Set([...(layout.hidden ?? []), tileId])];
+    changeLayout({ hidden: nextHidden });
+  }
 
   if (!session || !hasBody) {
     return (
-      <section className="flex min-w-0 flex-col overflow-hidden p-6">
-        <div className="flex h-full items-center justify-center rounded-2xl border border-neutral-800 bg-neutral-900">
-          <span className="text-sm text-neutral-500">{t("No robot is bound to this run.")}</span>
-        </div>
+      <section className="stage-viewport stage-viewport-empty" aria-label={t("Camera stage")}>
+        <span className="muted text-sm">{t("No robot is bound to this run.")}</span>
       </section>
     );
   }
 
+  const isDefaultChase =
+    Math.abs(chase.zoom - DEFAULT_CHASE_VIEW.zoom) < 0.01 &&
+    Math.abs(chase.yaw - DEFAULT_CHASE_VIEW.yaw) < 0.5 &&
+    Math.abs(chase.pitch - DEFAULT_CHASE_VIEW.pitch) < 0.5;
+
   return (
-    <section className="world-sensing relative flex min-w-0 flex-col overflow-hidden">
-      <ToolboxSlot name="observation">
-        {project && <div className="monitor-settings">
-          <label className="form-label">{t("Monitor size")}<select className="nerv-input" value={layout.monitorSize||"medium"} onChange={e=>changeLayout({monitorSize:e.target.value})}><option value="small">{t("Small")}</option><option value="medium">{t("Medium")}</option><option value="large">{t("Large")}</option></select></label>
-          <label className="form-label">{t("Monitor position")}<select className="nerv-input" value={layout.dock||"left"} onChange={e=>changeLayout({dock:e.target.value})}><option value="left">{t("Left")}</option><option value="bottom">{t("Bottom")}</option></select></label>
-          {tiles.map(tile=><label key={tile.id} className="pairing-project"><input type="checkbox" checked={!layout.hidden?.includes(tile.id)} disabled={tile.id===primaryTile?.id} onChange={e=>changeLayout({hidden:e.target.checked?(layout.hidden||[]).filter(id=>id!==tile.id):[...(layout.hidden||[]),tile.id]})}/>{tile.label}</label>)}
-        </div>}
-        {worldOnline && worldNode && <ChaseControls view={chase} onChange={setChase} />}
-      {/* ---- 视图选择 ---- */}
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-neutral-800 bg-neutral-900/60 px-3 py-2">
-        <div className="flex flex-wrap items-center gap-3" role="group" aria-label={t("Views")}>
-        {([["robot", t("Robot's own view")], ["third", t("Third-person view")]] as const).map(([g, caption]) => {
-          const items = chips.filter((c) => c.group === g);
-          if (!items.length) return null;
-          return (
-            <div key={g} className="flex flex-wrap items-center gap-1.5" role="group" aria-label={caption}>
-              <span className="text-[10px] uppercase tracking-wide text-neutral-500">{caption}</span>
-              {items.map((c) => {
-                const on = views.includes(c.id);
-                return (
-                  <button key={c.id} onClick={() => toggleView(c.id)} aria-pressed={on} title={c.title}
-                    className={`nerv-control rounded-full border px-2.5 py-0.5 text-[11px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--control-focus)] ${
-                      on ? "nerv-selected" : "border-neutral-700 text-neutral-400 hover:border-neutral-500 hover:text-neutral-200"
-                    }`}>
-                    {c.label}
-                  </button>
-                );
-              })}
-            </div>
-          );
-        })}
-        </div>
-        <span className="ml-auto flex items-center gap-1.5">
-          {wantObservation && (
-            <>
-              <label className="flex items-center gap-1 text-[11px] text-neutral-400">
-                <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} />
-                {t("auto-refresh")}
-              </label>
-              <button onClick={load} disabled={busy || !active}
-                className="nerv-control rounded-md border border-neutral-700 bg-neutral-800 px-2 py-1 text-[11px] text-neutral-300 hover:bg-neutral-700">
-                {busy ? t("Perceiving…") : t("Perceive now")}
-              </button>
-            </>
-          )}
-          <button onClick={() => setNonce((n) => n + 1)} title={t("reconnect the video streams")}
-            className="nerv-control rounded border border-neutral-800 px-1.5 py-1 text-[10px] text-neutral-500 hover:text-neutral-300">
-            {t("reconnect")}
-          </button>
-        </span>
-      </div>
-
-      </ToolboxSlot>
-      {/* 中间区不滚动：几路视图就分几格，行列按数量算，图像按比例缩进格子里。
-          这样视频流重连、观察刷新都不会把页面拉回顶部。 */}
-      <RobotActivity session={session} onChanged={onStateChanged}>
-      <div className="world-camera-layout">
-        <div className="world-camera-caption" title={`${session.body} / ${session.world||""}`}>
-          {project?.name || session.body}
-          {session.sensors.length ? ` · ${t("ambient")}: ${session.sensors.join(", ")}` : ""}
-          {!active && <span className="ml-2 text-amber-400">{t("This run has ended. Recorded observations remain in project history.")}</span>}
-        </div>
-        {layoutError&&<p className="error-text world-layout-error" role="alert">{layoutError}</p>}
-        {wantObservation && err && (
-          <div className="rounded-lg border border-amber-700/60 bg-amber-950/30 p-3 text-xs text-amber-300">
-            {t("Could not perceive:")} {err}
-          </div>
-        )}
-
-        {tiles.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center rounded-2xl border border-dashed border-neutral-800 text-xs text-neutral-500">
-            {active ? session.world && !worldOnline ? t("World node unavailable. End this instance and create a new one.") : t("No view selected. Choose a camera in the toolbox.") : t("Open project history to view recorded observations.")}
-          </div>
+    <section
+      ref={stageCanvasRef}
+      className={`stage-viewport ${isChasePrimary ? (dragging ? "stage-chase-dragging" : "stage-chase-draggable") : ""}`}
+      aria-label={t("Camera stage")}
+      onPointerDown={onStagePointerDown}
+      onPointerMove={onStagePointerMove}
+      onPointerUp={onStagePointerUp}
+      onPointerCancel={onStagePointerUp}
+    >
+      {/* Primary Full-Viewport Camera (`object-fit: contain`, zero cropping) */}
+      <div className="stage-primary-frame">
+        {primaryTile ? (
+          <StreamFrame tile={primaryTile} nonce={nonce} />
         ) : (
-          <>
-            {primaryTile && <div className="world-primary-camera"><Tile label={primaryTile.label} operatorOnly={primaryTile.operatorOnly} sub={primaryTile.sub} onExpand={()=>setExpanded(primaryTile.id)} fill>{primaryTile.body}</Tile></div>}
-            <div className={`world-monitors monitor-${layout.monitorSize||"medium"} dock-${layout.dock||"left"}`}>
-              {monitors.map(tile=><div key={tile.id} className="world-monitor"><Tile label={tile.label} operatorOnly={tile.operatorOnly} sub={tile.sub} onExpand={()=>changeLayout({primary:tile.id})} fill>{tile.body}</Tile><button className="nerv-control monitor-hide" onClick={()=>changeLayout({hidden:[...(layout.hidden||[]),tile.id]})} aria-label={t("Hide monitor")} title={t("Hide monitor")}>×</button></div>)}
-            </div>
-          </>
+          <div className="stage-empty-placeholder">
+            <NavigationIcon name="world" className="h-7 w-7 opacity-40" />
+            <span>
+              {active
+                ? session.world && !worldOnline
+                  ? t("World node unavailable. Stop this instance and relaunch.")
+                  : t("Waiting for camera stream…")
+                : t("This run has ended. Open project history to review recorded logs.")}
+            </span>
+          </div>
         )}
-
-        <ToolboxSlot name="observation">        {wantObservation && perc && (
-          <details className="shrink-0 rounded-lg bg-neutral-900/60 text-xs">
-            <summary className="cursor-pointer px-3 py-1.5 text-neutral-400">
-              {t("state the brain is told")} · {stateKeys.length} {t("keys")}
-            </summary>
-            <pre className="max-h-40 overflow-auto px-3 pb-2 text-[10px] leading-relaxed text-neutral-500">
-              {JSON.stringify(perc.state ?? {}, null, 2)}
-            </pre>
-          </details>
-        )}</ToolboxSlot>
       </div>
 
-      </RobotActivity>
-      {/* ---- 放大：盖住整块中间区 ---- */}
-      {expandedTile && (
-        <div className="absolute inset-0 z-20 flex flex-col bg-neutral-950 p-3" role="dialog" aria-modal="true" aria-label={expandedTile.label}>
-          <Tile label={expandedTile.label} operatorOnly={expandedTile.operatorOnly} sub={expandedTile.sub} muted={expandedTile.muted} expanded onExpand={() => setExpanded(null)} fill>
-            {expandedTile.body}
-          </Tile>
+      {/* Top-Left Unambiguous Ownership Badge (C10) */}
+      {primaryTile && (
+        <div className="stage-floating-bar stage-badge-tl">
+          <span
+            className={`stage-ownership-pill ${
+              primaryTile.operatorOnly ? "stage-ownership-operator" : "stage-ownership-robot"
+            }`}
+          >
+            {primaryTile.operatorOnly ? (
+              <>
+                <span aria-hidden="true">👁</span>
+                <span>{t("Operator View · Agent cannot see")}</span>
+              </>
+            ) : (
+              <>
+                <span className="live-dot-emerald" aria-hidden="true" />
+                <span>{t("Robot Eyes · Sent to Agent")}</span>
+              </>
+            )}
+          </span>
+          <span className="stage-camera-name" title={primaryTile.label}>
+            {primaryTile.label}
+          </span>
+        </div>
+      )}
+
+      {/* Top-Right Chase Presets + Cameras Popover */}
+      <div className="stage-floating-bar stage-controls-tr">
+        {isChasePrimary && (
+          <div className="stage-chase-presets" role="group" aria-label={t("Chase camera presets")}>
+            <button
+              type="button"
+              className="nerv-control stage-pill-btn"
+              onClick={() => sendChaseThrottled(CHASE_PRESETS.behind, true)}
+              title={t("Behind view")}
+            >
+              {t("Behind")}
+            </button>
+            <button
+              type="button"
+              className="nerv-control stage-pill-btn"
+              onClick={() => sendChaseThrottled(CHASE_PRESETS.top, true)}
+              title={t("Top-down view")}
+            >
+              {t("Top")}
+            </button>
+            <button
+              type="button"
+              className="nerv-control stage-pill-btn"
+              onClick={() => sendChaseThrottled(CHASE_PRESETS.side, true)}
+              title={t("Side view")}
+            >
+              {t("Side")}
+            </button>
+            <button
+              type="button"
+              className="nerv-control stage-pill-btn"
+              disabled={isDefaultChase}
+              onClick={() => sendChaseThrottled(DEFAULT_CHASE_VIEW, true)}
+              title={t("Reset camera")}
+            >
+              ⟲ {t("Reset")}
+            </button>
+          </div>
+        )}
+
+        <div className="relative">
+          <button
+            type="button"
+            className={`nerv-control stage-pill-btn ${camerasOpen ? "nerv-selected" : ""}`}
+            aria-expanded={camerasOpen}
+            onClick={() => setCamerasOpen((v) => !v)}
+          >
+            {t("Cameras")} ▾
+          </button>
+
+          {camerasOpen && (
+            <div className="stage-cameras-popover" role="dialog" aria-label={t("Camera settings")}>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <strong className="text-xs">{t("Camera feeds")}</strong>
+                  <span className="text-[10px] text-neutral-400">
+                    {tiles.length} {t("streams")}
+                  </span>
+                </div>
+                <div className="space-y-1.5">
+                  {tiles.map((tile) => {
+                    const isPrimary = tile.id === primaryTile?.id;
+                    const visible = !hiddenSet.has(tile.id);
+                    return (
+                      <div key={tile.id} className="stage-camera-row">
+                        <label className="flex min-w-0 flex-1 items-center gap-2 text-xs cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={visible}
+                            disabled={isPrimary}
+                            onChange={(e) => toggleTileVisible(tile.id, e.target.checked)}
+                          />
+                          <span className="truncate" title={tile.label}>
+                            {tile.label}
+                          </span>
+                        </label>
+                        {isPrimary ? (
+                          <span className="state-pill state-pill-sim text-[10px]">{t("Primary")}</span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="nerv-control action action-xs"
+                            onClick={() => {
+                              changeLayout({
+                                primary: tile.id,
+                                hidden: (layout.hidden ?? []).filter((id) => id !== tile.id),
+                              });
+                              setCamerasOpen(false);
+                            }}
+                          >
+                            {t("Focus")}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                  {tiles.length === 0 && (
+                    <p className="text-xs text-neutral-400">{t("No camera streams detected.")}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="stage-popover-actions">
+                <button
+                  type="button"
+                  className="nerv-control action action-xs flex-1"
+                  onClick={() => {
+                    setNonce((n) => n + 1);
+                    setCamerasOpen(false);
+                  }}
+                >
+                  <NavigationIcon name="refresh" className="h-3.5 w-3.5" />
+                  {t("Reconnect streams")}
+                </button>
+                <button
+                  type="button"
+                  className="nerv-control nerv-primary action action-xs flex-1"
+                  onClick={() => {
+                    setCamerasOpen(false);
+                    setSnapshotOpen(true);
+                    void loadPerception();
+                  }}
+                >
+                  {t("Agent Snapshot")}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Subtle Chase Drag Hint */}
+      {isChasePrimary && (
+        <div className="stage-chase-hint" aria-hidden="true">
+          {t("Drag to orbit · Scroll to zoom")}
+        </div>
+      )}
+
+      {/* Layout Error Banner (non-blocking) */}
+      {layoutError && (
+        <div className="stage-floating-alert" role="alert">
+          {layoutError}
+        </div>
+      )}
+
+      {/* Bottom-Left Collapsible 4:3 PiP Strip (160x120) */}
+      {pipTiles.length > 0 && (
+        <div className="stage-pip-dock">
+          {!pipCollapsed && (
+            <div className="stage-pip-strip" role="list" aria-label={t("Secondary cameras")}>
+              {pipTiles.map((tile) => (
+                <button
+                  key={tile.id}
+                  type="button"
+                  role="listitem"
+                  className="stage-pip-card"
+                  title={t("Switch primary view to {name}", { name: tile.label })}
+                  onClick={() => changeLayout({ primary: tile.id })}
+                >
+                  <div className="stage-pip-media">
+                    <StreamFrame tile={tile} nonce={nonce} />
+                  </div>
+                  <div className="stage-pip-label">
+                    <span
+                      className={tile.operatorOnly ? "stage-pip-dot-op" : "live-dot-emerald"}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">{tile.label}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+          <button
+            type="button"
+            className="nerv-control stage-pill-btn stage-pip-toggle"
+            aria-expanded={!pipCollapsed}
+            onClick={() => changeLayout({ pipCollapsed: !pipCollapsed })}
+          >
+            {pipCollapsed
+              ? t("Show PiP ({count})", { count: pipTiles.length })
+              : t("Hide PiP")}
+          </button>
+        </div>
+      )}
+
+      {/* Agent Snapshot Modal: exact PNG images + JSON state from /api/perceive */}
+      {snapshotOpen && (
+        <div
+          className="nerv-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("Agent Snapshot")}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSnapshotOpen(false);
+          }}
+        >
+          <div className="nerv-modal nerv-modal-lg">
+            <header className="nerv-modal-header">
+              <div>
+                <h2>{t("Agent Snapshot")}</h2>
+                <p className="muted text-xs">
+                  {t(
+                    "Exact PNG observations and JSON state delivered to external agents via /api/perceive.",
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="nerv-control icon-button"
+                onClick={() => setSnapshotOpen(false)}
+                aria-label={t("Close")}
+              >
+                <NavigationIcon name="close" />
+              </button>
+            </header>
+
+            <div className="nerv-modal-body space-y-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="flex items-center gap-2 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={livePerc}
+                    onChange={(e) => setLivePerc(e.target.checked)}
+                  />
+                  {t("Auto-refresh telemetry")}
+                </label>
+                <button
+                  type="button"
+                  className="nerv-control action action-xs"
+                  disabled={percBusy || !active}
+                  onClick={() => void loadPerception()}
+                >
+                  {percBusy ? t("Refreshing…") : t("Capture Snapshot Now")}
+                </button>
+              </div>
+
+              {percErr && (
+                <p role="alert" className="error-text text-xs">
+                  {percErr}
+                </p>
+              )}
+
+              {perc?.images?.length ? (
+                <div className="snapshot-images-grid">
+                  {perc.images.map((im) => (
+                    <figure key={im.name} className="snapshot-image-card">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={`data:image/png;base64,${im.b64}`} alt={im.name} />
+                      <figcaption className="font-mono text-[11px]">{im.name}</figcaption>
+                    </figure>
+                  ))}
+                </div>
+              ) : (
+                <p className="muted text-xs">
+                  {perc
+                    ? t("No images in this observation snapshot.")
+                    : t("Loading observation snapshot…")}
+                </p>
+              )}
+
+              <div className="space-y-1.5">
+                <span className="inspector-label">{t("Observation JSON State")}</span>
+                <pre className="project-code max-h-64 overflow-auto font-mono text-[11px]">
+                  {JSON.stringify(perc?.state ?? {}, null, 2)}
+                </pre>
+              </div>
+            </div>
+
+            <footer className="nerv-modal-footer">
+              <button
+                type="button"
+                className="nerv-control nerv-primary action action-sm"
+                onClick={() => setSnapshotOpen(false)}
+              >
+                {t("Close")}
+              </button>
+            </footer>
+          </div>
         </div>
       )}
     </section>
   );
 }
 
-// 一格：标题 + 放大键 + 内容
-function Tile({ label, sub, operatorOnly = false, muted = false, expanded = false, fill = false, onExpand, children }: {
-  label: string; sub?: string; operatorOnly?: boolean; muted?: boolean; expanded?: boolean; fill?: boolean; onExpand: () => void; children: ReactNode;
-}) {
-  const { t } = useI18n();
-  return (
-    <div className={`flex min-w-0 flex-col gap-1 rounded-2xl border bg-neutral-900 p-2 ${muted ? "border-neutral-800/60" : "border-neutral-800"} ${fill ? "h-full" : ""}`}>
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className={`truncate text-[11px] ${muted ? "text-neutral-500" : "text-neutral-300"}`} title={label}>{label}</span>
-            {operatorOnly && <span className="shrink-0 rounded-full border border-[var(--control-focus)] bg-[var(--control-selected-bg)] px-2 text-[10px] text-[var(--control-selected-fg)]">{t("Operator view")}</span>}
-          </div>
-          {sub && <div className="truncate text-[10px] text-neutral-600">{sub}</div>}
-        </div>
-        <button onClick={onExpand} title={expanded ? t("Close (Esc)") : t("Expand")} aria-label={expanded ? t("Close (Esc)") : t("Expand")}
-          className="nerv-control flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-800 hover:text-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--control-focus)]"
-          autoFocus={expanded}>
-          {expanded ? <CloseIcon /> : <ExpandIcon />}
-        </button>
-      </div>
-      <div className={`flex items-center justify-center overflow-hidden rounded-xl bg-neutral-950 ${fill ? "min-h-0 flex-1" : "min-h-32 max-h-[46vh]"}`}>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-// 一路 MJPEG。<img> 加载失败 = 这个节点没有这路流（世界的 third_person 关着、真机没相机），
-// 不是故障——显示一句话，不盖告警。
-function Stream({ url, alt, missing, nonce, muted = false }: { url: string | null; alt: string; missing: string; nonce: number; muted?: boolean }) {
+function StreamFrame({
+  tile,
+  nonce,
+}: {
+  tile: CameraTile;
+  nonce: number;
+}): ReactNode {
   const { t } = useI18n();
   const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [url, nonce]);
-  if (url && !failed)
+  const src = tile.dataUrl || tile.streamUrl;
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src, nonce]);
+
+  if (tile.dataUrl) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img key={`${url}#${nonce}`} src={url} alt={alt} onError={() => setFailed(true)} className={`max-h-full max-w-full object-contain ${muted ? "opacity-80" : ""}`} />;
-  return <span className="p-4 text-[11px] text-neutral-600">{url ? t("(this node offers no video stream)") : missing}</span>;
-}
+    return <img src={tile.dataUrl} alt={tile.label} draggable={false} className="stage-media-img" />;
+  }
 
-// 几格视图排几列：1 格独占，2–4 格两列，再多三列；行数随之而来，每行等高。
-const GRID_TWO_COLUMNS_UP_TO = 4;
-function gridColumns(n: number): number {
-  return n <= 1 ? 1 : n <= GRID_TWO_COLUMNS_UP_TO ? 2 : 3;
-}
+  if (tile.streamUrl && !failed) {
+    const bustUrl = nonce > 0 ? `${tile.streamUrl}${tile.streamUrl.includes("?") ? "&" : "?"}_r=${nonce}` : tile.streamUrl;
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        key={`${tile.streamUrl}#${nonce}`}
+        src={bustUrl}
+        alt={tile.label}
+        draggable={false}
+        onError={() => setFailed(true)}
+        className="stage-media-img"
+      />
+    );
+  }
 
-// 追拍相机的手动视角条：拉远/拉近、左右旋、上下旋、恢复默认。每一步的量是定值，
-// 范围由世界节点夹住（它只认查询参数，什么都不记）。
-const CHASE_ZOOM_STEP = 1.25; // 每按一下距离 ×/÷ 这个倍数
-const CHASE_YAW_STEP = 15; // 每按一下绕身体转这么多度
-const CHASE_PITCH_STEP = 10; // 每按一下俯仰这么多度
-const CHASE_YAW_WRAP = 360;
-
-function ChaseControls({ view, onChange }: { view: ChaseView; onChange: (v: ChaseView) => void }) {
-  const { t } = useI18n();
-  const isDefault = view.zoom === DEFAULT_CHASE_VIEW.zoom && view.yaw === DEFAULT_CHASE_VIEW.yaw && view.pitch === DEFAULT_CHASE_VIEW.pitch;
-  const btn = "flex h-7 w-7 items-center justify-center rounded-md bg-neutral-900/80 text-[13px] text-neutral-300 backdrop-blur hover:bg-neutral-700 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--control-focus)] ";
-  const set = (patch: Partial<ChaseView>) => onChange({ ...view, ...patch });
   return (
-    <div className="flex flex-wrap items-center gap-1 rounded-lg border border-neutral-800 bg-neutral-950/60 p-1" role="group" aria-label={t("Adjust the chase camera")}>
-      <button className={`nerv-control ${btn}`} onClick={() => set({ zoom: view.zoom / CHASE_ZOOM_STEP })} title={t("Zoom in")} aria-label={t("Zoom in")}>＋</button>
-      <button className={`nerv-control ${btn}`} onClick={() => set({ zoom: view.zoom * CHASE_ZOOM_STEP })} title={t("Zoom out")} aria-label={t("Zoom out")}>－</button>
-      <span className="mx-0.5 h-4 w-px bg-neutral-700" />
-      <button className={`nerv-control ${btn}`} onClick={() => set({ yaw: (view.yaw - CHASE_YAW_STEP + CHASE_YAW_WRAP) % CHASE_YAW_WRAP })} title={t("Orbit left")} aria-label={t("Orbit left")}>◀</button>
-      <button className={`nerv-control ${btn}`} onClick={() => set({ yaw: (view.yaw + CHASE_YAW_STEP) % CHASE_YAW_WRAP })} title={t("Orbit right")} aria-label={t("Orbit right")}>▶</button>
-      <button className={`nerv-control ${btn}`} onClick={() => set({ pitch: view.pitch + CHASE_PITCH_STEP })} title={t("Tilt up")} aria-label={t("Tilt up")}>▲</button>
-      <button className={`nerv-control ${btn}`} onClick={() => set({ pitch: view.pitch - CHASE_PITCH_STEP })} title={t("Tilt down")} aria-label={t("Tilt down")}>▼</button>
-      <span className="mx-0.5 h-4 w-px bg-neutral-700" />
-      <button className={`nerv-control ${btn}`} onClick={() => onChange(DEFAULT_CHASE_VIEW)} disabled={isDefault} title={t("Default view")} aria-label={t("Default view")}>⟲</button>
+    <div className="stage-stream-fallback">
+      <span>{tile.streamUrl ? t("Camera feed unavailable") : tile.missingText}</span>
     </div>
-  );
-}
-
-function ExpandIcon() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
-    </svg>
-  );
-}
-
-function CloseIcon() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-      <path d="M6 6l12 12M18 6L6 18" />
-    </svg>
   );
 }

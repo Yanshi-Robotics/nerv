@@ -11,6 +11,7 @@ import {
   type SessionSummary,
 } from "@/lib/api";
 import {
+  isUserProject,
   listProjects,
   listWorldInstances,
   projectForSession,
@@ -30,7 +31,7 @@ import WorldsPage from "@/components/WorldsPage";
 import AgentConnections from "@/components/AgentConnections";
 import LibraryPage from "@/components/LibraryPage";
 import SettingsPage from "@/components/SettingsPage";
-import ProjectWorld from "@/components/ProjectWorld";
+import Workbench from "@/components/Workbench";
 import NewProjectModal, { type NewProjectPreset } from "@/components/NewProjectModal";
 
 const PRIMARY_TABS: readonly { id: string; match: string; label: string; icon: NavigationIconName }[] = [
@@ -189,6 +190,25 @@ export default function ConsoleApp() {
     );
   }
 
+  function handleSwitchModeProject(targetMode: "sim" | "real", robotName: string) {
+    const existing = projects.find(
+      (p) => isUserProject(p) && p.robot === robotName && p.mode === targetMode,
+    );
+    if (existing) {
+      void openProject(existing.id);
+      return;
+    }
+    const compatSim =
+      targetMode === "sim"
+        ? registry?.worlds.find(
+            (w) =>
+              w.kind === "sim" &&
+              registry.matrix.some((m) => m.body === robotName && m.world === w.name && m.ok),
+          )?.name
+        : "real-world";
+    openNewProjectModal({ robot: robotName, world: compatSim });
+  }
+
   const topSection = route.startsWith("project/") ? "projects" : route;
   const isSettingsActive = topSection.startsWith("settings/");
 
@@ -208,16 +228,24 @@ export default function ConsoleApp() {
       )}
 
       {currentProject && (
-        <ProjectWorld
+        <Workbench
           inactive={consoleOpen}
           key={currentProject.id}
           project={currentProject}
           session={activeSession}
           nodes={nodes}
           registry={registry}
+          projects={projects}
+          worldInstances={worldInstances}
+          channel={channel}
           refresh={refresh}
           onConsole={() => navigate("projects")}
           onNavigate={navigate}
+          onConfigureHardware={(robotName) => {
+            setShowroomRobot(robotName);
+            navigate("robots");
+          }}
+          onSwitchModeProject={handleSwitchModeProject}
           onProjectChanged={handleProjectUpdated}
         />
       )}
