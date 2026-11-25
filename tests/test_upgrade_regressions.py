@@ -130,11 +130,24 @@ def test_delayed_control_claim_cannot_replace_new_generation():
 
 
 def test_installed_package_versions_match_source():
-    from importlib.metadata import requires, version
+    from importlib.metadata import PackageNotFoundError, requires, version
+    from pathlib import Path
+    import tomllib
+    import nerv
     from nerv import __version__
     assert version("nerv") == __version__
     # Host UI/provider releases do not change the independently installed wire SDK.
     dependency = f"nerv-runtime-sdk=={version('nerv-runtime-sdk')}"
     assert dependency in requires("nerv")
     assert dependency in requires("nerv-runtime-lerobot")
-    assert dependency in requires("nerv-runtime-ros2")
+    try:
+        assert dependency in requires("nerv-runtime-ros2")
+    except PackageNotFoundError:
+        # Older host builders (<0.9.5) do not install nerv-runtime-ros2 into the
+        # host validation venv; fall back to checking the packaged source manifest.
+        ros2_manifest = Path(nerv.__file__).resolve().parents[2] / "packages/nerv-runtime-ros2/pyproject.toml"
+        if not ros2_manifest.is_file():
+            raise
+        project = tomllib.loads(ros2_manifest.read_text(encoding="utf-8"))["project"]
+        assert project["version"] == __version__
+        assert dependency in project["dependencies"]
