@@ -84,15 +84,15 @@ def bundle(output=None):
     canonical_wheel(OUT / docopt, OUT / docopt)
     names["docopt"] = docopt
     products = {
-        "host": {"label": "NERV", "packages": [sdk, host], "extras": {host: "[platform]"}, "files": [sdk, host]},
+        "host": {"label": "NERV", "packages": [sdk, host], "files": [sdk, host]},
         "lerobot0.6.1": {"label": "SO-101 / LeRobot", "provider": "lerobot0.6.1", "packages": [sdk, device], "files": [sdk, device, motor_driver], "verify_module": "nerv_runtime_lerobot.install_check"},
         "lerobot0.6.1-smolvla": {"label": "SO-101 / LeRobot + SmolVLA", "provider": "lerobot0.6.1", "packages": [sdk, device], "extras": {device: "[smolvla]"}, "files": [sdk, device, motor_driver, docopt], "verify_module": "nerv_runtime_lerobot.smolvla_install_check"},
-        "so101-sim": {"label": "SO-101 Simulation", "provider": "so101-sim", "packages": [sdk, host, ros2], "extras": {host: "[sim]"}, "archive": archive.name, "files": [sdk, host, ros2, archive.name]},
+        "so101-sim": {"label": "Simulation Engine", "provider": "so101-sim", "packages": [sdk, host, ros2], "extras": {host: "[sim]"}, "archive": archive.name, "files": [sdk, host, ros2, archive.name]},
     }
     # Re-resolve only when explicitly requested; normal rebuilds preserve the
     # reviewed dependency versions while refreshing hashes of our own wheels.
     import subprocess
-    for product, lockname, requirement in (("host", "host", f"nerv[platform]=={__version__}"),
+    for product, lockname, requirement in (("host", "host", f"nerv=={__version__}"),
             ("so101-sim", "sim", f"nerv[sim]=={__version__}\nnerv-runtime-ros2=={versions['nerv_runtime_ros2']}"),
             ("lerobot0.6.1", "real", f"nerv-runtime-lerobot=={versions['nerv_runtime_lerobot']}"),
             ("lerobot0.6.1-smolvla", "real-smolvla", f"nerv-runtime-lerobot[smolvla]=={versions['nerv_runtime_lerobot']}")):

@@ -40,6 +40,17 @@ def dump(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
 
 
+def resolve_g1_policy_dir(policy_dir: Path | None, source_home: str) -> Path:
+    if policy_dir is not None:
+        return policy_dir.expanduser().resolve()
+    override = os.environ.get("NERV_G1_POLICY_DIR", "").strip()
+    if override:
+        return Path(override).expanduser().resolve()
+    from nerv.motion_policies import selected_binding
+    record = selected_binding(source_home, "g1-29dof-turn", "humanoid", "unitree/g1/dof29")
+    return Path(record["path"]).resolve()
+
+
 def execute(args):
     import numpy as np
 
@@ -51,6 +62,7 @@ def execute(args):
     from tools.benchmark_residences import LocalBus
 
     root, output = args.repository_root, args.output
+    policy_dir = resolve_g1_policy_dir(args.policy_dir, args.source_home)
     started = time.monotonic()
     deadline = started + args.limit_seconds
     expired = threading.Event()
@@ -70,23 +82,29 @@ def execute(args):
         initial_pose="Normal reset before each case; no pose writes or pinning during actions",
         limit_seconds=args.limit_seconds,
         source_sha256={
-            str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
-            for path in (
-                Path(__file__).resolve(),
-                root / "src/nerv/world/mujoco_node.py",
-                root / "src/nerv/world/clearance.py",
-                root / "src/nerv/body/families/humanoid.py",
-                root / "bodies/humanoid-unitree-g1/body.yaml",
-                root / "policies/g1-29dof-turn/policy.onnx",
-                root / "policies/g1-29dof-turn/contract.json",
-                root / "nerv-assets/build/apt-g1.xml",
-            )
+            **{
+                str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
+                for path in (
+                    Path(__file__).resolve(),
+                    root / "src/nerv/world/mujoco_node.py",
+                    root / "src/nerv/world/clearance.py",
+                    root / "src/nerv/body/families/humanoid.py",
+                    root / "bodies/humanoid-unitree-g1/body.yaml",
+                    root / "nerv-assets/build/apt-g1.xml",
+                )
+            },
+            "policy/policy.onnx": hashlib.sha256((policy_dir / "policy.onnx").read_bytes()).hexdigest(),
+            "policy/contract.json": hashlib.sha256((policy_dir / "contract.json").read_bytes()).hexdigest(),
         },
+        policy_dir=str(policy_dir),
         world_source_hash=source_hash(source_files("apt")),
         cases=[],
     )
     reg = Registry()
     world, spec = reg.world("apt"), reg.body("humanoid-unitree-g1")
+    spec.policy_error = ""
+    for skill in spec.skills.values():
+        skill.policy = str(policy_dir)
     sim = WorldSim(
         str(Path(world.assets_root) / world.supports[spec.name]),
         physics=world.physics,
@@ -498,8 +516,10 @@ def main():
         default="geometry-clear",
         help="Measured body-envelope clearance, or the rejected original initial point",
     )
+    parser.add_argument("--policy-dir", type=Path, default=None, help="Managed G1 policy directory override")
     args = parser.parse_args()
     args.repository_root = ROOT
+    args.source_home = os.environ.get("NERV_HOME") or str(Path.home() / ".nerv")
     args.output = args.output.resolve()
     if args.output.exists():
         parser.error("Use a new output directory to preserve earlier failures and evidence")

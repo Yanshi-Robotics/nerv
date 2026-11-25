@@ -5,10 +5,8 @@ journal remains the single execution history; each run pins a project revision.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
-import shutil
 import tempfile
 import threading
 import time
@@ -92,17 +90,15 @@ class ProjectStore:
         projects = [self.get(p.parent.name) for p in self.root.glob("*/project.json")]
         return sorted(projects, key=lambda p: p["last_opened_at"], reverse=True)
 
-    def create(self, payload, *, project_id=None, legacy_session=None):
+    def create(self, payload, *, project_id=None):
         parsed = ProjectInput.model_validate(payload)
-        value = (parsed if legacy_session else parsed.checked()).model_dump()
+        value = parsed.checked().model_dump()
         with self.lock:
             pid = _id(project_id or "p_" + uuid.uuid4().hex)
             if (self.root / pid / "project.json").exists():
                 raise ValueError("Project already exists")
             now = time.time()
             value.update(id=pid, revision=1, created_at=now, updated_at=now, last_opened_at=now)
-            if legacy_session:
-                value["legacy_session"] = legacy_session
             _write(self.root / pid / "revisions/1.json", value)
             _write(self.root / pid / "project.json", value)
             return value
@@ -143,99 +139,8 @@ class ProjectStore:
             _write(self.root / _id(project_id) / "runs" / (_id(run["id"]) + ".json"), run)
 
     def references_session(self, session_id):
-        return any(p.get("legacy_session") == session_id or
-                   any(r.get("session_id") == session_id for r in self.runs(p["id"]))
+        return any(any(r.get("session_id") == session_id for r in self.runs(p["id"]))
                    for p in self.list())
-
-    def migrate(self, sessions, schemes=None):
-        """Verify a source backup before migration; preserve journals and pure chat."""
-        with self.lock:
-            marker = self.root / "migration-v1.json"
-            if marker.exists():
-                return json.loads(marker.read_text())
-            source = Path(sessions.root)
-            backup = self.root / "migration-backup-v1"
-            manifest = backup / "checksums.json"
-            if not manifest.exists():
-                # Startup migration runs before any journal conversion or device work.
-                with sessions.transaction():
-                    files = sorted(
-                        p for p in source.rglob("*")
-                        if p.is_file() and not p.name.endswith(".lock") and not p.is_relative_to(self.root)
-                    ) if source.exists() else []
-                    hashes = {}
-                    for path in files:
-                        if path.is_symlink() or any(parent.is_symlink() for parent in path.parents if parent != source.parent):
-                            raise ValueError("Session backup cannot follow symbolic links")
-                        relative = path.relative_to(source).as_posix()
-                        digest = hashlib.sha256(path.read_bytes()).hexdigest()
-                        target = backup / relative
-                        target.parent.mkdir(parents=True, exist_ok=True)
-                        if not target.exists():
-                            shutil.copy2(path, target)
-                        if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
-                            raise ValueError("Session backup verification failed")
-                        hashes[relative] = digest
-                    _write(manifest, hashes)
-            # A completed backup is the immutable migration source on every retry.
-            # Never compare it with live journals, which may since have advanced.
-            hashes = json.loads(manifest.read_text())
-            for relative, digest in hashes.items():
-                if hashlib.sha256((backup / relative).read_bytes()).hexdigest() != digest:
-                    raise ValueError("Session backup verification failed")
-            migrated, archived = [], []
-            from .session.store import _decode_session
-            ids = {Path(name).stem for name in hashes if "/" not in name and name.endswith(".json")}
-            ids.update(name.split("/")[0] for name in hashes if name.endswith("/events.jsonl"))
-            for sid in sorted(ids):
-                events_path = backup / sid / "events.jsonl"
-                events = [json.loads(line) for line in events_path.read_text().splitlines()] if events_path.exists() else []
-                if any(e.get("seq") != i + 1 for i, e in enumerate(events)):
-                    raise ValueError("Invalid event sequence in migration backup")
-                legacy = backup / (sid + ".json.legacy")
-                if legacy.exists() and not any(e["kind"] == "migration_completed" for e in events):
-                    data = json.loads(legacy.read_text())
-                elif events:
-                    metadata = next((e["data"] for e in reversed(events) if e["kind"] == "metadata"), None)
-                    if metadata is None:
-                        raise ValueError("Session backup has no metadata")
-                    data = {**metadata, "messages": [e["data"] for e in events if e["kind"] == "message"]}
-                else:
-                    data = json.loads((backup / (sid + ".json")).read_text())
-                session = _decode_session(data)
-                if getattr(session, "project_id", ""):
-                    continue
-                if not session.body:
-                    archived.append(session.id)
-                    continue
-                pid = "p_legacy_" + _id(session.id)
-                if not (self.root / pid / "project.json").exists():
-                    execution = "managed" if session.task_model else "external_vlm"
-                    revision = session.control_scheme_revision
-                    if session.control_scheme and schemes:
-                        try:
-                            scheme = schemes.get(session.control_scheme, revision or None)
-                            execution = {"fixed_policy": "act", "external_vlm": "external_vlm",
-                                         "external_skills": "external_skills"}.get(scheme.template, "managed")
-                            revision = scheme.revision
-                        except (ValueError, FileNotFoundError):
-                            pass  # Keep the missing reference visible for repair.
-                    self.create({"name": (session.title.strip() or "Imported project")[:120], "mode": session.mode,
-                                 "robot": session.body, "world": session.world or "",
-                                 "scheme": session.control_scheme, "scheme_revision": revision,
-                                 "execution": execution, "sensors": session.sensors},
-                                project_id=pid, legacy_session=session.id)
-                rid = "r_legacy_" + session.id
-                if not (self.root / pid / "runs" / (rid + ".json")).exists():
-                    self.save_run(pid, {"id": rid, "project_id": pid, "project_revision": 1,
-                                       "session_id": session.id, "status": "interrupted", "created_at": self.get(pid)["created_at"],
-                                       "ended_at": time.time(), "reason": "Imported history; no actions resumed",
-                                       "snapshot": self.get(pid)})
-                migrated.append(pid)
-            result = {"schema": 1, "projects": migrated, "archived_sessions": archived,
-                      "backup": str(backup), "completed_at": time.time()}
-            _write(marker, result)
-            return result
 
 
 class ProjectService:

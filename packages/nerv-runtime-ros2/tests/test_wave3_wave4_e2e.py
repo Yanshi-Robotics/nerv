@@ -1268,9 +1268,9 @@ def test_live_nerv_host_brain_core_mcp_protocol_city_sandbox_e2e(tmp_path, monke
 
     # Temporary dist-info + nerv-world-ros2 executable shim (no mutations to checkout or managed venv).
     meta_dir = tmp_path / "site_meta"
-    dist_info = meta_dir / "nerv_runtime_ros2-0.1.0.dist-info"
+    dist_info = meta_dir / "nerv_runtime_ros2-0.9.5.dist-info"
     dist_info.mkdir(parents=True)
-    (dist_info / "METADATA").write_text("Metadata-Version: 2.1\nName: nerv-runtime-ros2\nVersion: 0.1.0\n")
+    (dist_info / "METADATA").write_text("Metadata-Version: 2.1\nName: nerv-runtime-ros2\nVersion: 0.9.5\n")
     (dist_info / "entry_points.txt").write_text("[nerv.runtime_providers]\nros2 = nerv_runtime_ros2:Ros2Provider\n")
 
     bin_dir = tmp_path / "bin"

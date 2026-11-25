@@ -4,6 +4,7 @@ import json
 import os
 
 from fastapi import FastAPI, Request, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 import secrets
 import threading
 import time
@@ -11,6 +12,14 @@ import time
 from .composition import SharedWorld
 from .mujoco_node import build_app, make_bus_handler
 from .bus_server import BusServer
+
+
+def _cors_origins() -> list[str]:
+    raw = os.environ.get("NERV_CORS_ORIGINS", "")
+    if raw.strip():
+        return [value.strip() for value in raw.split(",") if value.strip()]
+    from .. import config
+    return list(config.CORS_ORIGINS)
 
 
 def prepare_rendering(owner):
@@ -39,8 +48,7 @@ def prepare_rendering(owner):
     return states
 
 def robot_app(view):
-    origins = [value.strip() for value in os.environ.get("NERV_CORS_ORIGINS", "http://localhost:8100").split(",") if value.strip()]
-    return build_app(view, origins)
+    return build_app(view, _cors_origins())
 
 
 def main():
@@ -61,6 +69,7 @@ def main():
     owner.topology_revision = config.get('topology_revision', 1)
     owner.receipt['topology_revision'] = owner.topology_revision
     app = FastAPI(title='NERV shared World')
+    app.add_middleware(CORSMiddleware, allow_origins=_cors_origins(), allow_methods=['*'], allow_headers=['*'])
     buses = {}
     topology_lock = threading.Lock()
 

@@ -44,7 +44,18 @@ SETTLE_S = 3.0
 HEARTBEAT_S = 0.3
 
 
-def execute(output, scenes, queue_id):
+def resolve_g1_policy_dir(policy_dir: Path | None, source_home: str) -> Path:
+    if policy_dir is not None:
+        return policy_dir.expanduser().resolve()
+    override = os.environ.get("NERV_G1_POLICY_DIR", "").strip()
+    if override:
+        return Path(override).expanduser().resolve()
+    from nerv.motion_policies import selected_binding
+    record = selected_binding(source_home, "g1-29dof-turn", "humanoid", "unitree/g1/dof29")
+    return Path(record["path"]).resolve()
+
+
+def execute(output, scenes, queue_id, policy_dir=None, source_home=""):
     import numpy as np
     from PIL import Image
     from nerv.platform.registry import Registry
@@ -117,6 +128,8 @@ def execute(output, scenes, queue_id):
             scenes=[],
             passed=False,
         )
+        resolved_policy = resolve_g1_policy_dir(policy_dir, source_home or str(Path.home() / ".nerv"))
+        report["policy_dir"] = str(resolved_policy)
         paths = [
             ROOT / "src/nerv/world/mujoco_node.py",
             ROOT / "src/nerv/world/scene_operator.py",
@@ -124,7 +137,6 @@ def execute(output, scenes, queue_id):
             ROOT / "nerv-assets/scenes/operator.py",
             ROOT / "nerv-assets/scenes/time_cycle.py",
             ROOT / "nerv-assets/scenes/apply_time_preset.py",
-            ROOT / "policies/g1-29dof-turn/policy.onnx",
         ]
         for scene in scenes:
             paths += [
@@ -132,10 +144,16 @@ def execute(output, scenes, queue_id):
                 ROOT / f"nerv-assets/scenes/{scene}/layout.py",
                 ROOT / f"nerv-assets/scenes/{scene}/shots.py",
             ]
-        report["source_sha256"] = {str(p.relative_to(ROOT)): sha(p.read_bytes()) for p in paths}
+        report["source_sha256"] = {
+            **{str(p.relative_to(ROOT)): sha(p.read_bytes()) for p in paths},
+            "policy/policy.onnx": sha((resolved_policy / "policy.onnx").read_bytes()),
+        }
         report["world_source_hash"] = {scene: source_hash(source_files(scene)) for scene in scenes}
         reg = Registry()
         spec = reg.body("humanoid-unitree-g1")
+        spec.policy_error = ""
+        for skill in spec.skills.values():
+            skill.policy = str(resolved_policy)
         for scene in scenes:
             world = reg.world(scene)
             sim = WorldSim(
@@ -348,16 +366,19 @@ def main():
         default=os.environ.get("NERV_GPU_WINDOW"),
         help="Existing GPU queue reservation ID (or NERV_GPU_WINDOW)",
     )
+    parser.add_argument("--policy-dir", type=Path, default=None, help="Managed G1 policy directory override")
     args = parser.parse_args()
     if not args.queue_id or not args.queue_id.strip():
         parser.error("An existing GPU queue reservation is required via --queue-id or NERV_GPU_WINDOW")
     if len(set(args.scenes)) != len(args.scenes):
         parser.error("Each scene may appear only once; use --repeats for repeated validation")
+    source_home = os.environ.get("NERV_HOME") or str(Path.home() / ".nerv")
     output = prepare(args.output)
     records = []
     try:
         for repetition in range(1, args.repeats + 1):
-            result = execute(output / f"repeat-{repetition:03d}", args.scenes, args.queue_id)
+            result = execute(output / f"repeat-{repetition:03d}", args.scenes, args.queue_id,
+                             args.policy_dir, source_home)
             records.append(
                 dict(
                     repetition=repetition,

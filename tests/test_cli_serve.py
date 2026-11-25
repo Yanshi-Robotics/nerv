@@ -154,6 +154,41 @@ def test_shutdown_rejects_new_http_mutations(monkeypatch):
     stopping = threading.Event()
     stopping.set()
     monkeypatch.setattr(server, '_shutdown_requested', stopping)
-    result = TestClient(server.app).post('/api/sessions', json={})
+    result = TestClient(server.app).post('/api/projects', json={'name': 'Test', 'mode': 'sim'})
     assert result.status_code == 503
     assert result.json()['detail'] == 'NERV is shutting down'
+
+
+def test_cli_serve_updates_cors_and_port_before_server_load(monkeypatch):
+    import os
+    from nerv import config
+    monkeypatch.setattr(config, 'SERVE_PORT', 8170)
+    monkeypatch.setattr(config, 'CORS_ORIGINS', ['http://localhost:8100'])
+    monkeypatch.delenv('NERV_CORS_ORIGINS', raising=False)
+    captured = []
+    monkeypatch.setattr(serving.BrowserServer, 'run', lambda self: captured.append(self))
+    assert cli.main(['serve', '--no-browser', '--port', '8199']) == 0
+    assert config.SERVE_PORT == 8199
+    for origin in (
+        'http://localhost:8199', 'http://127.0.0.1:8199',
+        'http://localhost:8170', 'http://127.0.0.1:8170',
+        'http://localhost:8100', 'http://127.0.0.1:8100',
+    ):
+        assert origin in config.CORS_ORIGINS
+        assert origin in os.environ['NERV_CORS_ORIGINS'].split(',')
+
+
+def test_api_status_reports_stable_and_preview_channels(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from nerv import paths
+    from nerv.managed import channel_home
+    from nerv.platform import server
+    client = TestClient(server.app)
+    monkeypatch.setattr(paths, 'NERV_HOME', str(tmp_path))
+    monkeypatch.setenv('NERV_STORAGE_HOME', str(tmp_path))
+    monkeypatch.delenv('NERV_CHANNEL', raising=False)
+    assert client.get('/api/status').json()['channel'] == 'stable'
+    preview_dir = channel_home('preview', tmp_path)
+    preview_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(paths, 'NERV_HOME', str(preview_dir))
+    assert client.get('/api/status').json()['channel'] == 'preview'

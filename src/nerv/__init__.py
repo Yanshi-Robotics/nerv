@@ -1,10 +1,8 @@
-"""NERV — a nervous system for robots.
+"""NERV — a robot and simulation platform for external Agents.
 
-Four kinds of node (brain, body, world, tool), five interfaces (NERV/Operator, NERV/Brain,
-NERV/Body, NERV/World, NERV/Tool), one platform in the middle that registers, routes, gates
-and logs. The interface contracts live in :mod:`nerv.nerve`; the platform in
-:mod:`nerv.platform`; the node implementations in :mod:`nerv.brain`, :mod:`nerv.body`,
-:mod:`nerv.world`, :mod:`nerv.tool`.
+Interface contracts live in :mod:`nerv.nerve`; Brain Core identity and authority in
+:mod:`nerv.brain_core`; the host platform in :mod:`nerv.platform`; and simulation
+implementations in :mod:`nerv.body`, :mod:`nerv.world`, and :mod:`nerv.runtime`.
 """
 from ._version import __version__
 

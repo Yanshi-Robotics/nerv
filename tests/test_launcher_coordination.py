@@ -109,17 +109,24 @@ def test_coordination_path_is_independent_of_channel_home(monkeypatch):
 
 
 def test_all_local_node_health_routes_report_launch_identity(monkeypatch):
-    from nerv.tool.node import build_tool_app
+    import os
+    from fastapi import FastAPI
     from nerv.world.mujoco_node import build_app as world_app
     from nerv_runtime_sdk.node import BodyNode, build_app as body_app
     monkeypatch.setenv('NERV_LAUNCH_TOKEN', 'isolated-fixture-launch')
+    tool_app = FastAPI()
+
+    @tool_app.get('/health')
+    def tool_health():
+        return {'ok': True, 'node': 'tool', 'launch_token': os.environ.get('NERV_LAUNCH_TOKEN', '')}
+
     impl = SimpleNamespace(name='fixture', family='fixture', version='1', held=False, actions=lambda: [])
     body = BodyNode(impl, guidance='', stop=None, armed=False)
     world = SimpleNamespace(world_name='fixture', body_name='fixture',
         phys={'stream_fps': 1, 'jpeg_quality': 75, 'realtime_factor': 1},
         physics_alive=lambda: True, epoch='world-epoch', data=SimpleNamespace(time=0),
         realtime_ratio=1, spawned=False)
-    apps = [build_tool_app('fixture', [], lambda *args: {}), body_app(body, []), world_app(world, [])]
+    apps = [tool_app, body_app(body, []), world_app(world, [])]
     for app in apps:
         endpoint = next(route.endpoint for route in app.routes if route.path == '/health')
         assert endpoint()['launch_token'] == 'isolated-fixture-launch'

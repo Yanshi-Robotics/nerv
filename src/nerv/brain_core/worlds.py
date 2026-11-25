@@ -114,7 +114,7 @@ class WorldInstances:
                 handle = self.hub.launcher.nodes[f"world:{world['world_instance_id']}/{resource['robot_instance_id']}"]
                 spec = self.hub.registry.world(world['world']).model_copy(update={'name':world['world_instance_id']})
                 runtime = self.hub.launcher.ensure_runtime(body.model_copy(update={'name':resource['robot_instance_id']}),
-                    'sim', spec, handle, scene_profile=world['world'])
+                    'sim', spec, handle, scene_profile=world['world'], robot_profile=world['robot_profile'])
                 self.projects.resources.save(dict(resource, shared_world=True, status='ready', runtime_epoch=runtime.meta.get('epoch')))
             except Exception as error:
                 self.projects.resources.save(dict(resource, shared_world=True, status='failed', reason=str(error)))
@@ -257,7 +257,8 @@ class WorldInstances:
                     rid = slot['robot_instance_id']
                     profile = body.model_copy(update={'name': rid})
                     wh = hub.launcher.nodes[f"world:{world['world_instance_id']}/{rid}"]
-                    runtime = hub.launcher.ensure_runtime(profile, 'sim', shared_spec, wh, defer_prepare=True, scene_profile=world['world'])
+                    runtime = hub.launcher.ensure_runtime(profile, 'sim', shared_spec, wh, defer_prepare=True,
+                                                          scene_profile=world['world'], robot_profile=world['robot_profile'])
                     runtimes.append(runtime)
                 # Preparation needs every bus to spawn before the shared clock advances.
                 # These are IO workers, not AI Agents or model calls.

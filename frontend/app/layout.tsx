@@ -7,6 +7,12 @@ import { LOCALES, SOURCE_LANG } from "@/lib/locales.generated";
 export const metadata: Metadata = {
   title: "NERV",
   description: "NERV — a robot and simulation platform for external Agents",
+  icons: {
+    icon: [
+      { url: "/favicon.ico" },
+      { url: "/icon.png", type: "image/png" },
+    ],
+  },
 };
 
 import { THEME_INIT } from "@/lib/theme";

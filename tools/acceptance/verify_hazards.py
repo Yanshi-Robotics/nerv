@@ -29,6 +29,17 @@ def positive_int(value):
     return number
 
 
+def resolve_g1_policy_dir(policy_dir: Path | None, source_home: str) -> Path:
+    if policy_dir is not None:
+        return policy_dir.expanduser().resolve()
+    override = os.environ.get("NERV_G1_POLICY_DIR", "").strip()
+    if override:
+        return Path(override).expanduser().resolve()
+    from nerv.motion_policies import selected_binding
+    record = selected_binding(source_home, "g1-29dof-turn", "humanoid", "unitree/g1/dof29")
+    return Path(record["path"]).resolve()
+
+
 def execute(args):
     import mujoco
     import numpy as np
@@ -347,20 +358,27 @@ def execute(args):
         report["git_head"] = subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
         ).strip()
+        policy_dir = resolve_g1_policy_dir(args.policy_dir, args.source_home)
+        report["policy_dir"] = str(policy_dir)
         report["source_sha256"] = {
-            str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in [
-                ROOT / "src/nerv/world/clearance.py",
-                ROOT / "src/nerv/body/families/humanoid.py",
-                ROOT / "src/nerv/world/mujoco_node.py",
-                ROOT / "bodies/humanoid-unitree-g1/body.yaml",
-                ROOT / "nerv-assets/build/house-g1.xml",
-                ROOT / "nerv-assets/build/apt-g1.xml",
-                ROOT / "policies/g1-29dof-turn/policy.onnx",
-                ROOT / "policies/g1-29dof-turn/contract.json",
-            ]
+            **{
+                str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
+                for p in [
+                    ROOT / "src/nerv/world/clearance.py",
+                    ROOT / "src/nerv/body/families/humanoid.py",
+                    ROOT / "src/nerv/world/mujoco_node.py",
+                    ROOT / "bodies/humanoid-unitree-g1/body.yaml",
+                    ROOT / "nerv-assets/build/house-g1.xml",
+                    ROOT / "nerv-assets/build/apt-g1.xml",
+                ]
+            },
+            "policy/policy.onnx": hashlib.sha256((policy_dir / "policy.onnx").read_bytes()).hexdigest(),
+            "policy/contract.json": hashlib.sha256((policy_dir / "contract.json").read_bytes()).hexdigest(),
         }
         reg, spec = Registry(), Registry().body("humanoid-unitree-g1")
+        spec.policy_error = ""
+        for skill in spec.skills.values():
+            skill.policy = str(policy_dir)
         for scene in ("house", "apt"):
             if args.case and not args.case.startswith(scene + "_"):
                 continue
@@ -489,7 +507,9 @@ def main():
         help="Output directory; default is a fresh timestamped temp/acceptance/hazards run",
     )
     parser.add_argument("--repeats", type=positive_int, default=1)
+    parser.add_argument("--policy-dir", type=Path, default=None, help="Managed G1 policy directory override")
     args = parser.parse_args()
+    source_home = os.environ.get("NERV_HOME") or str(Path.home() / ".nerv")
     if args.output is None:
         stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
         args.output = ROOT / "temp/acceptance/hazards" / stamp
@@ -505,7 +525,8 @@ def main():
     try:
         for repetition in range(1, args.repeats + 1):
             directory = output / f"repeat-{repetition:03d}"
-            result = execute(argparse.Namespace(case=args.case, output=directory))
+            result = execute(argparse.Namespace(case=args.case, output=directory,
+                                                policy_dir=args.policy_dir, source_home=source_home))
             records.append(
                 dict(
                     repetition=repetition,

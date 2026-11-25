@@ -221,3 +221,12 @@ def test_cancelled_old_deadline_cannot_invalidate_replacement_before_claim(task_
             resume_expiry.set()
             resume_resolution.set()
             original_cancel(s.id)
+
+
+def test_operator_supervision_allowed_after_external_agent_task_ends(task_host):
+    hub, s = task_host
+    hub.tasks.start(s.id, 'external task', supervisor={'kind': 'external_agent'})
+    with pytest.raises(ValueError, match='External tasks'):
+        hub.tasks.allow_operator_supervision(s.id)
+    assert hub.tasks.cancel(s.id)['ok']
+    assert hub.tasks.allow_operator_supervision(s.id) is True

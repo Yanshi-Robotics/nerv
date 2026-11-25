@@ -41,3 +41,81 @@ def test_access_permission_matches_the_viewed_manifest(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="changed"):
         client.approve(store, expected_hash=reviewed)
     assert not store.list_approved()
+
+
+def test_managed_runtime_uses_profile_mode_trust_key_while_attached_keeps_instance_key(tmp_path, monkeypatch):
+    from nerv.platform.hub import Nerv
+    from nerv.platform.launcher import NodeHandle
+    from nerv.platform.session import SessionStore
+
+    hub = Nerv(store=SessionStore(str(tmp_path / "sessions")))
+    hub.launcher.nodes["body:robot_abc"] = NodeHandle(
+        kind="body",
+        name="body:robot_abc",
+        url="http://127.0.0.1:8115",
+        attached=False,
+        meta={"robot_profile": "mobile-lekiwi", "mode": "sim"},
+    )
+    hub.launcher.nodes["body:robot_ext"] = NodeHandle(
+        kind="body",
+        name="body:robot_ext",
+        url="http://127.0.0.1:8116",
+        attached=True,
+        meta={"robot_profile": "mobile-lekiwi", "mode": "sim"},
+    )
+    managed = hub.body_client("robot_abc")
+    attached = hub.body_client("robot_ext")
+    assert managed.key == "body:robot_abc"
+    assert managed.trust_key == "body:mobile-lekiwi:sim"
+    assert attached.key == "body:robot_ext"
+    assert attached.trust_key == "body:robot_ext"
+
+
+def test_trust_store_concurrent_approvals_do_not_drop_entries(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    monkeypatch.delenv(trust.TRUST_ALL_ENV, raising=False)
+    path = str(tmp_path / "trust.json")
+
+    def approve_one(idx: int) -> None:
+        store = trust.TrustStore(path)
+        store.approve(f"body:robot_{idx}:sim", _tools(f"move-{idx}"), f"guide-{idx}", f"robot_{idx}")
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        list(pool.map(approve_one, range(12)))
+
+    final = trust.TrustStore(path).list_approved()
+    assert len(final) == 12
+    assert set(final) == {f"body:robot_{idx}:sim" for idx in range(12)}
+
+
+def test_supervised_acceptance_matches_robot_profile_for_instance_named_body(tmp_path, monkeypatch):
+    import sys
+    from nerv import paths
+    from nerv.platform.launcher import Launcher, NodeHandle
+    from nerv.platform.registry.schema import BodySpec
+    from nerv_runtime_sdk.contracts import CONTROL_TRANSPORT, PROTOCOL_MAJOR
+
+    monkeypatch.setattr(paths, "LOGS_DIR", str(tmp_path / "logs"))
+    monkeypatch.setattr(paths, "CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setattr(paths, "node_coordination_dir", lambda: str(tmp_path / "coord"))
+    monkeypatch.delenv("NERV_ALLOW_UNVERIFIED", raising=False)
+
+    launcher = Launcher(None)
+    launcher.supervised_acceptance = {("arm-lerobot-so101", "real")}
+    body = BodySpec(
+        name="robot_instance_1",
+        family="arm",
+        buses={"real": {"kind": "lerobot", "provider": "lerobot0.6.1", "verified": False, "python": sys.executable}},
+    )
+    spawned = NodeHandle(
+        "body",
+        "body:robot_instance_1",
+        "http://127.0.0.1:8120",
+        meta={"protocol_major": PROTOCOL_MAJOR, "control_transport": CONTROL_TRANSPORT},
+    )
+    monkeypatch.setattr(launcher, "_free_port", lambda: 8120)
+    monkeypatch.setattr(launcher, "_spawn", lambda *a, **k: spawned)
+    handle = launcher.ensure_runtime(body, "real", robot_profile="arm-lerobot-so101")
+    assert handle.meta["robot_profile"] == "arm-lerobot-so101"
+    assert handle.meta["mode"] == "real"

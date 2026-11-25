@@ -79,3 +79,84 @@ def test_external_family_and_protocol_negotiation():
     assert profile.family == "warehouse-cart"
     with pytest.raises(ValueError, match="incompatible"):
         RuntimeManifest(id="bad", version="1", protocol_major=99).check_protocol()
+
+
+@pytest.mark.parametrize(("cors_payload", "allowed_origin"), [
+    ({"cors_origins": ["http://localhost:8175", "http://127.0.0.1:8175"]}, "http://127.0.0.1:8175"),
+    ({"cors_origin": "http://localhost:8170"}, "http://localhost:8170"),
+])
+def test_worker_cors_origins_list_and_legacy_fallback(tmp_path, monkeypatch, cors_payload, allowed_origin):
+    import json
+    import uvicorn
+    from fastapi.testclient import TestClient
+    from nerv_runtime_sdk import worker
+
+    class _DummyRuntime:
+        name = "dummy"
+        family = "arm"
+        version = "0.1"
+        held = False
+
+        def actions(self):
+            return []
+
+        def observe(self):
+            return {}, []
+
+        def invoke(self, name, *, _progress=None, **args):
+            return {"ok": True}
+
+        def status(self):
+            return {"family": "arm", "held": False}
+
+        def stream_jpeg(self):
+            return None
+
+        def sensor_names(self):
+            return []
+
+        def config_options(self):
+            return []
+
+        def set_option(self, key, value):
+            return {}
+
+        def hold(self, reason="operator"):
+            return {"held": True}
+
+        def release(self):
+            return {"held": False}
+
+        def close(self):
+            pass
+
+    class _DummyProvider:
+        def describe(self):
+            return RuntimeManifest(id="dummy", version="0.1")
+
+        def create(self, profile, binding):
+            return _DummyRuntime()
+
+    class _Entry:
+        def load(self):
+            return _DummyProvider
+
+    cfg = tmp_path / "worker.json"
+    cfg.write_text(json.dumps({
+        "profile": {"id": "dummy", "name": "dummy", "family": "arm"},
+        "binding": {"id": "bind-1", "profile_id": "dummy", "provider": "dummy", "mode": "sim", "world": "demo"},
+        "stream_fps": 10.0,
+        **cors_payload,
+    }))
+    captured = []
+    monkeypatch.setattr(worker, "providers", lambda: {"dummy": _Entry()})
+    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: captured.append(app))
+    assert worker.main(["serve", "--provider", "dummy", "--configuration", str(cfg), "--host", "127.0.0.1", "--port", "0"]) == 0
+    with TestClient(captured[0]) as client:
+        allowed = client.options("/health", headers={
+            "Origin": allowed_origin, "Access-Control-Request-Method": "GET"})
+        assert allowed.status_code == 200
+        assert allowed.headers["access-control-allow-origin"] == allowed_origin
+        denied = client.options("/health", headers={
+            "Origin": "http://unapproved.example", "Access-Control-Request-Method": "GET"})
+        assert denied.status_code == 400

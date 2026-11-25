@@ -223,7 +223,111 @@ def test_world_app_exposes_declared_body_sensor_aliases():
     try:
         with TestClient(app) as client:
             offered = set(client.get("/sensors").json()["sensors"])
-            assert {"camera:front", "lidar:scan", "imu:base", "camera:front_camera"} <= offered
+            assert {"camera:front", "lidar:scan", "imu:base"} <= offered
+            assert "camera:front_camera" not in offered
             assert set(client.get("/robots/robot_1/sensors").json()["sensors"]) == offered
+    finally:
+        sim.stop()
+
+
+def test_robot_view_and_world_control_traffic_and_sign_without_lock_reentry():
+    import threading
+
+    sim = MuJoCoRos2Sim(
+        ARENA_BASE,
+        world_instance_id="world_city_ctrl",
+        roster=[{"robot_instance_id": "robot_1", "spawn": {"x": 0.6, "y": -1.5, "z": 0.0, "yaw": math.pi}}],
+        enable_renderer=False,
+    )
+    notifications: list[tuple[str, str, bool]] = []
+
+    def listener(key: str, value: str) -> None:
+        # Prove sim._lock is NOT held during listener notification (prevents rclpy AB-BA deadlock).
+        acquired = {"ok": False}
+
+        def probe() -> None:
+            got = sim._lock.acquire(blocking=False)
+            if got:
+                acquired["ok"] = True
+                sim._lock.release()
+
+        th = threading.Thread(target=probe)
+        th.start()
+        th.join(timeout=2.0)
+        notifications.append((key, value, acquired["ok"]))
+
+    sim.add_state_listener(listener)
+    app = build_world_app(sim, ["http://localhost:8100"])
+    try:
+        with TestClient(app) as client:
+            # Per-robot view alias routes.
+            v0 = client.get("/robots/robot_1/view")
+            assert v0.status_code == 200 and v0.json()["zoom"] == 1.0
+            v1 = client.post("/robots/robot_1/view", json={"zoom": 1.5, "yaw": 25.0, "pitch": -10.0})
+            assert v1.status_code == 200 and v1.json()["ok"] is True
+            assert client.get("/robots/robot_1/view").json() == {"zoom": 1.5, "yaw": 25.0, "pitch": -10.0}
+            assert client.get("/robots/unknown/view").status_code == 404
+            assert client.post("/robots/unknown/view", json={"zoom": 1.2}).status_code == 404
+
+            # Control descriptor declares set_traffic_light and set_junction_sign + live state.
+            ctrl = client.get("/robots/robot_1/control").json()
+            cmds = {c["name"]: c for c in ctrl["commands"]}
+            assert {"reset", "set_traffic_light", "set_junction_sign"} <= set(cmds)
+            assert cmds["set_traffic_light"]["parameters"]["properties"]["mode"]["enum"] == [
+                "auto", "red", "yellow", "green"
+            ]
+            assert set(cmds["set_junction_sign"]["parameters"]["properties"]["mode"]["enum"]) == {
+                "straight", "right_turn"
+            }
+            assert ctrl["state"]["traffic_light"]["mode"] == "auto"
+            assert ctrl["state"]["junction_sign"] == "straight"
+
+            # Invoke set_traffic_light via /robots/{rid}/control.
+            tl_res = client.post(
+                "/robots/robot_1/control",
+                json={
+                    "instance_id": ctrl["instance_id"],
+                    "revision": ctrl["revision"],
+                    "request_id": "req-tl-1",
+                    "command": "set_traffic_light",
+                    "arguments": {"mode": "green"},
+                },
+            ).json()
+            assert tl_res["ok"] is True and tl_res["revision"] == 1
+            assert client.get("/robots/robot_1/control").json()["state"]["traffic_light"] == {
+                "mode": "green",
+                "state": "green",
+            }
+
+            # Invoke set_junction_sign via /robots/{rid}/control.
+            sign_res = client.post(
+                "/robots/robot_1/control",
+                json={
+                    "instance_id": ctrl["instance_id"],
+                    "revision": 1,
+                    "request_id": "req-sign-1",
+                    "command": "set_junction_sign",
+                    "arguments": {"mode": "right_turn"},
+                },
+            ).json()
+            assert sign_res["ok"] is True and sign_res["revision"] == 2
+            assert client.get("/robots/robot_1/control").json()["state"]["junction_sign"] == "right_turn"
+
+            # Idempotent replay must not re-fire state listener.
+            replay = client.post(
+                "/robots/robot_1/control",
+                json={
+                    "instance_id": ctrl["instance_id"],
+                    "revision": 1,
+                    "request_id": "req-sign-1",
+                    "command": "set_junction_sign",
+                    "arguments": {"mode": "right_turn"},
+                },
+            ).json()
+            assert replay == sign_res
+            assert notifications == [
+                ("traffic_light_mode", "green", True),
+                ("junction_sign", "right_turn", True),
+            ]
     finally:
         sim.stop()

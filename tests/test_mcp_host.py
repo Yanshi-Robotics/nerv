@@ -120,12 +120,12 @@ asyncio.run(mcp_host.serve('stable', 'agent_123', 'brain_fixture'))
 
 def test_retired_chat_entries_have_no_host_side_effect(monkeypatch, capsys):
     from nerv.platform import cli
-    from types import SimpleNamespace
     monkeypatch.setattr(cli, "_hub", lambda: pytest.fail("Retired entry created a Host"))
-    assert cli.cmd_chat(SimpleNamespace()) == 2
-    assert cli.cmd_run(SimpleNamespace()) == 2
-    assert cli.cmd_session(SimpleNamespace(action="new")) == 2
-    assert "Project" in capsys.readouterr().err
+    for argv in (["chat"], ["run"], ["session", "new"]):
+        with pytest.raises(SystemExit) as exc:
+            cli.main(argv)
+        assert exc.value.code == 2
+    assert capsys.readouterr().err
 
 
 def test_bootstrap_stdio_changes_tools_after_attachment(tmp_path):

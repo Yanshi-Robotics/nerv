@@ -42,7 +42,7 @@ capability metadata. Its capability resource contains `robot_actions`, not a mix
 A protocol check is not a physical acceptance test. The Host requires protocol major 3
 and the `control_transport: "mcp_request_meta"` health capability, including on cached
 attachments. Workers from protocols 1, 2 and 3.0 need an adapter upgrade; the Host refuses
-incompatible workers before preparation. SDK 0.8.3 implements this contract. Non-Python
+incompatible workers before preparation. SDK 0.9.5 implements this contract. Non-Python
 adapters can implement the equivalent protocol without installing the Python SDK.
 
 ## Optional provider management and policy backends
