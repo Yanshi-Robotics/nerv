@@ -1474,7 +1474,9 @@ export const LOCALES: Record<string, Locale> = {
       "Spawn location preset": "Spawn location preset",
       "Occupied": "Occupied",
       "Adding…": "Adding…",
-      "Add & Launch": "Add & Launch"
+      "Add & Launch": "Add & Launch",
+      "Notes": "Notes",
+      "Optional experiment notes or workspace setup checklist": "Optional experiment notes or workspace setup checklist"
     }
   },
   "zh": {
@@ -2932,7 +2934,9 @@ export const LOCALES: Record<string, Locale> = {
       "Spawn location preset": "预设出生点",
       "Occupied": "已占用",
       "Adding…": "正在加入…",
-      "Add & Launch": "加入并启动"
+      "Add & Launch": "加入并启动",
+      "Notes": "备注",
+      "Optional experiment notes or workspace setup checklist": "可选：实验记录或工作空间准备清单"
     }
   }
 };

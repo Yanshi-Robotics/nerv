@@ -246,7 +246,7 @@ export default function HubPolicies({
             onRetry={() => perform(() => resumeModuleInstall(job.id))}
           />
           {job.state === "complete" && job.kind === "official_motion_policy" && (
-            <p className="text-xs text-emerald-400">
+            <p className="text-xs state-text-live">
               {t("Official policy installed and verified.")}
             </p>
           )}

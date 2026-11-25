@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { setupDevice, type BodySpec } from "@/lib/api";
+import { probeSetupDevice, setupDevice, type BodySpec } from "@/lib/api";
 import { getRobotDevice, updateRobotDevice } from "@/lib/projects";
 import { useI18n } from "@/lib/i18n";
 
@@ -53,10 +53,20 @@ export default function Ros2DeviceSetup({
 
   useEffect(() => {
     let alive = true;
+    const busDefaults = (body.buses.real?.settings || {}) as Record<string, unknown>;
+    setDomainId("0");
+    setTopicPrefix(String(busDefaults.topic_prefix || ""));
+    setCmdVelTopic(String(busDefaults.cmd_vel_topic || "/base_controller/cmd_vel"));
+    setOdomTopic(String(busDefaults.odom_topic || "/base_controller/odom"));
+    setScanTopic(String(busDefaults.scan_topic || "/scan"));
+    setImuTopic(String(busDefaults.imu_topic || "/imu/data"));
+    setJointStatesTopic(String(busDefaults.joint_states_topic || "/joint_states"));
+    setConfigured(false);
     setProbe(null);
+    setAccepted(false);
     setStatusMsg("");
     setError("");
-    setAcceptanceRecorded(Boolean(realBus?.verified));
+    setAcceptanceRecorded(Boolean(body.buses.real?.verified));
     getRobotDevice(body.name)
       .then((rec) => {
         if (!alive) return;
@@ -81,7 +91,7 @@ export default function Ros2DeviceSetup({
     setError("");
     setStatusMsg("");
     try {
-      const result = (await setupDevice(
+      const result = await probeSetupDevice<ProbeResult>(
         "probe_topics",
         {
           robot: body.name,
@@ -94,7 +104,7 @@ export default function Ros2DeviceSetup({
           joint_states_topic: jointStatesTopic.trim(),
         },
         provider,
-      )) as ProbeResult;
+      );
       setProbe(result);
     } catch (e) {
       setError((e as Error).message);
@@ -282,7 +292,7 @@ export default function Ros2DeviceSetup({
       )}
 
       {!realBus?.verified && (
-        <div className="rounded-xl border border-amber-700/40 bg-amber-950/20 p-4 space-y-3">
+        <div className="state-banner state-banner-warn space-y-3">
           <p className="text-xs leading-relaxed">
             {t(
               "This physical hardware driver is marked unverified. Before connecting motors in Real World, explicitly acknowledge local supervised operation.",
@@ -318,7 +328,7 @@ export default function Ros2DeviceSetup({
       )}
 
       {statusMsg && (
-        <p role="status" className="text-xs text-emerald-400">
+        <p role="status" className="text-xs state-text-live">
           {statusMsg}
         </p>
       )}

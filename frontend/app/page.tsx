@@ -340,7 +340,8 @@ export default function ConsoleApp() {
             {topSection === "robots" && (
               <RobotShowroomPage
                 registry={registry}
-                initialRobot={showroomRobot}
+                selectedRobot={showroomRobot}
+                onSelectRobot={setShowroomRobot}
                 onNewProject={openNewProjectModal}
                 onNavigate={navigate}
                 onChanged={refresh}

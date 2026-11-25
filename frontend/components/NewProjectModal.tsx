@@ -72,22 +72,28 @@ export default function NewProjectModal({
   const [world, setWorld] = useState("");
   const [name, setName] = useState("");
   const [nameDirty, setNameDirty] = useState(false);
+  const [notes, setNotes] = useState("");
   const [schemeId, setSchemeId] = useState("");
   const [schemes, setSchemes] = useState<ControlScheme[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [conflictWorldId, setConflictWorldId] = useState<string | null>(null);
+  const [savedProject, setSavedProject] = useState<Project | null>(null);
 
+  // Initialize modal fields ONLY when opening or preset changes — never reset on 3s registry polling!
   useEffect(() => {
     if (!open) return;
     setError("");
     setConflictWorldId(null);
+    setSavedProject(null);
     setNameDirty(false);
+    setNotes("");
     setSchemeId("");
+    const currentBodies = registry?.bodies || [];
     const initialRobot =
-      preset?.robot && bodies.some((b) => b.name === preset.robot)
+      preset?.robot && currentBodies.some((b) => b.name === preset.robot)
         ? preset.robot
-        : bodies[0]?.name || "";
+        : currentBodies[0]?.name || "";
     setRobot(initialRobot);
     const worlds = compatibleWorldsForRobot(registry, initialRobot);
     const initialWorld =
@@ -98,7 +104,24 @@ export default function NewProjectModal({
     listControlSchemes()
       .then((res) => setSchemes(res.schemes || []))
       .catch(() => {});
-  }, [open, preset?.robot, preset?.world, registry]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, preset?.robot, preset?.world]);
+
+  // If registry arrives after modal opened before bodies loaded, pick initial robot once.
+  useEffect(() => {
+    if (!open || robot || bodies.length === 0) return;
+    const initialRobot =
+      preset?.robot && bodies.some((b) => b.name === preset.robot)
+        ? preset.robot
+        : bodies[0].name;
+    setRobot(initialRobot);
+    const worlds = compatibleWorldsForRobot(registry, initialRobot);
+    const initialWorld =
+      preset?.world && worlds.some((w) => w.name === preset.world)
+        ? preset.world
+        : worlds[0]?.name || "";
+    setWorld(initialWorld);
+  }, [open, robot, bodies, preset?.robot, preset?.world, registry]);
 
   const compatibleWorlds = useMemo(
     () => compatibleWorldsForRobot(registry, robot),
@@ -153,14 +176,17 @@ export default function NewProjectModal({
           : chosenScheme.template
         : defaultExecutionForBody(selectedBody, mode);
 
-      const created = await projectRequest<Project>("projects", "POST", {
-        name: name.trim(),
-        mode,
-        robot,
-        world: mode === "sim" ? selectedWorld.name : "",
-        execution,
-        ...(chosenScheme ? { scheme: chosenScheme.id, scheme_revision: chosenScheme.revision } : {}),
-      });
+      const created =
+        savedProject ??
+        (await projectRequest<Project>("projects", "POST", {
+          name: name.trim(),
+          mode,
+          robot,
+          world: mode === "sim" ? selectedWorld.name : "",
+          execution,
+          ...(notes.trim() ? { notes: notes.trim() } : {}),
+          ...(chosenScheme ? { scheme: chosenScheme.id, scheme_revision: chosenScheme.revision } : {}),
+        }));
 
       if (shouldLaunch && mode === "sim") {
         try {
@@ -169,6 +195,7 @@ export default function NewProjectModal({
           onClose();
           return;
         } catch (launchErr) {
+          setSavedProject(created);
           if (apiErrorCode(launchErr) === "single_active_world_conflict") {
             const payload = (launchErr as { payload?: Record<string, unknown> })?.payload;
             const message = (launchErr as Error)?.message || "";
@@ -176,11 +203,9 @@ export default function NewProjectModal({
             setError(
               `${t("Project saved, but this scene already has an active instance.")} ${message}`,
             );
-            onCreated(created, false);
             return;
           }
           setError(`${t("Project saved, but launch failed:")} ${(launchErr as Error).message}`);
-          onCreated(created, false);
           return;
         }
       }
@@ -275,18 +300,37 @@ export default function NewProjectModal({
               <h3>{t("Choose map / world")}</h3>
             </div>
             {compatibleWorlds.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-neutral-700 p-4 text-sm text-neutral-400">
-                <p>{t("No compatible worlds are currently installed for this robot.")}</p>
-                <button
-                  type="button"
-                  className="nerv-control action mt-3"
-                  onClick={() => {
-                    onClose();
-                    onNavigate("library/components");
-                  }}
-                >
-                  {t("Open component library")}
-                </button>
+              <div className="rounded-xl border border-dashed border-neutral-700 p-4 text-sm text-neutral-400 space-y-2">
+                {selectedBody?.policy_error ? (
+                  <>
+                    <p>{t("Motion policy required for locomotion")}</p>
+                    <p className="text-xs break-words">{selectedBody.policy_error}</p>
+                    <button
+                      type="button"
+                      className="nerv-control nerv-warning action mt-1"
+                      onClick={() => {
+                        onClose();
+                        onNavigate("library/policies");
+                      }}
+                    >
+                      {t("Open Policy Library")}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p>{t("No compatible worlds are currently installed for this robot.")}</p>
+                    <button
+                      type="button"
+                      className="nerv-control action mt-1"
+                      onClick={() => {
+                        onClose();
+                        onNavigate("library/components");
+                      }}
+                    >
+                      {t("Open component library")}
+                    </button>
+                  </>
+                )}
               </div>
             ) : (
               <div className="picker-grid-worlds">
@@ -361,7 +405,7 @@ export default function NewProjectModal({
               <summary className="cursor-pointer text-xs font-medium text-neutral-400">
                 {t("Advanced · Action Guardrails")}
               </summary>
-              <div className="mt-3 space-y-2">
+              <div className="mt-3 space-y-3">
                 <label className="form-label">
                   {t("Control scheme (optional)")}
                   <select
@@ -377,6 +421,17 @@ export default function NewProjectModal({
                     ))}
                   </select>
                 </label>
+                <label className="form-label">
+                  {t("Notes")}
+                  <textarea
+                    rows={2}
+                    maxLength={2000}
+                    className="nerv-input"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder={t("Optional experiment notes or workspace setup checklist")}
+                  />
+                </label>
                 <p className="text-xs text-neutral-400">
                   {mode === "real"
                     ? t("Real World projects always open the pre-power safety checklist before connecting hardware.")
@@ -387,20 +442,35 @@ export default function NewProjectModal({
           </section>
 
           {error && (
-            <div role="alert" className="rounded-xl border border-red-800/60 bg-red-950/30 p-3 text-sm">
+            <div role="alert" className="state-banner state-banner-danger text-sm space-y-2">
               <p className="error-text">{error}</p>
-              {conflictWorldId && (
-                <button
-                  type="button"
-                  className="nerv-control action mt-2"
-                  onClick={() => {
-                    onClose();
-                    onNavigate("worlds");
-                  }}
-                >
-                  {t("Manage running worlds")}
-                </button>
-              )}
+              <div className="flex flex-wrap gap-2">
+                {conflictWorldId && (
+                  <button
+                    type="button"
+                    className="nerv-control action action-sm"
+                    onClick={() => {
+                      if (savedProject) onCreated(savedProject, false);
+                      onClose();
+                      onNavigate("worlds");
+                    }}
+                  >
+                    {t("Manage running worlds")}
+                  </button>
+                )}
+                {savedProject && (
+                  <button
+                    type="button"
+                    className="nerv-control action action-sm"
+                    onClick={() => {
+                      onCreated(savedProject, true);
+                      onClose();
+                    }}
+                  >
+                    {t("Open")}
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>

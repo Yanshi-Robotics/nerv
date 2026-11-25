@@ -32,10 +32,27 @@ ASSETS_ROOT = REPO_ROOT / "nerv-assets"
 PUBLIC_ROBOTS = REPO_ROOT / "frontend" / "public" / "robots"
 PUBLIC_WORLDS = REPO_ROOT / "frontend" / "public" / "worlds"
 
-DEFAULT_BLENDER = Path("/home/jeff/.local/bin/blender")
-DEFAULT_MUJOCO_PYTHON = Path(
-    "/home/jeff/.nerv/builds/521262d8b800466587918d8d3928cc41/validation/bin/python"
-)
+def _default_blender() -> Path:
+    found = shutil.which("blender")
+    if found:
+        return Path(found)
+    return Path.home() / ".local" / "bin" / "blender"
+
+
+def _default_mujoco_python() -> Path:
+    env_py = os.environ.get("NERV_MUJOCO_PYTHON")
+    if env_py:
+        return Path(env_py)
+    nerv_home = Path(os.environ.get("NERV_HOME") or (Path.home() / ".nerv"))
+    for pattern in ("builds/*/validation/bin/python", "runtimes/so101-sim/*/bin/python"):
+        for candidate in sorted(nerv_home.glob(pattern), reverse=True):
+            if candidate.is_file():
+                return candidate
+    return Path(sys.executable)
+
+
+DEFAULT_BLENDER = _default_blender()
+DEFAULT_MUJOCO_PYTHON = _default_mujoco_python()
 
 # ---------------------------------------------------------------------------
 # Robot showroom build definitions (100% genuine CAD/MJCF meshes)

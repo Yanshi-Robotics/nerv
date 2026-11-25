@@ -145,6 +145,33 @@ html[data-theme="light"] {
 .state-pill-danger { color: var(--state-danger); background: var(--state-danger-bg); border-color: var(--state-danger-border); }
 .state-pill-neutral { color: var(--color-neutral-300); background: var(--color-neutral-900); border-color: var(--color-neutral-700); }
 
+/* Semantic theme-safe banners & status text (high contrast in both dark & light themes) */
+.state-banner {
+  border-radius: 12px;
+  border: 1px solid var(--color-neutral-700);
+  padding: 12px 14px;
+  color: var(--color-neutral-100);
+}
+.state-banner-warn {
+  background: var(--state-warn-bg);
+  border-color: var(--state-warn-border);
+}
+.state-banner-warn .state-banner-title { color: var(--state-warn); }
+.state-banner-real {
+  background: var(--state-real-bg);
+  border-color: var(--state-real-border);
+}
+.state-banner-live {
+  background: var(--state-live-bg);
+  border-color: var(--state-live-border);
+}
+.state-banner-danger {
+  background: var(--state-danger-bg);
+  border-color: var(--state-danger-border);
+}
+.state-text-warn { color: var(--state-warn); }
+.state-text-live { color: var(--state-live); }
+
 .live-dot-emerald {
   width: 8px;
   height: 8px;
@@ -255,7 +282,7 @@ h1 { font-weight: 550; }
 .detail-list dd { overflow-wrap: anywhere; text-align: right; }
 
 /* Settings layout */
-.settings-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100%; }
+.settings-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); height: 100%; min-height: 0; }
 .settings-nav { padding: 28px 14px; border-right: 1px solid var(--color-neutral-800); overflow: auto; }
 .settings-nav h1 { padding: 0 12px 12px; }
 .settings-detail { min-width: 0; overflow: auto; }
@@ -446,7 +473,9 @@ html:not([data-theme="light"]) .console-brand img { filter: invert(1); }
 .showroom-layout {
   display: grid;
   grid-template-columns: 276px minmax(0, 1fr) 348px;
-  min-height: calc(100dvh - 65px);
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 .showroom-roster {
   border-right: 1px solid var(--color-neutral-800);
@@ -455,6 +484,8 @@ html:not([data-theme="light"]) .console-brand img { filter: invert(1); }
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
 }
 .showroom-roster-header { display: flex; align-items: baseline; justify-content: space-between; padding: 0 8px; }
 .showroom-roster-header h1 { font-size: 18px; font-weight: 600; }
@@ -486,14 +517,16 @@ html:not([data-theme="light"]) .console-brand img { filter: invert(1); }
 .showroom-roster-thumb img { width: 100%; height: 100%; object-fit: contain; }
 
 .showroom-center {
-  padding: 24px 28px;
+  padding: 20px 26px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
 }
-.showroom-center-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; }
-.showroom-center-header h2 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
+.showroom-center-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; flex-shrink: 0; }
+.showroom-center-header h2 { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
 
 .showroom-stage-frame {
   display: flex;
@@ -502,10 +535,10 @@ html:not([data-theme="light"]) .console-brand img { filter: invert(1); }
   border: 1px solid var(--color-neutral-800);
   overflow: hidden;
   background: radial-gradient(ellipse at 50% 68%, var(--surface-stage-glow) 0%, var(--color-neutral-950) 72%);
-  min-height: 460px;
+  min-height: 360px;
   flex: 1;
 }
-.showroom-stage-canvas { position: relative; flex: 1; min-height: 410px; width: 100%; }
+.showroom-stage-canvas { position: relative; flex: 1; min-height: 310px; width: 100%; }
 .showroom-poster-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; pointer-events: none; }
 .showroom-poster-img { max-height: 100%; max-width: 100%; object-fit: contain; }
 .showroom-poster-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
@@ -531,6 +564,7 @@ html:not([data-theme="light"]) .console-brand img { filter: invert(1); }
   border-left: 1px solid var(--color-neutral-800);
   background: var(--color-neutral-900);
   padding: 22px 20px;
+  min-height: 0;
   overflow-y: auto;
 }
 .inspector-label { font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.08em; color: var(--color-neutral-400); }
@@ -674,6 +708,7 @@ html:not([data-theme="light"]) .console-brand img { filter: invert(1); }
 .world-monitors.dock-bottom.monitor-small .world-monitor { width: 190px; }
 .world-monitors.dock-bottom.monitor-large .world-monitor { width: 320px; }
 .monitor-settings { display: flex; flex-direction: column; gap: 14px; margin-bottom: 24px; }
+.pairing-project { display: flex; align-items: center; gap: 10px; margin: 12px 0; }
 .world-activity { position: absolute; z-index: 15; right: 20px; top: 20px; max-height: 75%; width: min(320px, 36%); display: flex; flex-direction: column; align-items: end; gap: 10px; pointer-events: none; }
 .world-activity .nerv-activity-bubble { background: color-mix(in srgb, var(--color-neutral-950) 78%, transparent); backdrop-filter: blur(18px) saturate(115%); border-color: color-mix(in srgb, var(--control-border) 55%, transparent); box-shadow: 0 5px 24px #0002; }
 .world-activity.activity-history-open { width: min(480px, 70%); max-height: 90%; pointer-events: auto; }
@@ -703,7 +738,7 @@ html:not([data-theme="light"]) .console-brand img { filter: invert(1); }
 }
 @media (max-width: 960px) {
   .project-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .showroom-layout { grid-template-columns: 1fr; }
+  .showroom-layout { grid-template-columns: 1fr; height: auto; overflow: visible; }
   .showroom-roster { border-right: 0; border-bottom: 1px solid var(--color-neutral-800); }
   .showroom-roster-list { flex-direction: row; overflow-x: auto; }
   .showroom-roster-item { min-width: 220px; }

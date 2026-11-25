@@ -73,7 +73,9 @@ export function useOperatorSupervision(
           if (project) {
             try {
               const ctrl = await projectRequest(`projects/${encodeURIComponent(project.id)}/control`);
-              const ownerKind = ctrl?.owner?.kind ?? (ctrl?.accepting === false ? "operator" : "");
+              const ownerKind =
+                ctrl?.owner?.kind ??
+                (ctrl?.accepting === false && !ctrl?.owner_id ? "operator" : "");
               if (ownerKind === "operator") operatorOwned = true;
             } catch {
               /* project control check failed; do not assume ownership */
@@ -100,10 +102,15 @@ export function useOperatorSupervision(
       for (const session of armed) void renewOne(session);
     };
 
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     tick();
     const timer = setInterval(tick, POLL_NODES_MS);
     return () => {
       gone = true;
+      document.removeEventListener("visibilitychange", onVisible);
       clearInterval(timer);
     };
   }, [armedKey, projectsKey, manualSessions.join(",")]);

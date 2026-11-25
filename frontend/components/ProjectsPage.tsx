@@ -84,14 +84,19 @@ export default function ProjectsPage({
         if (robotFilter && p.robot !== robotFilter) return false;
         if (!q) return true;
         const bodyLabel = registry?.bodies.find((b) => b.name === p.robot)?.label || "";
-        const worldSpec = registry?.worlds.find((w) => w.name === p.world);
+        const worldSpec =
+          p.mode === "real"
+            ? registry?.worlds.find((w) => w.kind === "real")
+            : registry?.worlds.find((w) => w.name === p.world);
         const worldLabel = localizedField(lang, worldSpec?.label, worldSpec?.label_zh);
+        const modeText = p.mode === "real" ? `${t("Real World")} real-world real` : t("Simulation");
         return (
           p.name.toLowerCase().includes(q) ||
           p.robot.toLowerCase().includes(q) ||
           bodyLabel.toLowerCase().includes(q) ||
           (p.world || "").toLowerCase().includes(q) ||
-          worldLabel.toLowerCase().includes(q)
+          worldLabel.toLowerCase().includes(q) ||
+          modeText.toLowerCase().includes(q)
         );
       })
       .sort((a, b) =>
