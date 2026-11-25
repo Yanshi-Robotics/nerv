@@ -1182,20 +1182,23 @@ def session_logs(session: str = "", limit: int = 300) -> dict:
 
 
 # ---- static web app (frontend/out) -------------------------------------------------------
-class _WebStaticFiles(StaticFiles):
-    async def __call__(self, scope, receive, send) -> None:
+from starlette.routing import Match, Mount
+
+
+class _WebMount(Mount):
+    """Serve static UI files at / without shadowing /api/* 404/405 routing semantics."""
+
+    def matches(self, scope):
         if scope["type"] == "http":
             path = scope.get("path", "")
             if path == "/api" or path.startswith("/api/"):
-                response = JSONResponse(status_code=404, content={"detail": "Not Found"})
-                await response(scope, receive, send)
-                return
-        await super().__call__(scope, receive, send)
+                return Match.NONE, {}
+        return super().matches(scope)
 
 
 _WEB = paths.WEB_ROOT
 if os.path.isdir(_WEB):
-    app.mount("/", _WebStaticFiles(directory=_WEB, html=True), name="web")
+    app.router.routes.append(_WebMount("/", app=StaticFiles(directory=_WEB, html=True), name="web"))
 else:
     @app.get("/")
     def home() -> Response:
