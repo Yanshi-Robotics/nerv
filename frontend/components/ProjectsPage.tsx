@@ -481,7 +481,7 @@ export default function ProjectsPage({
                         className="nerv-control text-xs underline px-1.5 py-1"
                         onClick={() => toggleRunHistory(project)}
                       >
-                        {t(expandedRuns[project.id] ? "Hide history" : "Run history")}
+                        {expandedRuns[project.id] ? t("Hide history") : t("Run history")}
                       </button>
                       <button
                         className="nerv-control text-xs underline px-1.5 py-1"

@@ -1713,7 +1713,27 @@ export const LOCALES: Record<string, Locale> = {
       "End the active run before disconnecting the device.": "End the active run before disconnecting the device.",
       "This agent is not authorized to control this project. Pair it directly to this project with control permission.": "This agent is not authorized to control this project. Pair it directly to this project with control permission.",
       "Per-robot reset is not supported in a shared multi-robot world. Stop and restart the world instance instead.": "Per-robot reset is not supported in a shared multi-robot world. Stop and restart the world instance instead.",
-      "Project configuration changed concurrently. Please try again.": "Project configuration changed concurrently. Please try again."
+      "Project configuration changed concurrently. Please try again.": "Project configuration changed concurrently. Please try again.",
+      "All": "All",
+      "Reveal token": "Reveal token",
+      "Hide history": "Hide history",
+      "Configure Physical Hardware": "Configure Physical Hardware",
+      "Hide hardware setup": "Hide hardware setup",
+      "Pause animation": "Pause animation",
+      "Play animation": "Play animation",
+      "Close preview": "Close preview",
+      "Open camera preview": "Open camera preview",
+      "MuJoCo physics and rendering engine shared by simulation worlds. Install scenes from Scene Assets; policies remain separate.": "MuJoCo physics and rendering engine shared by simulation worlds. Install scenes from Scene Assets; policies remain separate.",
+      "Reset robot pose, zero velocity actuators, and restore scene state.": "Reset robot pose, zero velocity actuators, and restore scene state.",
+      "Set traffic light controller mode (auto cycle or forced color).": "Set traffic light controller mode (auto cycle or forced color).",
+      "Switch the junction road sign display.": "Switch the junction road sign display.",
+      "mode": "Mode",
+      "auto": "Auto",
+      "red": "Red",
+      "yellow": "Yellow",
+      "green": "Green",
+      "straight": "Straight",
+      "right_turn": "Right turn"
     }
   },
   "zh": {
@@ -3410,7 +3430,27 @@ export const LOCALES: Record<string, Locale> = {
       "End the active run before disconnecting the device.": "断开实体设备前，请先结束当前正在进行的运行。",
       "This agent is not authorized to control this project. Pair it directly to this project with control permission.": "该智能体没有当前项目的控制权限，请直接将其配对到当前项目并授予控制权限。",
       "Per-robot reset is not supported in a shared multi-robot world. Stop and restart the world instance instead.": "多机共享世界不支持单机复位，请先停止并重启整个世界实例。",
-      "Project configuration changed concurrently. Please try again.": "项目配置已被并发修改，请稍后重试。"
+      "Project configuration changed concurrently. Please try again.": "项目配置已被并发修改，请稍后重试。",
+      "All": "全部",
+      "Reveal token": "显示凭据",
+      "Hide history": "收起历史",
+      "Configure Physical Hardware": "配置实体硬件",
+      "Hide hardware setup": "收起硬件配置",
+      "Pause animation": "暂停动画",
+      "Play animation": "播放动画",
+      "Close preview": "关闭预览",
+      "Open camera preview": "打开相机预览",
+      "MuJoCo physics and rendering engine shared by simulation worlds. Install scenes from Scene Assets; policies remain separate.": "各仿真世界共用的 MuJoCo 物理与渲染引擎。场景请从「场景资产」安装，策略独立管理。",
+      "Reset robot pose, zero velocity actuators, and restore scene state.": "复位机器人位姿、清零速度执行器并恢复初始场景状态。",
+      "Set traffic light controller mode (auto cycle or forced color).": "设置红绿灯控制模式（自动循环或强制指定灯色）。",
+      "Switch the junction road sign display.": "切换十字路口指示路牌的显示方向。",
+      "mode": "模式",
+      "auto": "自动",
+      "red": "红灯",
+      "yellow": "黄灯",
+      "green": "绿灯",
+      "straight": "直行",
+      "right_turn": "右转"
     }
   }
 };

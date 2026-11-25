@@ -7,6 +7,7 @@ import {
   projectForSession,
   projectRoute,
   schemeMatchesExecution,
+  selectStarterPresets,
 } from "../lib/projects.ts";
 
 test("home is the initial destination and old home links cannot create a session", () => {
@@ -56,4 +57,59 @@ test("Host timestamps preserve seconds and invalid history dates stay unknown", 
   assert.equal(projectDate("2023-11-14T22:13:20Z").toISOString(), "2023-11-14T22:13:20.000Z");
   assert.equal(projectDate(undefined), null);
   assert.equal(projectDate("invalid"), null);
+});
+
+test("selectStarterPresets picks up to 3 diverse distinct-body sim + real pairs generically", () => {
+  const registry = {
+    bodies: [
+      { name: "bot-arm", family: "arm", label: "Desktop Arm (6-DoF)", preview: { poster: "/arm.webp" } },
+      { name: "bot-rover", family: "mobile_base", label: "Rover Base", preview: { poster: "/rover.webp" } },
+      { name: "bot-walker", family: "humanoid", label: "Walker (29 DoF)", preview: { poster: "/walker.webp" } },
+    ],
+    worlds: [
+      { name: "real-world", kind: "real", label: "Real World", label_zh: "真实世界", cover: "/real.webp" },
+      { name: "arena-a", kind: "sim", label: "Arena A", label_zh: "场景A", cover: "/a.webp" },
+      { name: "arena-b", kind: "sim", label: "Arena B", label_zh: "场景B", cover: "/b.webp" },
+      { name: "arena-c", kind: "sim", label: "Arena C", label_zh: "场景C" },
+    ],
+    matrix: [
+      { body: "bot-arm", world: "real-world", ok: true },
+      { body: "bot-rover", world: "real-world", ok: true },
+      { body: "bot-walker", world: "real-world", ok: false },
+      { body: "bot-arm", world: "arena-a", ok: true },
+      { body: "bot-arm", world: "arena-a", ok: true }, // duplicate cell ignored
+      { body: "bot-rover", world: "arena-b", ok: true },
+      { body: "bot-walker", world: "arena-c", ok: true },
+    ],
+  };
+
+  const picksZh = selectStarterPresets(registry, "zh");
+  assert.equal(picksZh.length, 3);
+  // 2 sim + 1 real, all 3 distinct bodies (does not duplicate bot-arm and starve bot-walker!)
+  assert.equal(picksZh.filter((p) => p.isReal).length, 1);
+  assert.equal(picksZh.filter((p) => !p.isReal).length, 2);
+  assert.equal(new Set(picksZh.map((p) => p.robot)).size, 3);
+  assert.ok(picksZh.some((p) => p.robot === "bot-rover" && p.world === "arena-b" && p.title === "Rover Base · 场景B"));
+  assert.ok(picksZh.some((p) => p.robot === "bot-walker" && p.world === "arena-c"));
+  assert.ok(picksZh.some((p) => p.robot === "bot-arm" && p.world === "real-world" && p.title === "Desktop Arm · 真实世界"));
+
+  // Edge cases: empty / null / all incompatible / single-body multi-world / real-only
+  assert.deepEqual(selectStarterPresets(null, "en"), []);
+  assert.deepEqual(selectStarterPresets({ bodies: registry.bodies, worlds: registry.worlds, matrix: [{ body: "bot-walker", world: "real-world", ok: false }] }, "en"), []);
+  const singleBody = selectStarterPresets({
+    bodies: [{ name: "solo", family: "", label: "Solo" }],
+    worlds: [
+      { name: "real-world", kind: "real", label: "Real World" },
+      { name: "s1", kind: "sim", label: "S1", cover: "/s1.webp" },
+      { name: "s2", kind: "sim", label: "S2", cover: "/s2.webp" },
+    ],
+    matrix: [
+      { body: "solo", world: "real-world", ok: true },
+      { body: "solo", world: "s1", ok: true },
+      { body: "solo", world: "s2", ok: true },
+    ],
+  }, "en");
+  assert.equal(singleBody.length, 3);
+  assert.equal(new Set(singleBody.map((p) => p.world)).size, 3);
+  assert.equal(singleBody.filter((p) => p.isReal).length, 1);
 });

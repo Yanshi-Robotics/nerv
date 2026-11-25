@@ -1,4 +1,4 @@
-import type { SessionSummary } from "./api";
+import type { BodySpec, Registry, SessionSummary, WorldSpec } from "./api";
 
 const BASE = process.env.NEXT_PUBLIC_API ?? "http://localhost:8170";
 
@@ -379,4 +379,139 @@ export function projectDate(value: number | string | undefined): Date | null {
   if (value === undefined) return null;
   const date = new Date(typeof value === "number" ? value * 1000 : value);
   return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export type StarterPreset = {
+  title: string;
+  robot: string;
+  world: string;
+  cover?: string;
+  poster?: string;
+  isReal: boolean;
+};
+
+/**
+ * Select up to `limit` diverse starter (robot, world) presets strictly from
+ * compatible `ok === true` entries in the live registry matrix, preferring
+ * rich visual assets, distinct robot bodies/families, and a sim + Real World mix.
+ */
+export function selectStarterPresets(
+  registry: Pick<Registry, "bodies" | "worlds" | "matrix"> | null | undefined,
+  lang: string,
+  limit = 3,
+): StarterPreset[] {
+  if (!registry || limit <= 0) return [];
+  const bodiesByName = new Map((registry.bodies || []).map((b) => [b.name, b]));
+  const worldsByName = new Map((registry.worlds || []).map((w) => [w.name, w]));
+
+  type Candidate = { body: BodySpec; world: WorldSpec; visualScore: number };
+  const candidates: Candidate[] = [];
+  const seenPairs = new Set<string>();
+  for (const cell of registry.matrix || []) {
+    if (!cell.ok) continue;
+    const key = `${cell.body}:${cell.world}`;
+    if (seenPairs.has(key)) continue;
+    const body = bodiesByName.get(cell.body);
+    const world = worldsByName.get(cell.world);
+    if (!body || !world) continue;
+    seenPairs.add(key);
+    const visualScore = (world.cover ? 2 : 0) + (body.preview?.poster ? 1 : 0);
+    candidates.push({ body, world, visualScore });
+  }
+  candidates.sort((a, b) => b.visualScore - a.visualScore);
+
+  const simCandidates = candidates.filter((c) => c.world.kind !== "real");
+  const realCandidates = candidates.filter((c) => c.world.kind === "real");
+
+  const simCountByBody = new Map<string, number>();
+  for (const c of simCandidates) {
+    simCountByBody.set(c.body.name, (simCountByBody.get(c.body.name) ?? 0) + 1);
+  }
+  // When selecting a Real World starter, prefer bodies that do not crowd out sim-only choices
+  // (real-only bodies first, then highest visualScore).
+  const realPriority = [...realCandidates].sort((a, b) => {
+    const aRealOnly = (simCountByBody.get(a.body.name) ?? 0) === 0 ? 1 : 0;
+    const bRealOnly = (simCountByBody.get(b.body.name) ?? 0) === 0 ? 1 : 0;
+    if (aRealOnly !== bRealOnly) return bRealOnly - aRealOnly;
+    return b.visualScore - a.visualScore;
+  });
+
+  const chosen: Candidate[] = [];
+  const usedBodies = new Set<string>();
+  const usedFamilies = new Set<string>();
+  const usedWorlds = new Set<string>();
+  const usedKeys = new Set<string>();
+
+  const take = (c: Candidate) => {
+    chosen.push(c);
+    usedBodies.add(c.body.name);
+    if (c.body.family) usedFamilies.add(c.body.family);
+    usedWorlds.add(c.world.name);
+    usedKeys.add(`${c.body.name}:${c.world.name}`);
+  };
+
+  const pickFrom = (
+    pool: Candidate[],
+    predicate: (c: Candidate) => boolean,
+  ): boolean => {
+    const match = pool.find(
+      (c) => !usedKeys.has(`${c.body.name}:${c.world.name}`) && predicate(c),
+    );
+    if (!match) return false;
+    take(match);
+    return true;
+  };
+
+  // Reserve 1 Real World pair first (when available) so sim picks cannot consume
+  // every real-capable body and force a duplicate robot in the 3rd slot.
+  if (realPriority.length > 0) {
+    pickFrom(realPriority, () => true);
+  }
+
+  // Pick diverse simulation pairs (distinct body, family, and world) up to limit.
+  while (chosen.length < limit) {
+    const picked =
+      pickFrom(
+        simCandidates,
+        (c) =>
+          !usedBodies.has(c.body.name) &&
+          !usedFamilies.has(c.body.family) &&
+          !usedWorlds.has(c.world.name),
+      ) ||
+      pickFrom(
+        simCandidates,
+        (c) => !usedBodies.has(c.body.name) && !usedWorlds.has(c.world.name),
+      ) ||
+      pickFrom(simCandidates, (c) => !usedBodies.has(c.body.name));
+    if (!picked) break;
+  }
+
+  // Fill any remaining slots up to limit, favoring distinct bodies and worlds first.
+  while (chosen.length < limit) {
+    const picked =
+      pickFrom(
+        candidates,
+        (c) => !usedBodies.has(c.body.name) && !usedWorlds.has(c.world.name),
+      ) ||
+      pickFrom(candidates, (c) => !usedBodies.has(c.body.name)) ||
+      pickFrom(candidates, (c) => !usedWorlds.has(c.world.name)) ||
+      pickFrom(candidates, () => true);
+    if (!picked) break;
+  }
+
+  // Present simulation scenes first, then Real World (matching card balance).
+  chosen.sort((a, b) => Number(a.world.kind === "real") - Number(b.world.kind === "real"));
+
+  return chosen.map(({ body, world }) => {
+    const worldLabel = lang === "zh" && world.label_zh ? world.label_zh : world.label || world.name;
+    const bodyLabel = (body.label || body.name).split("(")[0].trim();
+    return {
+      title: `${bodyLabel} · ${worldLabel}`,
+      robot: body.name,
+      world: world.name,
+      cover: world.cover,
+      poster: body.preview?.poster,
+      isReal: world.kind === "real",
+    };
+  });
 }

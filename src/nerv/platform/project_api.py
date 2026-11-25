@@ -92,28 +92,40 @@ class QuickPairInput(BaseModel):
 
 def _ensure_project_scheme(hub, projects, pid: str) -> dict:
     project = projects.store.get(pid)
-    if project.get("scheme") or not project.get("robot"):
+    if not project.get("robot") or project["robot"] not in hub.registry.bodies:
         return project
-    if project["robot"] not in hub.registry.bodies:
-        return project
-    scheme = ensure_default_scheme(hub, project["robot"], project["mode"])
-    if scheme is None:
-        return project
-    execution = {
-        "external_vlm": "external_vlm",
-        "external_skills": "external_skills",
-        "fixed_policy": "act",
-    }.get(scheme.template, project["execution"])
-    updated = projects.update(pid, {
-        "expected_revision": project["revision"],
-        "scheme": scheme.id,
-        "scheme_revision": scheme.revision,
-        "execution": execution,
-    })
+    updated = project
+    scheme_id = project.get("scheme") or ""
+    scheme_rev = project.get("scheme_revision") or None
+    if not scheme_id:
+        scheme = ensure_default_scheme(hub, project["robot"], project["mode"])
+        if scheme is None:
+            return project
+        execution = {
+            "external_vlm": "external_vlm",
+            "external_skills": "external_skills",
+            "fixed_policy": "act",
+        }.get(scheme.template, project["execution"])
+        updated = projects.update(pid, {
+            "expected_revision": project["revision"],
+            "scheme": scheme.id,
+            "scheme_revision": scheme.revision,
+            "execution": execution,
+        })
+        scheme_id, scheme_rev = scheme.id, scheme.revision
     active = projects.active_run(pid)
     if active and active.get("status") == "reserved":
         active.update(project_revision=updated["revision"], snapshot=updated)
         projects.store.save_run(pid, active)
+    elif active and active.get("status") == "running" and active.get("session_id") and scheme_id:
+        try:
+            session = hub.store.get(active["session_id"])
+        except KeyError:
+            session = None
+        if session is not None and session.status == "active" and not session.control_scheme:
+            hub.tasks.select_scheme(session.id, scheme_id, scheme_rev)
+            active.update(project_revision=updated["revision"], snapshot=updated)
+            projects.store.save_run(pid, active)
     return updated
 
 
