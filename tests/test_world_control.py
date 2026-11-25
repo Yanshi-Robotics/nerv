@@ -113,3 +113,35 @@ def test_world_controls_resolves_shared_world_instance_and_filters_multi_robot_r
 
     city_caps = WorldControls(hub).capabilities("s_city")
     assert [c["name"] for c in city_caps["commands"]] == ["reset", "set_traffic_light"]
+
+
+def test_hub_reset_world_refuses_multi_robot_shared_world_without_cancelling(tmp_path):
+    from nerv.platform.hub import Nerv
+    from nerv.platform.launcher import NodeHandle
+    from nerv.platform.session import SessionStore
+
+    hub = Nerv(store=SessionStore(str(tmp_path / "sessions")))
+    hub.launcher.nodes["shared_world:world_apt1"] = NodeHandle(
+        kind="world", name="shared_world:world_apt1", url="http://127.0.0.1:9999",
+        meta={"world": "world_apt1", "scene": "apt"},
+    )
+    hub.launcher.nodes["world:world_apt1/r1"] = NodeHandle(
+        kind="world", name="world:world_apt1/r1", url="http://127.0.0.1:9999/robots/r1",
+        attached=True, meta={"world": "world_apt1", "scene": "apt", "shared_owner": "shared_world:world_apt1"},
+    )
+    s, _ = hub.store.new("operator", "r1", "world_apt1", epoch="ep1", mode="sim")
+    s.world_instance_id = "world_apt1"
+    hub.store.save(s)
+
+    wc = Mock()
+    wc.base = "http://127.0.0.1:9999/robots/r1"
+    wc.health.return_value = {"ok": True, "epoch": "ep1"}
+    hub._worlds["world_apt1/r1"] = wc
+    cancel_mock = Mock()
+    hub.tasks.cancel = cancel_mock
+
+    res = hub.reset_world(s.id)
+    assert res["ok"] is False
+    assert "shared multi-robot world" in res["message"].lower()
+    cancel_mock.assert_not_called()
+    wc.control_post.assert_not_called()

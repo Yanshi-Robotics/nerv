@@ -87,6 +87,7 @@ def run(output, repeats, policy_dir=None, source_home=""):
     spec.policy_error = ""
     for skill in spec.skills.values():
         skill.policy = str(resolved_policy)
+        skill.policy_record = {}
     sim = WorldSim(
         world.assets_root + "/" + world.supports[spec.name],
         physics=world.physics,

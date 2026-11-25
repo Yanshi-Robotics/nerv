@@ -11,10 +11,8 @@ def test_launch_example_calculator_tool_node(monkeypatch, tmp_path):
     example_root = Path(__file__).resolve().parents[1] / "examples" / "calculator-tool"
     monkeypatch.setattr(config, "NODE_PORTS", os.environ.get("NERV_NODE_PORTS", config.NODE_PORTS))
     monkeypatch.setenv("NERV_REGISTRY_PATHS", str(example_root))
-    existing_pp = os.environ.get("PYTHONPATH", "")
-    monkeypatch.setenv("PYTHONPATH", str(example_root) + (os.pathsep + existing_pp if existing_pp else ""))
     reg = Registry()
-    tool = reg.tool("calculator").model_copy(update={"env": {"PYTHONPATH": str(example_root)}})
+    tool = reg.tool("calculator")
     lau = Launcher(reg)
     lau.log_dir = str(tmp_path)
     try:

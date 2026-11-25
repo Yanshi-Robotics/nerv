@@ -105,6 +105,7 @@ def execute(args):
     spec.policy_error = ""
     for skill in spec.skills.values():
         skill.policy = str(policy_dir)
+        skill.policy_record = {}
     sim = WorldSim(
         str(Path(world.assets_root) / world.supports[spec.name]),
         physics=world.physics,

@@ -182,7 +182,7 @@ class Launcher:
             log_name = log_name[:120] + '-' + hashlib.sha256(key.encode()).hexdigest()[:32]
         log_path = os.path.join(self.log_dir, log_name + ".log")
         safe = ("PATH", "HOME", "USER", "LOGNAME", "LANG", "SYSTEMROOT", "SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "NERV_HOME", "LD_LIBRARY_PATH",
-                "CUDA_VISIBLE_DEVICES", "MUJOCO_GL", "DISPLAY", "XAUTHORITY",
+                "CUDA_VISIBLE_DEVICES", "MUJOCO_GL", "DISPLAY", "XAUTHORITY", "PYTHONDONTWRITEBYTECODE",
                 "LIBGL_ALWAYS_SOFTWARE", "__EGL_VENDOR_LIBRARY_FILENAMES", "MUJOCO_EGL_DEVICE_ID", "EGL_PLATFORM")
         env = {k: v for k, v in os.environ.items() if k in safe or k.startswith("LC_")}
         for k, raw_val in (extra_env or {}).items():
@@ -245,7 +245,8 @@ class Launcher:
                     elif h.proc is not None and h.proc.poll() is not None:
                         last = "owned process exited during health check"
                     else:
-                        h.meta = metadata
+                        preserved = {k: h.meta[k] for k in ("robot_profile", "mode", "scene", "shared_owner") if k in h.meta}
+                        h.meta = {**metadata, **preserved}
                         return h.meta
                 else:
                     last = f"HTTP {r.status_code}"
@@ -589,10 +590,15 @@ class Launcher:
             raise ValueError(f"tool {tool.name!r} must declare url or module")
         port = self._free_port()
         py = self._python(tool.python)
+        raw_env = dict(getattr(tool, "env", None) or {})
+        tool_dir_raw = getattr(tool, "dir", "")
+        if tool_dir_raw:
+            tool_dir = str(Path(tool_dir_raw).resolve())
+            raw_env = {k: str(v).replace("{tool_dir}", tool_dir) for k, v in raw_env.items()}
         return self._spawn(key, "tool", py, ["-m", tool.module,
                                              "--port", str(port), "--host", config.NODE_BIND_HOST],
                            f"http://{config.NODE_BIND_HOST}:{port}",
-                           extra_env=_expand_env_map(getattr(tool, "env", None)))
+                           extra_env=_expand_env_map(raw_env))
 
     def stop(self, key: str) -> bool:
         h = self.nodes.get(key)

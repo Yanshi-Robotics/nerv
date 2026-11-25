@@ -154,6 +154,7 @@ def execute(output, scenes, queue_id, policy_dir=None, source_home=""):
         spec.policy_error = ""
         for skill in spec.skills.values():
             skill.policy = str(resolved_policy)
+            skill.policy_record = {}
         for scene in scenes:
             world = reg.world(scene)
             sim = WorldSim(

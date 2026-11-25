@@ -1601,8 +1601,14 @@ def build_world_app(
 
     @app.post("/view")
     def set_view(body: dict | None = None) -> dict[str, Any]:
-        b = body or {}
-        return {"ok": True, "view": sim.set_view(b.get("zoom"), b.get("yaw"), b.get("pitch"))}
+        b = {} if body is None else body
+        if not isinstance(b, dict):
+            raise HTTPException(400, "View payload must be a JSON object")
+        try:
+            view = sim.set_view(b.get("zoom"), b.get("yaw"), b.get("pitch"))
+        except (TypeError, ValueError) as err:
+            raise HTTPException(400, f"Invalid view parameter: {err}") from err
+        return {"ok": True, "view": view}
 
     @app.get("/control")
     def control_describe() -> dict[str, Any]:

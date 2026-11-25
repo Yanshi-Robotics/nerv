@@ -465,7 +465,7 @@ class Nerv:
 
     def reset_world(self, sid: str) -> dict:
         """Reset the entire simulated scene, including passive objects, preserving its time phase."""
-        interrupt.request(sid)
+        import httpx
         s = self.store.get(sid)
         if error := self._control_error(s):
             return error
@@ -473,14 +473,29 @@ class Nerv:
             return {"ok": False, "message": "this session has no world to reset"}
         if s.mode != "sim":
             return {"ok": False, "message": "World control is simulation-only"}
+        spec = resolve_world_spec(self, s.world)
+        if spec is not None and self.world_controls._is_multi_robot_shared_world(s, spec):
+            return {"ok": False, "message": "Per-robot reset is not supported in a shared multi-robot world; stop and restart the world instance instead."}
+        interrupt.request(sid)
         self.tasks.cancel(sid, reason="World reset", strict=True)
         self.scene_tests.cancel(sid)
         wc = self.world_client(s.world, s.body)
         if wc is None:
             return {"ok": False, "message": f"the world `{s.world}` is not reachable"}
-        descriptor = wc.control_get()
-        res = wc.control_post({"instance_id": s.epoch, "revision": descriptor["revision"],
-                               "request_id": uuid.uuid4().hex, "command": "reset", "arguments": {}})
+        try:
+            descriptor = wc.control_get()
+            res = wc.control_post({"instance_id": s.epoch, "revision": descriptor["revision"],
+                                   "request_id": uuid.uuid4().hex, "command": "reset", "arguments": {}})
+        except httpx.HTTPError as error:
+            detail = ""
+            if isinstance(error, httpx.HTTPStatusError):
+                try:
+                    detail = str((error.response.json() or {}).get("detail") or "")
+                except ValueError:
+                    detail = error.response.text.strip()
+            msg = detail or f"World reset refused ({type(error).__name__})"
+            slog.record("operator", {"event": "reset_refused", "session": sid, "error": msg})
+            return {"ok": False, "message": msg, "body": None}
         body = None
         if res.get("ok"):
             c = self.body_client(s.body)
