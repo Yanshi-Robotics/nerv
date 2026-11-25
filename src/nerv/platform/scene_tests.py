@@ -4,6 +4,8 @@ from __future__ import annotations
 import threading
 import time
 
+import httpx
+
 from .. import config
 from . import interrupt
 from .session import log
@@ -38,7 +40,12 @@ class SceneTests:
 
     def read(self, sid, resource):
         _session, client = self._client(sid)
-        return client.scene_get(resource)
+        try:
+            return client.scene_get(resource)
+        except httpx.HTTPStatusError as error:
+            if resource == "state" and error.response.status_code == 404:
+                return {"available": False}
+            raise
 
     def _check_acquisition(self, sid, reservation):
         with self._lock:

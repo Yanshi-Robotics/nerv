@@ -54,22 +54,24 @@ def _guidance(d: str) -> str:
 _PATH_KEYS = ("assets_root",)
 
 
-def _resolve(data: dict, key: str) -> None:
+def _resolve(data: dict, key: str, base: str) -> None:
     v = data.get(key)
     if isinstance(v, str) and v and not os.path.isabs(v):
-        data[key] = os.path.normpath(os.path.join(paths.REPO_ROOT, v))
+        data[key] = os.path.normpath(os.path.join(base, v))
 
 
-def _resolve_paths(data: dict) -> dict:
-    """Relative paths in a registry file resolve against the nerv repository root, so a
-    checkout with its submodules needs no environment variable to find scenes or policies."""
+def _resolve_paths(data: dict, base: str | None = None) -> dict:
+    """Relative paths in a registry file resolve against the scanned registry root
+    (falling back to the repository root), so both source checkouts and extra
+    registry paths locate their scenes and assets without extra env vars."""
+    root = base or paths.REPO_ROOT
     for k in _PATH_KEYS:
-        _resolve(data, k)
+        _resolve(data, k, root)
     for sk in (data.get("skills") or {}).values():
         if isinstance(sk, dict):
             if not str(sk.get('policy', '')).startswith('managed:'):
-                _resolve(sk, "policy")
-            _resolve(sk, "manifest")
+                _resolve(sk, "policy", root)
+            _resolve(sk, "manifest", root)
     return data
 
 
@@ -89,9 +91,10 @@ class Registry:
         self.worlds: dict[str, WorldSpec] = {}
         self.tools: dict[str, ToolNodeSpec] = {}
         for root in (roots or _roots()):
-            self._scan(os.path.join(root, "bodies"), "body.yaml", BodySpec, self.bodies)
-            self._scan(paths.world_registry_dir(root), "world.yaml", WorldSpec, self.worlds)
-            self._scan(os.path.join(root, "tools"), "tool.yaml", ToolNodeSpec, self.tools)
+            root_str = str(root)
+            self._scan(os.path.join(root_str, "bodies"), "body.yaml", BodySpec, self.bodies, base=root_str)
+            self._scan(paths.world_registry_dir(root_str), "world.yaml", WorldSpec, self.worlds, base=root_str)
+            self._scan(os.path.join(root_str, "tools"), "tool.yaml", ToolNodeSpec, self.tools, base=root_str)
         from ...motion_policies import selected_binding
         for spec in self.bodies.values():
             for skill in spec.skills.values():
@@ -109,24 +112,37 @@ class Registry:
         installed, self.asset_errors = worlds(paths.NERV_HOME, self.bodies)
         self.worlds.update(installed)
 
-    def _scan(self, d: str, fname: str, model, out: dict) -> None:
+    def _scan(self, d: str, fname: str, model, out: dict, base: str | None = None) -> None:
         if not os.path.isdir(d):
             return
         for entry in sorted(os.listdir(d)):
             p = os.path.join(d, entry, fname)
             if not os.path.isfile(p):
                 continue
-            data = _resolve_paths(_read_yaml(p))
+            data = _resolve_paths(_read_yaml(p), base=base)
             data.setdefault("name", entry)
             data["dir"] = os.path.join(d, entry)
             data.setdefault("guidance", _guidance(data["dir"]))
             if model is BodySpec and data["name"] in out:
                 previous = out[data["name"]].model_dump()
-                data["buses"] = {**previous["buses"], **data.get("buses", {})}
+                merged_buses = dict(previous["buses"])
+                for bus_key, bus_val in (data.get("buses") or {}).items():
+                    if isinstance(bus_val, dict) and isinstance(merged_buses.get(bus_key), dict):
+                        next_bus = dict(bus_val)
+                        if not next_bus.get("python") and merged_buses[bus_key].get("python"):
+                            next_bus["python"] = merged_buses[bus_key]["python"]
+                        merged_buses[bus_key] = next_bus
+                    else:
+                        merged_buses[bus_key] = bus_val
+                data["buses"] = merged_buses
                 data["skills"] = {**previous["skills"], **data.get("skills", {})}
                 for meta_key in ("tagline", "tagline_zh", "description", "description_zh", "preview", "actions"):
                     if not data.get(meta_key) and previous.get(meta_key):
                         data[meta_key] = previous[meta_key]
+            elif model is WorldSpec and data["name"] in out:
+                previous = out[data["name"]].model_dump()
+                if not data.get("python") and previous.get("python"):
+                    data["python"] = previous["python"]
             spec = model(**data)
             out[spec.name] = spec       # append-only: later roots may add, never silently drop
 
