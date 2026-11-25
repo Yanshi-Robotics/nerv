@@ -1,18 +1,44 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { canonicalRoute } from '../lib/navigation.ts';
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { projectRoute } from "../lib/projects.ts";
 
-test('new session accepts empty and legacy home bookmarks', () => {
-  for (const route of ['', '#', '#home', '#home/new', 'home/new', '#new']) {
-    assert.equal(canonicalRoute(route), 'new');
+test("home is the canonical landing route for empty, legacy, and malformed hashes", () => {
+  for (const route of ["", "#", "#home", "#home/new", "home/new", "#new", "#%not-encoded"]) {
+    assert.equal(projectRoute(route), "home");
   }
 });
-test('session and settings links retain their targets', () => {
-  for (const route of ['session/s_123', 'robots', 'settings/about', 'settings/updates']) {
-    assert.equal(canonicalRoute('#' + route), route);
+
+test("primary console routes and project deep links stay intact", () => {
+  for (const route of [
+    "projects",
+    "robots",
+    "worlds",
+    "agents",
+    "library/policies",
+    "library/assets",
+    "library/components",
+    "settings/general",
+    "settings/guardrails",
+    "settings/diagnostics",
+    "settings/system",
+    "project/p_123",
+    "session/s_123",
+  ]) {
+    assert.equal(projectRoute("#" + route), route);
   }
-  assert.equal(canonicalRoute('#session%2Fs_123'), 'session/s_123');
+  assert.equal(projectRoute("#session%2Fs_123"), "session/s_123");
 });
-test('malformed encoded links recover to new session', () => {
-  assert.equal(canonicalRoute('#%not-encoded'), 'new');
+
+test("legacy 0.9.1 bookmarks redirect cleanly to new information architecture", () => {
+  assert.equal(projectRoute("#policies"), "library/policies");
+  assert.equal(projectRoute("#assets"), "library/assets");
+  assert.equal(projectRoute("#library"), "library/policies");
+  assert.equal(projectRoute("#settings"), "settings/general");
+  assert.equal(projectRoute("#settings/agents"), "agents");
+  assert.equal(projectRoute("#settings/policies"), "library/policies");
+  assert.equal(projectRoute("#settings/assets"), "library/assets");
+  assert.equal(projectRoute("#settings/components"), "library/components");
+  assert.equal(projectRoute("#settings/schemes"), "settings/guardrails");
+  assert.equal(projectRoute("#settings/updates"), "settings/system");
+  assert.equal(projectRoute("#settings/about"), "settings/system");
 });
