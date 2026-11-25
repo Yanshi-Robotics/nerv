@@ -184,6 +184,55 @@ def start_asset(asset_id, version):
         return _spawn(job_id)
 
 
+def start_official_motion_policy(entry, *, check_python, conditions='', manifest=None):
+    """Queue a 1-click official motion policy job: download -> verify -> import -> check -> select."""
+    from filelock import FileLock
+    from ..policy_sources import repository as validate_repository
+    if not isinstance(entry, dict) or entry.get('format') != 'onnx-motion':
+        raise ValueError('Choose an official ONNX motion policy from the catalog')
+    policy_id = str(entry.get('id') or '').strip()
+    if not policy_id:
+        raise ValueError('Official policy entry is missing an ID')
+    repository = validate_repository(entry['repository'])
+    commit = str(entry.get('commit') or '')
+    if not commit:
+        raise ValueError('Official policy entry requires a pinned commit')
+    if not check_python or not Path(check_python).is_file():
+        raise ValueError('Install a compatible simulation component before installing this policy')
+    if manifest is None:
+        manifest, _ = installation.read_manifest()
+    root = installation.home() / 'install-jobs'
+    root.mkdir(parents=True, exist_ok=True)
+    with FileLock(root / 'dispatch.lock', timeout=0):
+        if any(job['state'] in ('queued', 'running') for job in jobs()):
+            raise ValueError('Wait for or pause the current installation job')
+        job_id = uuid.uuid4().hex
+        installation.write_json(root / f'{job_id}.json', {
+            'id': job_id,
+            'kind': 'official_motion_policy',
+            'module': 'official-policy:' + policy_id,
+            'policy_id': policy_id,
+            'repository': repository,
+            'revision': commit,
+            'check_python': str(check_python),
+            'conditions': str(conditions or ''),
+            'state': 'queued',
+            'phase': 'queued',
+            'created_at': time.time(),
+            'release_snapshot': manifest,
+        })
+        spawned = _spawn(job_id)
+        return {**spawned, 'job_id': job_id, 'policy_id': policy_id}
+
+
+def job_status(job_id):
+    path = _job_path(job_id)
+    job = json.loads(path.read_text(encoding='utf-8'))
+    if job.get('state') == 'failed' and not job.get('error_code'):
+        job['error_code'] = failure_code(job['id'])
+    return {k: v for k, v in job.items() if k not in ('plan_snapshot', 'release_snapshot')}
+
+
 def _spawn(job_id):
     root = installation.home() / 'install-jobs'
     record_path = root / f'{job_id}.json'
@@ -331,6 +380,59 @@ def _work(job_id):
             result = policy_sources.download(installation.home(), state['plan_snapshot'],
                 token=token, stopped=stopped, report=progress)
             progress(state='complete', phase='complete', result=result)
+            return
+        if state.get('kind') == 'official_motion_policy':
+            from .. import motion_policies, policy_sources
+            from ..asset_credentials import CredentialStore
+            token = CredentialStore(installation.home()).resolve('HUGGINGFACE_TOKEN') or None
+            if not state.get('plan_snapshot'):
+                progress(phase='resolving')
+                def metadata_progress(message):
+                    print(message, flush=True)
+                    progress()
+                plan = policy_sources.resolve(state['repository'], state['revision'], token,
+                                              progress=metadata_progress, stopped=stopped)
+                from ..policy_catalog import verify_plan
+                verify_plan(state.get('release_snapshot', {}), plan)
+                progress(plan_snapshot=plan)
+            progress(phase='download')
+            downloaded = policy_sources.download(installation.home(), state['plan_snapshot'],
+                token=token, stopped=stopped, report=progress)
+            if stopped():
+                raise InterruptedError('Official motion policy installation stopped')
+            progress(phase='importing')
+            imported = motion_policies.manage(
+                installation.home(),
+                'import',
+                {'id': state['policy_id'], 'path': downloaded['path'], 'conditions': state.get('conditions', '')},
+            )
+            if stopped():
+                raise InterruptedError('Official motion policy installation stopped')
+            progress(phase='checking')
+            checked = motion_policies.manage(
+                installation.home(),
+                'check',
+                {'id': imported['id'], 'revision': imported['revision']},
+                state.get('check_python', ''),
+            )
+            if stopped():
+                raise InterruptedError('Official motion policy installation stopped')
+            progress(phase='selecting')
+            selected = motion_policies.manage(
+                installation.home(),
+                'select',
+                {'id': imported['id'], 'revision': imported['revision']},
+            )
+            progress(
+                state='complete',
+                phase='complete',
+                result={
+                    'download': downloaded,
+                    'imported': imported,
+                    'checked': checked,
+                    'selected': selected,
+                },
+            )
             return
         manifest_path = None
         if state.get('release_snapshot'):

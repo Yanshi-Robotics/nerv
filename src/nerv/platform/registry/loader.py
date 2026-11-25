@@ -8,7 +8,16 @@ from pathlib import Path
 import yaml
 
 from ... import config, paths
-from .schema import BodySpec, ToolNodeSpec, WorldSpec
+from .schema import (
+    KIND_REAL,
+    BodySpec,
+    ToolNodeSpec,
+    WorldSpec,
+    world_effective_max_robots,
+    world_explore_ready,
+    world_is_single_node,
+    world_supports_multi_robot,
+)
 
 
 def _expand(obj):
@@ -133,11 +142,80 @@ class Registry:
             raise KeyError(f"no tool named {name!r}; known: {', '.join(self.tools) or '(none)'}")
         return self.tools[name]
 
+    @staticmethod
+    def _world_summary_entry(w: WorldSpec) -> dict:
+        single_node = world_is_single_node(w)
+        return {
+            **w.model_dump(exclude={"guidance"}),
+            "single_node": single_node,
+            "supports_multi_robot": world_supports_multi_robot(w),
+            "effective_max_robots": world_effective_max_robots(w),
+            "explore_ready": world_explore_ready(w),
+        }
+
+    def _real_world_spec(self) -> WorldSpec | None:
+        real_bodies = [
+            b for b in self.bodies.values()
+            if KIND_REAL in b.buses and b.buses[KIND_REAL].enabled
+        ]
+        if not real_bodies:
+            return None
+        return WorldSpec(
+            name="real-world",
+            kind=KIND_REAL,
+            label="Real World",
+            label_zh="真实世界",
+            engine="hardware",
+            max_robots=1,
+            single_node=True,
+            cover="/worlds/real-world/cover.webp",
+            description=(
+                "Your physical laboratory or workspace with live hardware sensors, "
+                "pre-power safety checks, and supervised operator control."
+            ),
+            description_zh=(
+                "你的真实物理实验场地，支持实体传感器接入、上电前安全检查与本地操作员监督。"
+            ),
+            highlights=[
+                "Live physical sensors and local hardware buses",
+                "Pre-power safety checklist with explicit operator confirmation",
+                "Single-entity supervised safety mode",
+            ],
+            highlights_zh=[
+                "实时实体传感器与本地硬件总线接入",
+                "上电前安全检查与操作员显式确认",
+                "单实体安全监督模式",
+            ],
+            supports={b.name: "" for b in real_bodies},
+        )
+
     def summary(self) -> dict:
-        from .compat import matrix
-        return {"bodies": [b.model_dump(exclude={"guidance"}) for b in self.bodies.values()],
-                "worlds": [w.model_dump(exclude={"guidance"}) for w in self.worlds.values()
-                           if w.asset.get('current', True)],
-                "agent_tools": [t.model_dump(exclude={"guidance"}) for t in self.tools.values()],
-                "asset_errors": self.asset_errors,
-                "matrix": matrix(self)}
+        from .compat import check, matrix
+        worlds_out = [
+            self._world_summary_entry(w)
+            for w in self.worlds.values()
+            if w.asset.get("current", True)
+        ]
+        matrix_out = matrix(self)
+        real_spec = self._real_world_spec()
+        if real_spec is not None:
+            real_entry = {
+                **real_spec.model_dump(exclude={"guidance"}),
+                "single_node": True,
+                "supports_multi_robot": False,
+                "effective_max_robots": 1,
+                "explore_ready": False,
+            }
+            real_rows = []
+            for b in self.bodies.values():
+                ok, reason = check(real_spec, b)
+                real_rows.append({"world": real_spec.name, "body": b.name, "ok": ok, "reason": reason})
+            worlds_out = [real_entry, *worlds_out]
+            matrix_out = [*real_rows, *matrix_out]
+        return {
+            "bodies": [b.model_dump(exclude={"guidance"}) for b in self.bodies.values()],
+            "worlds": worlds_out,
+            "agent_tools": [t.model_dump(exclude={"guidance"}) for t in self.tools.values()],
+            "asset_errors": self.asset_errors,
+            "matrix": matrix_out,
+        }

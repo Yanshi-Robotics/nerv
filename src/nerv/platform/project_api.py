@@ -5,11 +5,17 @@ import secrets
 import threading
 from weakref import WeakKeyDictionary
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from jsonschema.exceptions import ValidationError
 
+from .control_schemes import ensure_default_scheme, resolve_robot_actions
+from .mcp_host import current_channel
 from .projects import EXECUTIONS, PROJECT_TYPES, ProjectInput, ProjectService
+from .registry.compat import check as compat_check
+from .registry.schema import world_effective_max_robots, world_is_single_node
+from .spawns import normalize_spawn_pose, pick_spawn_slots, resolve_spawns
 
 _services = WeakKeyDictionary()
 _lock = threading.RLock()
@@ -53,6 +59,71 @@ class ControlInput(BaseModel):
     owner_id: str | None = None
 
 
+class LaunchInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    world_instance_id: str | None = None
+    spawn: dict | None = None
+
+
+class WorldAddRobotInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    project_id: str = Field(min_length=1, max_length=160)
+    spawn: dict | None = None
+    start_run: bool = True
+
+
+class WorldReconfigureInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    world_configuration: dict = Field(default_factory=dict)
+
+
+class QuickPairInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=120)
+    mode: str = ""
+    project_id: str | None = None
+    world_instance_id: str | None = None
+    template_project_id: str | None = None
+    permissions: list[str] = Field(default_factory=lambda: ["observe", "control"])
+    max_instances: int = Field(default=1, ge=1, le=16)
+    allow_control: bool = True
+    spawn_slots: list[dict] | None = None
+
+
+def _ensure_project_scheme(hub, projects, pid: str) -> dict:
+    project = projects.store.get(pid)
+    if project.get("scheme") or not project.get("robot"):
+        return project
+    if project["robot"] not in hub.registry.bodies:
+        return project
+    scheme = ensure_default_scheme(hub, project["robot"], project["mode"])
+    if scheme is None:
+        return project
+    execution = {
+        "external_vlm": "external_vlm",
+        "external_skills": "external_skills",
+        "fixed_policy": "act",
+    }.get(scheme.template, project["execution"])
+    return projects.update(pid, {
+        "expected_revision": project["revision"],
+        "scheme": scheme.id,
+        "scheme_revision": scheme.revision,
+        "execution": execution,
+    })
+
+
+def _mcp_snippet(channel: str, client_id: str, brain_id: str | None = None) -> tuple[str, dict]:
+    args = ["mcp"]
+    if channel == "preview":
+        args.extend(["--channel", "preview"])
+    if brain_id:
+        args.extend(["--brain", brain_id])
+    args.extend(["--client", client_id])
+    cli_command = "nerv " + " ".join(args)
+    mcp_json = {"mcpServers": {"nerv": {"command": "nerv", "args": args}}}
+    return cli_command, mcp_json
+
+
 def _detail(projects, pid):
     value = projects.get(pid)
     return {"project": {k: v for k, v in value.items() if k not in ("runs", "active_run")},
@@ -70,8 +141,10 @@ def router(get_hub):
     def call(fn, *args, **kwargs):
         try:
             return fn(*args, **kwargs)
-        except KeyError as error:
-            raise HTTPException(404, "Project or run not found") from error
+        except (KeyError, FileNotFoundError) as error:
+            raise HTTPException(404, "Project, world, or run not found") from error
+        except ValidationError as error:
+            raise HTTPException(409, getattr(error, "message", str(error))) from error
         except (ValueError, RuntimeError) as error:
             raise HTTPException(409, str(error)) from error
 
@@ -97,12 +170,193 @@ def router(get_hub):
         operator(request)
         return call(services(get_hub())[0].update, pid, payload)
 
+    @api.delete("/api/projects/{pid}")
+    def project_delete(pid: str, request: Request):
+        operator(request)
+        return call(services(get_hub())[0].delete, pid)
+
     @api.post("/api/projects/{pid}/open")
     def project_open(pid: str, request: Request):
         operator(request)
         projects = services(get_hub())[0]
         call(projects.store.open, pid)
         return call(_detail, projects, pid)
+
+    @api.post("/api/projects/{pid}/launch")
+    def project_launch(pid: str, request: Request, payload: LaunchInput | None = None):
+        operator(request)
+        hub = get_hub()
+        projects, core = services(hub)
+        opts = payload or LaunchInput()
+        project = call(projects.store.get, pid)
+
+        active = projects.active_run(pid)
+        if active and active.get("status") == "running" and projects.readiness(pid)["ready"]:
+            session = call(projects.require_session, pid)
+            wid = active.get("world_instance_id")
+            world_rec = None
+            if wid:
+                try:
+                    world_rec = projects.worlds.get(wid)
+                except (KeyError, FileNotFoundError, OSError, ValueError):
+                    world_rec = None
+            return {
+                "project": projects.get(pid),
+                "run": active,
+                "session": session.summary(),
+                "world_instance": world_rec,
+            }
+
+        project = call(_ensure_project_scheme, hub, projects, pid)
+
+        if project["mode"] == "real":
+            resource = core.resources.for_project(pid)
+            ready_hw = False
+            if resource and resource.get("status") == "ready":
+                client = hub.body_client(resource["robot_instance_id"])
+                ready_hw = bool(
+                    client and (client.health() or {}).get("epoch") == resource.get("runtime_epoch")
+                )
+            if not ready_hw:
+                return JSONResponse(
+                    status_code=409,
+                    content={
+                        "detail": "Connect and verify the physical robot before launching a Real World run",
+                        "code": "hardware_connect_required",
+                        "robot": project["robot"],
+                    },
+                )
+            started = call(projects.create_run, pid, operator=True)
+            return {
+                "project": projects.get(pid),
+                "run": started["run"],
+                "session": started["session"],
+                "world_instance": None,
+            }
+
+        # Simulation launch orchestration.
+        if project["robot"] not in hub.registry.bodies:
+            raise HTTPException(409, f"Unknown robot profile: {project['robot']!r}")
+        if project["world"] not in hub.registry.worlds:
+            raise HTTPException(409, f"Unknown simulation world: {project['world']!r}")
+        world_spec = hub.registry.world(project["world"])
+        body_spec = hub.registry.body(project["robot"])
+        ok, reason = compat_check(world_spec, body_spec)
+        if not ok:
+            raise HTTPException(409, reason)
+
+        resource = core.resources.for_project(pid)
+        wid = None
+        if resource and resource.get("shared_world") and resource.get("world_instance_id"):
+            wid = resource["world_instance_id"]
+            if opts.world_instance_id and opts.world_instance_id != wid:
+                raise HTTPException(409, "Project is already bound to another World; remove it first")
+            world_rec = call(projects.worlds.get, wid)
+            if world_rec["status"] == "ready" and resource.get("status") == "ready":
+                pass
+            elif world_rec["status"] in {"stopped", "interrupted", "configured"}:
+                call(projects.worlds.prepare, world_rec, restart=True)
+            else:
+                raise HTTPException(
+                    409,
+                    f"Assigned World ({wid}) is in state '{world_rec['status']}'; stop or recover it first",
+                )
+        else:
+            is_single = world_is_single_node(world_spec)
+            eff_max = world_effective_max_robots(world_spec)
+            is_ext_single = bool(world_spec.command) and eff_max == 1
+            if opts.world_instance_id:
+                target = call(projects.worlds.get, opts.world_instance_id)
+                if not is_single and target["status"] in {"configured", "stopped", "interrupted"}:
+                    call(projects.worlds.prepare, target, restart=True)
+                bound = call(projects.worlds.bind_existing_project, target["world_instance_id"], pid, spawn=opts.spawn)
+                wid = bound["world"]["world_instance_id"]
+            elif is_ext_single:
+                active_same = next(
+                    (
+                        w for w in projects.worlds.list()
+                        if w.get("world") == project["world"]
+                        and w.get("status") in {"preparing", "ready", "changing"}
+                    ),
+                    None,
+                )
+                if active_same is not None:
+                    if (
+                        active_same.get("status") == "ready"
+                        and active_same.get("robot_profile") == project["robot"]
+                        and not active_same.get("roster")
+                    ):
+                        bound = call(
+                            projects.worlds.bind_existing_project,
+                            active_same["world_instance_id"],
+                            pid,
+                            spawn=opts.spawn,
+                        )
+                        wid = bound["world"]["world_instance_id"]
+                    else:
+                        return JSONResponse(
+                            status_code=409,
+                            content={
+                                "detail": (
+                                    f"Scene '{project['world']}' already has an active instance "
+                                    f"({active_same['world_instance_id']}); stop it before launching another"
+                                ),
+                                "code": "single_active_world_conflict",
+                                "world_instance_id": active_same["world_instance_id"],
+                            },
+                        )
+                else:
+                    created = call(
+                        projects.worlds.create,
+                        project["world"],
+                        project["robot"],
+                        topology_policy={"max_robots": eff_max},
+                    )
+                    call(projects.worlds.prepare, created)
+                    bound = call(
+                        projects.worlds.bind_existing_project,
+                        created["world_instance_id"],
+                        pid,
+                        spawn=opts.spawn,
+                    )
+                    wid = bound["world"]["world_instance_id"]
+            elif is_single:
+                created = call(
+                    projects.worlds.create,
+                    project["world"],
+                    project["robot"],
+                    topology_policy={"max_robots": 1},
+                )
+                bound = call(
+                    projects.worlds.bind_existing_project,
+                    created["world_instance_id"],
+                    pid,
+                    spawn=opts.spawn,
+                )
+                wid = bound["world"]["world_instance_id"]
+            else:
+                created = call(
+                    projects.worlds.create,
+                    project["world"],
+                    project["robot"],
+                    topology_policy={"max_robots": eff_max},
+                )
+                call(projects.worlds.prepare, created)
+                bound = call(
+                    projects.worlds.bind_existing_project,
+                    created["world_instance_id"],
+                    pid,
+                    spawn=opts.spawn,
+                )
+                wid = bound["world"]["world_instance_id"]
+
+        started = call(projects.create_run, pid, operator=True)
+        return {
+            "project": projects.get(pid),
+            "run": started["run"],
+            "session": started["session"],
+            "world_instance": projects.worlds.get(wid) if wid else None,
+        }
 
     @api.post("/api/projects/{pid}/runs")
     def run_start(pid: str, request: Request):
@@ -177,6 +431,43 @@ def router(get_hub):
         operator(request)
         return call(services(get_hub())[0].worlds.stop, wid)
 
+    @api.post("/api/world-instances/{wid}/robots")
+    def world_add_robot(wid: str, request: Request, payload: WorldAddRobotInput):
+        operator(request)
+        hub = get_hub()
+        projects, _core = services(hub)
+        call(_ensure_project_scheme, hub, projects, payload.project_id)
+        bound = call(projects.worlds.bind_existing_project, wid, payload.project_id, spawn=payload.spawn)
+        started = call(projects.create_run, payload.project_id, operator=True) if payload.start_run else None
+        return {
+            "world": call(projects.worlds.get, wid),
+            "resource": bound["resource"],
+            "project": projects.get(payload.project_id),
+            "run": started["run"] if started else None,
+            "session": started["session"] if started else None,
+        }
+
+    @api.post("/api/world-instances/{wid}/reconfigure")
+    def world_reconfigure(wid: str, request: Request, payload: WorldReconfigureInput):
+        operator(request)
+        return call(services(get_hub())[0].worlds.rebuild_single_world, wid, payload.world_configuration)
+
+    @api.delete("/api/world-instances/{wid}")
+    def world_delete(wid: str, request: Request):
+        operator(request)
+        return call(services(get_hub())[0].worlds.delete_world, wid)
+
+    @api.get("/api/worlds/{scene}/spawns")
+    def world_spawns(scene: str, robot: str = Query(""), world_instance_id: str | None = Query(None)):
+        hub = get_hub()
+        if world_instance_id:
+            services(hub)
+        return call(resolve_spawns, hub, scene, robot, world_instance_id=world_instance_id)
+
+    @api.get("/api/robots/{body}/actions")
+    def robot_actions(body: str, mode: str = Query("sim")):
+        return call(resolve_robot_actions, get_hub(), body, mode)
+
     @api.get('/api/robot-instances')
     def robots_list():
         return services(get_hub())[1].resources.list()
@@ -215,6 +506,155 @@ def router(get_hub):
     def connection_create(request: Request, payload: ConnectionInput):
         operator(request)
         return call(services(get_hub())[1].create, **payload.model_dump())
+
+    @api.post("/api/agent-connections/quick-pair")
+    def connection_quick_pair(request: Request, payload: QuickPairInput):
+        operator(request)
+        hub = get_hub()
+        projects, core = services(hub)
+        mode = payload.mode.strip().lower()
+        if not mode:
+            if payload.project_id and not payload.world_instance_id:
+                mode = "attach"
+            elif payload.world_instance_id and not payload.project_id:
+                mode = "world"
+            else:
+                raise HTTPException(400, "Specify mode ('attach' or 'world') with project_id or world_instance_id")
+        if mode not in {"attach", "world"}:
+            raise HTTPException(400, "Quick-pair mode must be 'attach' or 'world'")
+
+        channel = current_channel()
+
+        if mode == "attach":
+            if not payload.project_id:
+                raise HTTPException(400, "Select a project_id for attach quick-pair")
+            call(projects.store.get, payload.project_id)
+            call(_ensure_project_scheme, hub, projects, payload.project_id)
+            paired = call(core.create, payload.name, [payload.project_id], payload.permissions)
+            client_id = paired["connection"]["id"]
+            try:
+                binding = call(core.reserve, payload.project_id, client_id)
+            except Exception:
+                core.revoke(client_id)
+                raise
+            brain_id = binding["brain_instance_id"]
+            cli_command, mcp_json = _mcp_snippet(channel, client_id, brain_id=brain_id)
+            return {
+                "mode": "attach",
+                "connection": paired["connection"],
+                "brain_instance_id": brain_id,
+                "project_id": payload.project_id,
+                "channel": channel,
+                "cli_command": cli_command,
+                "mcp_json": mcp_json,
+                "token": paired["token"],
+            }
+
+        # Mode B: grant an existing running/configured shared World for dynamic robot_allocate.
+        if not payload.world_instance_id:
+            raise HTTPException(400, "Select a world_instance_id for world quick-pair")
+        wid = payload.world_instance_id
+        world = call(projects.worlds.get, wid)
+        if projects.worlds._backend(world) == "single_node":
+            raise HTTPException(
+                409,
+                "Single-node scenes do not support dynamic multi-robot allocation; pair directly to the project instead",
+            )
+        if not world.get("topology_policy", {}).get("allow_agent_changes"):
+            world = call(
+                core.discovery.set_agent_topology,
+                wid,
+                allow_agent_changes=True,
+                expected_topology_revision=world.get("topology_revision", 1),
+            )
+
+        template_pid = payload.template_project_id
+        if template_pid:
+            template = call(projects.store.get, template_pid)
+            if (
+                template["mode"] != "sim"
+                or template["world"] != world["world"]
+                or template["robot"] != world["robot_profile"]
+                or template.get("world_configuration")
+            ):
+                raise HTTPException(409, "Allocation template does not match the World")
+            call(_ensure_project_scheme, hub, projects, template_pid)
+        else:
+            existing_tpl = next(
+                (
+                    p for p in projects.store.list()
+                    if p.get("origin") == "internal_template"
+                    and p.get("mode") == "sim"
+                    and p.get("world") == world["world"]
+                    and p.get("robot") == world["robot_profile"]
+                    and not p.get("world_configuration")
+                ),
+                None,
+            )
+            if existing_tpl is not None:
+                template_pid = existing_tpl["id"]
+                call(_ensure_project_scheme, hub, projects, template_pid)
+            else:
+                scheme = ensure_default_scheme(hub, world["robot_profile"], "sim")
+                execution = (
+                    {
+                        "external_vlm": "external_vlm",
+                        "external_skills": "external_skills",
+                        "fixed_policy": "act",
+                    }.get(scheme.template, "external_vlm")
+                    if scheme is not None
+                    else "external_vlm"
+                )
+                created_tpl = call(
+                    projects.create,
+                    {
+                        "name": f"Template · {world['world']} ({world['robot_profile']})"[:120],
+                        "mode": "sim",
+                        "robot": world["robot_profile"],
+                        "world": world["world"],
+                        "execution": execution,
+                        "scheme": scheme.id if scheme is not None else "",
+                        "scheme_revision": scheme.revision if scheme is not None else 0,
+                        "origin": "internal_template",
+                    },
+                )
+                template_pid = created_tpl["id"]
+
+        if payload.spawn_slots is not None:
+            body_spec = hub.registry.bodies.get(world["robot_profile"])
+            start_h = float((body_spec.actuators or {}).get("start_height", 0.0)) if body_spec else 0.0
+            slots = [call(normalize_spawn_pose, slot, default_z=start_h) for slot in payload.spawn_slots]
+        else:
+            slots = call(
+                pick_spawn_slots,
+                hub,
+                world["world"],
+                world["robot_profile"],
+                payload.max_instances,
+                world_instance_id=wid,
+            )
+
+        grant = {
+            "world_instance_id": wid,
+            "template_project_id": template_pid,
+            "max_instances": payload.max_instances,
+            "spawn_slots": slots,
+            "allow_control": payload.allow_control,
+        }
+        paired = call(core.create, payload.name, [], payload.permissions, world_grants=[grant])
+        client_id = paired["connection"]["id"]
+        cli_command, mcp_json = _mcp_snippet(channel, client_id)
+        return {
+            "mode": "world",
+            "connection": paired["connection"],
+            "world_instance_id": wid,
+            "template_project_id": template_pid,
+            "spawn_slots": slots,
+            "channel": channel,
+            "cli_command": cli_command,
+            "mcp_json": mcp_json,
+            "token": paired["token"],
+        }
 
     @api.post("/api/agent-connections/{connection_id}/revoke")
     def connection_revoke(connection_id: str, request: Request):

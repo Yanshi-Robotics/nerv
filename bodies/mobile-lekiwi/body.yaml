@@ -3,6 +3,28 @@ name: mobile-lekiwi
 family: mobile_base
 label: LeKiwi mobile base (3-omni + LD19 + front camera)
 version: "1"
+tagline: Holonomic 3-omni mobile rover with 360-degree LiDAR, IMU, and ROS 2 control
+tagline_zh: 三全向轮移动底盘，配备 360° 激光雷达、IMU 与原生 ROS 2 控制总线
+description: Compact omnidirectional mobile platform equipped with three omni-wheels, an LD19 2D planar LiDAR with directional safety braking, 6-axis IMU, and a nose-mounted RGB camera for urban circuit simulation and real ROS 2 deployment.
+description_zh: 紧凑型全向移动机器人底盘，搭载三全向轮、带方向安全刹车的 LD19 平面激光雷达、6 轴 IMU 与前视 RGB 相机，适用于虚拟城市沙盘与真实 ROS 2 场地。
+preview:
+  model: /robots/lekiwi-base/model.glb
+  view: /robots/lekiwi-base/view.json
+  poster: /robots/lekiwi-base/poster.webp
+  idle: rover
+actions:
+  - name: drive_velocity
+    kind: primitive
+    modes: [sim, real]
+    description: Drive with bounded body-frame velocity (vx, vy, wz) with live directional LiDAR braking.
+  - name: move_relative
+    kind: primitive
+    modes: [sim, real]
+    description: Execute a closed-loop odometry displacement (dx, dy, dyaw) with live LiDAR braking.
+  - name: stop_base
+    kind: primitive
+    modes: [sim, real]
+    description: Publish a zero-velocity burst and confirm a quiet odometry window.
 sensors:
   - name: "camera:front"
     camera: "front_camera"

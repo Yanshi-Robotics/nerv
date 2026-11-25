@@ -76,3 +76,59 @@ def reset_image():
     with FileLock(directory / "display.lock"):
         (directory / "portrait.webp").unlink(missing_ok=True)
     return read()
+
+
+def _body_id(body: str) -> str:
+    if (
+        not isinstance(body, str)
+        or not body
+        or len(body) > 120
+        or body in {"standard", "display", "last-check", "prerequisites"}
+        or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for c in body)
+    ):
+        raise ValueError("Invalid robot profile ID")
+    return body
+
+
+def read_device(body: str) -> dict:
+    """Read a per-body hardware configuration record from ~/.nerv/devices/<body_name>.json."""
+    safe = _body_id(body)
+    path = root() / f"{safe}.json"
+    if not path.is_file():
+        return {"robot": safe, "configured": False, "device": {}}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        return {"robot": safe, "configured": False, "device": {}}
+    return {"robot": safe, "configured": bool(data), "device": data}
+
+
+def update_device(body: str, payload: dict) -> dict:
+    """Validate and merge per-body hardware configuration into ~/.nerv/devices/<body_name>.json."""
+    safe = _body_id(body)
+    if not isinstance(payload, dict):
+        raise ValueError("Device configuration must be a JSON object")
+    encoded = json.dumps(payload, allow_nan=False)
+    if len(encoded) > 64_000:
+        raise ValueError("Device configuration is too large")
+    for key, value in payload.items():
+        if not isinstance(key, str) or not key.strip() or len(key) > 80:
+            raise ValueError("Invalid device configuration key")
+        if isinstance(value, str) and any(ord(c) < 32 for c in value):
+            raise ValueError(f"Control characters are not allowed in {key}")
+    directory = root()
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with FileLock(directory / f"{safe}.lock"):
+        path = directory / f"{safe}.json"
+        existing = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+        if not isinstance(existing, dict):
+            existing = {}
+        merged = dict(existing)
+        for key, value in payload.items():
+            if value is None:
+                merged.pop(key, None)
+            else:
+                merged[key] = value
+        merged["robot"] = safe
+        merged["updated_at"] = time.time()
+        write_json(path, merged)
+    return read_device(safe)

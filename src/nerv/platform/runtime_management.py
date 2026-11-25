@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 
 from .. import paths
 
@@ -47,7 +48,7 @@ def check_interpreter(python):
     return result
 
 
-def manage(python: str, provider: str, operation: str, payload: dict):
+def manage(python: str, provider: str, operation: str, payload: dict, *, extra_env: dict | None = None):
     if provider == 'onnx-motion':
         from ..motion_policies import manage as manage_motion
         return manage_motion(paths.NERV_HOME, operation, payload, python)
@@ -55,7 +56,8 @@ def manage(python: str, provider: str, operation: str, payload: dict):
     # Preserve a venv executable symlink: resolving it selects the system Python.
     if not executable.is_file():
         raise ValueError("select the runtime Python executable")
-    env = environment()
+    same_python = os.path.abspath(str(executable)) == os.path.abspath(sys.executable)
+    env = environment(extra_env=extra_env, inherit_pythonpath=same_python)
     from ..managed import lease, storage_root
     with lease(storage_root(paths.NERV_HOME), [executable.parent.parent], child=True) as reservation:
         try:
@@ -78,10 +80,20 @@ def manage(python: str, provider: str, operation: str, payload: dict):
     return json.loads(output.strip().splitlines()[-1])
 
 
-def environment():
+def environment(extra_env: dict | None = None, *, inherit_pythonpath: bool = False):
+    from .launcher import _expand_env_map
     safe = ("PATH", "HOME", "USER", "LANG", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "USERPROFILE",
-            "APPDATA", "LOCALAPPDATA", "LD_LIBRARY_PATH", "CUDA_VISIBLE_DEVICES")
+            "APPDATA", "LOCALAPPDATA", "LD_LIBRARY_PATH", "CUDA_VISIBLE_DEVICES", "PYTHONDONTWRITEBYTECODE")
+    if inherit_pythonpath:
+        safe = (*safe, "PYTHONPATH")
     env = {k: v for k, v in os.environ.items() if k.upper() in safe}
+    for key, val in _expand_env_map(extra_env).items():
+        if key in ("PATH", "LD_LIBRARY_PATH", "PYTHONPATH"):
+            parts = [p for p in (env.get(key, "").split(os.pathsep) + val.split(os.pathsep)) if p.strip()]
+            if parts:
+                env[key] = os.pathsep.join(dict.fromkeys(parts))
+        else:
+            env[key] = val
     env["NERV_HOME"] = paths.NERV_HOME
     from ..managed import storage_root
     env["NERV_STORAGE_HOME"] = str(storage_root(paths.NERV_HOME))

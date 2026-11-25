@@ -8,6 +8,9 @@ import time
 import uuid
 
 from ..platform.projects import _write, _id
+from ..platform.registry.compat import check as compat_check
+from ..platform.registry.schema import world_effective_max_robots, world_is_single_node
+from ..platform.spawns import normalize_spawn_pose, pick_spawn_slots
 
 
 def source_revision(spec):
@@ -67,25 +70,68 @@ class WorldInstances:
             return self.get(run['world_instance_id'])
         return None
 
+    def _backend(self, world, spec=None):
+        declared = world.get('backend')
+        if declared in {'single_node', 'shared_world'}:
+            return declared
+        if spec is None:
+            spec = self.hub.registry.worlds.get(world.get('world', ''))
+        return 'single_node' if (spec is not None and world_is_single_node(spec)) else 'shared_world'
+
+    def _capacity(self, world, spec=None):
+        if spec is None:
+            spec = self.hub.registry.worlds.get(world.get('world', ''))
+        if self._backend(world, spec) == 'single_node':
+            return 1
+        spec_max = world_effective_max_robots(spec) if spec is not None else 4
+        spec_declared_max = getattr(spec, 'max_robots', None) if spec is not None else None
+        policy_max = world.get('topology_policy', {}).get('max_robots')
+        if type(policy_max) is int and policy_max >= 1:
+            if spec_declared_max is not None:
+                return min(policy_max, spec_declared_max)
+            return policy_max
+        return spec_max if spec_declared_max is not None else 2
+
+    def _check_external_single_instance_guard(self, wid, spec):
+        if not (bool(getattr(spec, 'command', None)) and world_effective_max_robots(spec) == 1):
+            return
+        for other in self.list():
+            if (other['world_instance_id'] != wid
+                    and other.get('world') == spec.name
+                    and other.get('status') in {'preparing', 'ready', 'changing'}):
+                raise ValueError(
+                    f"Scene '{spec.name}' already has an active instance ({other['world_instance_id']}); "
+                    "stop it before starting another"
+                )
+
     def create(self, scene, robot_profile, *, topology_policy=None):
         """Operator-created empty World. A profile selects the scene's template only."""
         spec = self.hub.registry.world(scene)
         body = self.hub.registry.body(robot_profile)
         if spec.kind != 'sim' or body.name not in spec.supports:
             raise ValueError('Select a compatible simulation scene and robot template')
+        backend = 'single_node' if world_is_single_node(spec) else 'shared_world'
         policy = dict(topology_policy or {})
         if set(policy) - {'allow_agent_changes', 'max_robots'}:
             raise ValueError('Unknown World topology policy')
         if type(policy.get('allow_agent_changes', False)) is not bool:
             raise ValueError('Specify whether Agent topology requests are allowed')
-        if type(policy.get('max_robots', 2)) is not int or policy.get('max_robots', 2) < 1:
+        if type(policy.get('max_robots', 1 if backend == 'single_node' else 2)) is not int or policy.get('max_robots', 1 if backend == 'single_node' else 2) < 1:
             raise ValueError('World capacity must be a positive integer')
+        if backend == 'single_node' and policy.get('max_robots', 1) > 1:
+            raise ValueError('Single-node scenes support at most one robot')
+        spec_declared_max = getattr(spec, 'max_robots', None)
+        if spec_declared_max is not None and 'max_robots' in policy and policy['max_robots'] > spec_declared_max:
+            raise ValueError(f"World '{scene}' supports at most {spec_declared_max} robot(s)")
         world = dict(world_instance_id='world_' + uuid.uuid4().hex, world=scene,
-                     robot_profile=robot_profile, status='configured', generation=1,
+                     robot_profile=robot_profile, backend=backend, status='configured', generation=1,
                      topology_revision=1, roster=[], created_at=time.time(),
                      source_revision=source_revision(spec), topology_policy=policy)
         self.save(world)
         return world
+
+    def start(self, wid):
+        return self.prepare(self.get(wid), restart=True)
 
     def list(self):
         return [json.loads(path.read_text()) for path in sorted(self.root.glob('world_*.json'))]
@@ -94,14 +140,20 @@ class WorldInstances:
         """Allocate the physical entity before any Run is allowed to start."""
         with self.lock:
             world = self.get(resource['world_instance_id'])
-            if len(world['roster']) >= world.get('topology_policy', {}).get('max_robots', 2):
+            spec = self.hub.registry.worlds.get(world['world'])
+            if len(world['roster']) >= self._capacity(world, spec):
                 raise ValueError('World capacity exhausted')
             if any(r['robot_instance_id'] == resource['robot_instance_id'] for r in world['roster']):
                 return world
             if world['status'] != 'ready' or world.get('health', {}).get('state') == 'unknown':
                 raise ValueError('Start the existing World before allocating a robot')
+            project_name = ''
+            try:
+                project_name = self.projects.store.get(resource['project_id']).get('name', '')
+            except (KeyError, OSError, ValueError):
+                project_name = ''
             slot = dict(robot_instance_id=resource['robot_instance_id'], project_id=resource['project_id'],
-                        run_id=None, spawn=spawn)
+                        project_name=project_name, run_id=None, spawn=spawn)
             body = self.hub.registry.body(world['robot_profile'])
             result = self._change_topology(world, add=slot)
             world.update(roster=world['roster'] + [slot], topology_revision=result['topology_revision'],
@@ -122,6 +174,80 @@ class WorldInstances:
                 self.save(world)
                 raise
             return world
+
+    def bind_existing_project(self, wid, pid, *, spawn=None):
+        """Bind an existing simulation Project onto a World without cloning a duplicate Project."""
+        with self.lock:
+            world = self.get(wid)
+            project = self.projects.store.get(pid)
+            if project['mode'] != 'sim':
+                raise ValueError('Only simulation projects can be bound to a simulation World')
+            if project['world'] != world['world'] or project['robot'] != world['robot_profile']:
+                raise ValueError('Project scene or robot does not match this World')
+            spec = self.hub.registry.world(world['world'])
+            body = self.hub.registry.body(world['robot_profile'])
+            ok, reason = compat_check(spec, body)
+            if not ok:
+                raise ValueError(reason)
+            if source_revision(spec) != world['source_revision']:
+                raise ValueError('Scene inputs changed after World allocation; create a new World')
+
+            resources = self.projects.resources
+            existing_slot = next((s for s in world['roster'] if s['project_id'] == pid), None)
+            existing_res = resources.for_project(pid)
+            if existing_slot is not None and existing_res is not None:
+                if world['status'] == 'ready' and existing_res['status'] == 'ready':
+                    return {'world': world, 'resource': existing_res}
+            if self.projects.active_run(pid):
+                raise ValueError('End the active run before rebinding this project')
+            if (existing_res and existing_res.get('shared_world')
+                    and existing_res.get('world_instance_id') not in (None, wid)):
+                other_wid = existing_res['world_instance_id']
+                try:
+                    other_world = self.get(other_wid)
+                except (OSError, KeyError, ValueError):
+                    other_world = None
+                if other_world and other_world.get('status') in {'preparing', 'ready', 'changing'}:
+                    raise ValueError(f"Project is already bound to active World '{other_wid}'; remove or stop it first")
+                if other_world:
+                    other_world['roster'] = [s for s in other_world.get('roster', []) if s.get('project_id') != pid]
+                    self.save(other_world)
+
+            backend = self._backend(world, spec)
+            start_h = float((body.actuators or {}).get('start_height', 0.0))
+            if backend == 'single_node':
+                if world['roster'] and any(s['project_id'] != pid for s in world['roster']):
+                    raise ValueError('World capacity exhausted')
+                if world['status'] not in {'configured', 'stopped', 'interrupted'}:
+                    raise ValueError('World is not bindable in its current state')
+                resource = existing_res or resources.reserve(project, None)
+                rid = resource['robot_instance_id']
+                pose = normalize_spawn_pose(spawn, default_z=start_h) if spawn is not None else {'x': 0.0, 'y': 0.0, 'z': start_h, 'yaw': 0.0}
+                slot = dict(robot_instance_id=rid, project_id=pid, project_name=project['name'],
+                            run_id=None, spawn=pose)
+                resource.update(world_instance_id=wid, shared_world=True, status='preparing')
+                resources.save(resource)
+                world.update(backend='single_node', roster=[slot],
+                             world_configuration=dict(project.get('world_configuration') or {}))
+                self.save(world)
+                world = self.prepare(world, restart=True)
+                return {'world': world, 'resource': resources.get(rid)}
+
+            if project.get('world_configuration'):
+                raise ValueError('Shared worlds do not support per-project scene configuration overrides')
+            if len(world['roster']) >= self._capacity(world, spec):
+                raise ValueError('World capacity exhausted')
+            if world['status'] != 'ready' or world.get('health', {}).get('state') == 'unknown':
+                raise ValueError('Start the existing World before adding a project')
+            if spawn is not None:
+                pose = normalize_spawn_pose(spawn, default_z=start_h)
+            else:
+                pose = pick_spawn_slots(self.hub, world['world'], world['robot_profile'], 1, world_instance_id=wid)[0]
+            resource = existing_res or resources.reserve(project, None)
+            resource.update(world_instance_id=wid, shared_world=True)
+            resources.save(resource)
+            world = self.add_robot(resource, pose)
+            return {'world': world, 'resource': resources.get(resource['robot_instance_id'])}
 
     def _change_topology(self, world, **change):
         world['status'] = 'changing'
@@ -169,16 +295,33 @@ class WorldInstances:
 
     def remove_robot(self, resource):
         with self.lock:
-            world = self.get(resource['world_instance_id'])
+            wid = resource['world_instance_id']
+            world = self.get(wid)
             if self.projects.active_run(resource['project_id']):
                 raise ValueError('End the robot Run before removing its entity')
-            result = self._change_topology(world, remove=resource['robot_instance_id'])
-            world.update(roster=[r for r in world['roster'] if r['robot_instance_id'] != resource['robot_instance_id']],
+            rid = resource['robot_instance_id']
+            if self._backend(world) == 'single_node':
+                self.hub.launcher.stop('body:' + rid)
+                self.hub._bodies.pop(rid, None)
+                self.hub.launcher.nodes.pop(f'world:{wid}/{rid}', None)
+                self.hub._worlds.pop(f'{wid}/{rid}', None)
+                self.hub.launcher.stop('shared_world:' + wid)
+                world.update(
+                    roster=[r for r in world['roster'] if r['robot_instance_id'] != rid],
+                    topology_revision=world.get('topology_revision', 1) + 1,
+                    generation=world['generation'] + 1,
+                    status='stopped',
+                )
+                self.save(world)
+                self.projects.resources.save(dict(resource, status='removed', removed_at=time.time()))
+                return world
+            result = self._change_topology(world, remove=rid)
+            world.update(roster=[r for r in world['roster'] if r['robot_instance_id'] != rid],
                          topology_revision=result['topology_revision'], generation=world['generation'] + 1, status='ready')
             self.save(world)
             self._sync_generation(world)
-            self.hub.launcher.stop('body:' + resource['robot_instance_id'])
-            self.hub._bodies.pop(resource['robot_instance_id'], None)
+            self.hub.launcher.stop('body:' + rid)
+            self.hub._bodies.pop(rid, None)
             self.projects.resources.save(dict(resource, status='removed', removed_at=time.time()))
             return world
 
@@ -238,8 +381,68 @@ class WorldInstances:
             hub = self.hub
             spec = hub.registry.world(world['world'])
             body = hub.registry.body(world['robot_profile'])
+            self._check_external_single_instance_guard(world['world_instance_id'], spec)
             if source_revision(spec) != world['source_revision']:
                 raise ValueError('Scene inputs changed after World allocation; compose a new World')
+            backend = self._backend(world, spec)
+            if backend == 'single_node':
+                if len(world['roster']) != 1:
+                    raise ValueError('Bind one project to this single-node world before starting it')
+                slot = world['roster'][0]
+                rid = slot['robot_instance_id']
+                pid = slot['project_id']
+                project = self.projects.store.get(pid)
+                cfg = dict(project.get('world_configuration') or {})
+                world.update(status='preparing', backend='single_node', world_configuration=cfg)
+                self.save(world)
+                resources = getattr(self.projects, 'resources', None)
+                try:
+                    handle = hub.launcher.ensure_single_managed_world(
+                        spec, body, world['world_instance_id'], rid, configuration=cfg
+                    )
+                    shared_spec = spec.model_copy(update={'name': world['world_instance_id']})
+                    wh = hub.launcher.nodes[f"world:{world['world_instance_id']}/{rid}"]
+                    runtime = hub.launcher.ensure_runtime(
+                        body.model_copy(update={'name': rid}), 'sim', shared_spec, wh,
+                        scene_profile=world['world'], robot_profile=world['robot_profile']
+                    )
+                    epoch = handle.meta['epoch']
+                    world.update(
+                        status='ready',
+                        epoch=epoch,
+                        receipt=handle.meta.get('configuration', {}),
+                        health={
+                            'state': 'healthy',
+                            'reason': 'ok',
+                            'observed_at': time.time(),
+                            'process_alive': True,
+                            'expected_epoch': epoch,
+                            'observed_epoch': epoch,
+                            'generation': world['generation'],
+                            'topology_revision': world.get('topology_revision', 1),
+                        },
+                    )
+                    self.save(world)
+                    self._sync_generation(world)
+                    if resources is not None:
+                        resource = resources.get(rid)
+                        resources.save(dict(resource, status='ready', runtime_epoch=runtime.meta.get('epoch')))
+                    return world
+                except Exception as error:
+                    hub.launcher.stop('body:' + rid)
+                    hub._bodies.pop(rid, None)
+                    hub.launcher.nodes.pop(f"world:{world['world_instance_id']}/{rid}", None)
+                    hub._worlds.pop(f"{world['world_instance_id']}/{rid}", None)
+                    hub.launcher.stop('shared_world:' + world['world_instance_id'])
+                    world.update(status='failed', reason=str(error))
+                    self.save(world)
+                    if resources is not None:
+                        try:
+                            resource = resources.get(rid)
+                            resources.save(dict(resource, status='failed', reason=str(error)))
+                        except (OSError, KeyError, ValueError):
+                            pass
+                    raise
             request = {'world_instance_id': world['world_instance_id'],
                        'topology_revision': world.get('topology_revision', 1),
                        'arena': str(Path(spec.assets_root) / spec.supports[body.name]),
@@ -435,3 +638,59 @@ class WorldInstances:
             world.update(status='stopped', generation=world['generation']+1)
             self.save(world)
             return {'ok': all(s.get('ok') for s in stops), 'world': world, 'stops': stops}
+
+    def rebuild_single_world(self, wid, world_configuration):
+        """Reconfigure and rebuild a single-node World obeying the global lock ordering DAG."""
+        from ..world.configuration import resolve_configuration
+        with self.lock:
+            world = self.get(wid)
+            spec = self.hub.registry.world(world['world'])
+            if self._backend(world, spec) != 'single_node':
+                raise ValueError('Only single-node configurable worlds support live reconfiguration')
+            values = resolve_configuration(spec.configuration, world_configuration or {})
+            if len(world['roster']) != 1:
+                raise ValueError('Single-node world has no bound project to reconfigure')
+            slot = world['roster'][0]
+            pid = slot['project_id']
+            core = getattr(self.projects, 'brain_core', None)
+            if core is not None:
+                core.set_control(pid, accepting=False, owner_id=None)
+            active = self.projects.active_run(pid)
+            if active:
+                self.projects.stop_run(pid, active['id'])
+            self.stop(wid)
+            with self.projects._lock:
+                project = self.projects.store.get(pid)
+                self.projects.store.update(
+                    pid,
+                    {'expected_revision': project['revision'], 'world_configuration': values},
+                )
+            world = self.prepare(self.get(wid), restart=True)
+            started = self.projects.create_run(pid, operator=True)
+            return {
+                'ok': True,
+                'world': self.get(wid),
+                'project': self.projects.get(pid),
+                'run': started['run'],
+                'session': started['session'],
+            }
+
+    def delete_world(self, wid):
+        with self.lock:
+            world = self.get(wid)
+            if world['status'] in {'preparing', 'ready', 'changing'}:
+                raise ValueError('Stop the active World before deleting it')
+            owner = self.hub.launcher.nodes.get('shared_world:' + wid)
+            if owner and owner.alive():
+                raise ValueError('Stop the active World process before deleting it')
+            for slot in world.get('roster') or []:
+                run = self.projects.active_run(slot['project_id'])
+                if run and run.get('world_instance_id') == wid:
+                    raise ValueError('End active runs in this World before deleting it')
+            resources = getattr(self.projects, 'resources', None)
+            if resources is not None:
+                for resource in resources.list():
+                    if resource.get('world_instance_id') == wid and resource.get('status') != 'removed':
+                        resources.save(dict(resource, status='removed', removed_at=time.time()))
+            (self.root / (_id(wid) + '.json')).unlink()
+            return {'ok': True, 'deleted': wid}
