@@ -124,7 +124,9 @@ export type AgentConnection = {
   supervision?: string;
 };
 
-export type SpawnPose = { x: number; y: number; z: number; yaw: number };
+export type SpawnPose =
+  | { pos: [number, number, number]; yaw_rad: number }
+  | { x: number; y: number; z: number; yaw: number };
 export type SpawnPreset = {
   id: string;
   label: string;

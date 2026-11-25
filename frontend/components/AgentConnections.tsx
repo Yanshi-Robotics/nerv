@@ -46,12 +46,25 @@ export default function AgentConnections({
 
   const channelFlag = channel === "preview" ? "--channel preview " : "";
 
+  function brainIdFor(item: AgentConnection, pid: string): string {
+    if (bindings[`${item.id}:${pid}`]) return bindings[`${item.id}:${pid}`];
+    if (bindings[pid]) return bindings[pid];
+    const proj = projects.find((p) => p.id === pid);
+    if (proj?.resource?.brain_instance_id && (!proj.resource.client_id || proj.resource.client_id === item.id)) {
+      return proj.resource.brain_instance_id;
+    }
+    if (proj?.active_run?.brain_instance_id && (!proj.active_run.client_id || proj.active_run.client_id === item.id)) {
+      return proj.active_run.brain_instance_id;
+    }
+    return "";
+  }
+
   function mcpCommandFor(item: AgentConnection): string {
     if (item.world_grants?.length) {
       return `nerv mcp ${channelFlag}--client ${item.id}`;
     }
     const firstPid = item.projects[0];
-    const knownBrain = firstPid ? bindings[firstPid] : "";
+    const knownBrain = firstPid ? brainIdFor(item, firstPid) : "";
     if (knownBrain) {
       return `nerv mcp ${channelFlag}--brain ${knownBrain} --client ${item.id}`;
     }
@@ -240,6 +253,7 @@ export default function AgentConnections({
                                 );
                                 setBindings((old) => ({
                                   ...old,
+                                  [`${item.id}:${pid}`]: res.brain_instance_id,
                                   [pid]: res.brain_instance_id,
                                 }));
                               } catch (e) {
@@ -252,9 +266,9 @@ export default function AgentConnections({
                             {t("Allocate Brain")} ·{" "}
                             {projects.find((p) => p.id === pid)?.name || pid}
                           </button>
-                          {bindings[pid] && (
+                          {brainIdFor(item, pid) && (
                             <code className="rounded bg-neutral-950 px-2 py-1 text-xs">
-                              {bindings[pid]}
+                              {brainIdFor(item, pid)}
                             </code>
                           )}
                         </div>
@@ -294,7 +308,14 @@ export default function AgentConnections({
         registry={registry}
         initialMode={pairMode}
         onClose={() => setPairOpen(false)}
-        onPaired={() => {
+        onPaired={(paired) => {
+          if (paired?.brain_instance_id && paired.project_id) {
+            setBindings((old) => ({
+              ...old,
+              [`${paired.connection.id}:${paired.project_id}`]: paired.brain_instance_id!,
+              [paired.project_id!]: paired.brain_instance_id!,
+            }));
+          }
           refresh().catch(() => {});
         }}
       />

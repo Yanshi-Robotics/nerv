@@ -185,7 +185,7 @@ export default function ControlSchemes({
             </p>
           )}
           {selected && !selected.ready && (
-            <div role="status" className="text-xs text-amber-300">
+            <div role="status" className="text-xs state-text-warn">
               <p>{selected.reason || t("Connect and check the device first")}</p>
               {onSetup && (
                 <button className="nerv-control underline mt-2" onClick={onSetup}>
@@ -392,7 +392,7 @@ export default function ControlSchemes({
                   (a) =>
                     a.kind === (draft.template === "external_vlm" ? "primitive" : "skill"),
                 ) && (
-                  <p className="text-xs text-amber-300">
+                  <p className="text-xs state-text-warn">
                     {t("No matching actions for this control route on the selected robot and mode.")}
                   </p>
                 )}

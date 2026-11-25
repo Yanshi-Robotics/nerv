@@ -114,12 +114,13 @@ export default function RobotShowroomStage({
       if (disposed || !mountRef.current) return;
 
       const element = mountRef.current;
+      element.replaceChildren();
       const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.15;
       renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
       element.appendChild(renderer.domElement);
 
       const scene = new THREE.Scene();
@@ -425,7 +426,11 @@ export default function RobotShowroomStage({
             )}
           </div>
         )}
-        {!fallbackPoster && <div ref={mountRef} className="h-full w-full" />}
+        <div
+          ref={mountRef}
+          className="h-full w-full"
+          style={fallbackPoster ? { display: "none" } : undefined}
+        />
       </div>
 
       {!fallbackPoster && (

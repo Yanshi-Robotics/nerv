@@ -1453,6 +1453,8 @@
     "Spawn location preset": "Spawn location preset",
     "Occupied": "Occupied",
     "Adding…": "Adding…",
-    "Add & Launch": "Add & Launch"
+    "Add & Launch": "Add & Launch",
+    "Notes": "Notes",
+    "Optional experiment notes or workspace setup checklist": "Optional experiment notes or workspace setup checklist"
   }
 }

@@ -32,7 +32,7 @@ export default function AgentPairModal({
   presetProjectId?: string;
   presetWorldId?: string;
   onClose: () => void;
-  onPaired?: () => void;
+  onPaired?: (result?: QuickPairResult) => void;
 }) {
   const { t, lang } = useI18n();
   const userProjects = projects.filter(isUserProject);
@@ -69,6 +69,20 @@ export default function AgentPairModal({
   }, [open, initialMode, presetProjectId, presetWorldId]);
 
   const selectedWorld = sharedWorlds.find((w) => w.world_instance_id === worldId);
+  const selectedWorldSpec = selectedWorld
+    ? registry?.worlds.find((item) => item.name === selectedWorld.world)
+    : undefined;
+  const maxAllowedInstances = Math.max(
+    1,
+    selectedWorld?.topology_policy?.max_robots ||
+      selectedWorldSpec?.effective_max_robots ||
+      selectedWorldSpec?.max_robots ||
+      8,
+  );
+
+  useEffect(() => {
+    setMaxInstances((prev) => Math.max(1, Math.min(maxAllowedInstances, prev)));
+  }, [maxAllowedInstances]);
 
   useEffect(() => {
     if (!open || mode !== "world" || !selectedWorld) {
@@ -126,7 +140,7 @@ export default function AgentPairModal({
               permissions,
             });
       setResult(res);
-      onPaired?.();
+      onPaired?.(res);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -255,7 +269,7 @@ export default function AgentPairModal({
                   </label>
 
                   {!sharedWorlds.length && (
-                    <p className="text-xs text-amber-300">
+                    <p className="text-xs state-text-warn">
                       {t("Create a shared world instance in Worlds first for dynamic robot_allocate.")}
                     </p>
                   )}
@@ -265,10 +279,14 @@ export default function AgentPairModal({
                     <input
                       type="number"
                       min={1}
-                      max={8}
+                      max={maxAllowedInstances}
                       className="nerv-input"
                       value={maxInstances}
-                      onChange={(e) => setMaxInstances(Math.max(1, Math.min(8, Number(e.target.value) || 1)))}
+                      onChange={(e) =>
+                        setMaxInstances(
+                          Math.max(1, Math.min(maxAllowedInstances, Number(e.target.value) || 1)),
+                        )
+                      }
                     />
                   </label>
 
@@ -306,7 +324,7 @@ export default function AgentPairModal({
             </>
           ) : (
             <div className="space-y-4">
-              <div className="rounded-xl border border-emerald-700/40 bg-emerald-950/20 p-3 text-sm">
+              <div className="state-banner state-banner-live text-sm">
                 <strong>{t("Agent paired and ready")}</strong> ·{" "}
                 <span className="muted">
                   {result.connection.name} ({result.channel})

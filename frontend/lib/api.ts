@@ -707,6 +707,21 @@ export const setupDevice = (
   product = SO101_ACT_RUNTIME,
 ) => domainRequest(`/api/setup/${encodeURIComponent(product)}/${operation}`, payload);
 
+/** Setup diagnostic call that returns structured HTTP 200 payloads even when `ok === false` (e.g. ROS 2 probe_topics). */
+export async function probeSetupDevice<T = Record<string, unknown>>(
+  operation: string,
+  payload: Record<string, unknown> = {},
+  product = "ros2",
+): Promise<T> {
+  const response = await fetch(`${BASE}/api/setup/${encodeURIComponent(product)}/${operation}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) throw await parseErrorResponse(response);
+  return (await response.json()) as T;
+}
+
 export const motionPolicy = (operation: string, payload: Record<string, unknown> = {}) =>
   domainRequest(`/api/motion-policies/${operation}`, payload);
 

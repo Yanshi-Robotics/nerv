@@ -177,7 +177,7 @@ export default function ModulesPanel({
         <>
           <p className="text-xs text-neutral-400">
             {m.download_bytes != null
-              ? `${(m.download_bytes / 1048576).toFixed(1)} MiB · ${m.backend || ""}`
+              ? `${(m.download_bytes / 1048576).toFixed(1)} MiB${m.backend ? ` · ${m.backend}` : ""}`
               : t("Download plan unavailable")}
             {m.cached_bytes != null &&
               ` · ${t("Cached")}: ${(m.cached_bytes / 1048576).toFixed(1)} MiB`}

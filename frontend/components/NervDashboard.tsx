@@ -30,7 +30,7 @@ const KIND_COLOR: Record<string, string> = {
 
 function Json({ value }: { value: unknown }) {
   return (
-    <pre className="mt-1 overflow-x-auto rounded-md border border-neutral-800 bg-black/50 p-2 text-[10px] leading-relaxed text-neutral-400">
+    <pre className="mt-1 overflow-x-auto rounded-md border border-neutral-800 bg-neutral-950 p-2 text-[10px] leading-relaxed text-neutral-400">
       {JSON.stringify(value ?? {}, null, 2)}
     </pre>
   );
@@ -150,7 +150,7 @@ function BodyCard({
               <div key={k} className="text-[12px] text-neutral-300">
                 <span className="font-mono">{k}</span> → {v.kind}
                 {!v.verified && k === "real" && (
-                  <span className="ml-1 text-amber-400">
+                  <span className="ml-1 state-text-warn">
                     {t("(unverified — never run on hardware)")}
                   </span>
                 )}
@@ -506,25 +506,25 @@ export default function NervDashboard({
           <h2 className="mb-2 text-sm font-medium text-neutral-400">{t("Live signals")}</h2>
           <div
             ref={termRef}
-            className="h-72 overflow-y-auto rounded-xl border border-neutral-800 bg-black p-3 font-mono text-xs leading-relaxed"
+            className="h-72 overflow-y-auto rounded-xl border border-neutral-800 bg-neutral-950 p-3 font-mono text-xs leading-relaxed"
           >
             {events.length === 0 && (
-              <div className="text-neutral-600">{t("(no signals yet)")}</div>
+              <div className="text-neutral-500">{t("(no signals yet)")}</div>
             )}
             {events.map((e) => {
               const f = fmtSignal(e, t);
               return (
                 <div key={e.id} className="mb-1">
                   <div>
-                    <span className="text-neutral-600">[{e.ts}]</span>{" "}
+                    <span className="text-neutral-500">[{e.ts}]</span>{" "}
                     <span className={KIND_COLOR[e.kind] ?? "text-neutral-300"}>{e.kind}</span>{" "}
-                    <span className="text-neutral-300">{f.head}</span>
+                    <span className="text-neutral-200">{f.head}</span>
                     {e.session && (
-                      <span className="text-neutral-600"> ·{e.session.slice(0, 12)}</span>
+                      <span className="text-neutral-500"> ·{e.session.slice(0, 12)}</span>
                     )}
                   </div>
                   {f.tail && (
-                    <div className={`pl-12 ${f.warn ? "text-amber-400" : "text-neutral-500"}`}>
+                    <div className={`pl-12 ${f.warn ? "state-text-warn" : "text-neutral-400"}`}>
                       {f.tail}
                     </div>
                   )}

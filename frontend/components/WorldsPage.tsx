@@ -77,6 +77,24 @@ export default function WorldsPage({
       .then((cat) => {
         const sim = (cat.modules || []).find((m: { id: string; installed: boolean }) => m.id === "so101-sim");
         setSimInstalled(sim ? Boolean(sim.installed) : null);
+        // Hydrate any in-flight official motion policy installs if returning to WorldsPage.
+        const activePolicyJobs: Record<string, { id: string; state: string; detail?: string }> = {};
+        for (const job of cat.jobs || []) {
+          if (
+            job.kind === "official_motion_policy" &&
+            job.policy_id &&
+            !["complete", "failed", "cancelled"].includes(job.state)
+          ) {
+            activePolicyJobs[job.policy_id] = {
+              id: job.id,
+              state: job.state,
+              detail: job.message || job.phase,
+            };
+          }
+        }
+        if (Object.keys(activePolicyJobs).length > 0) {
+          setPolicyJobs((prev) => ({ ...activePolicyJobs, ...prev }));
+        }
       })
       .catch(() => {});
   }, []);
@@ -121,22 +139,33 @@ export default function WorldsPage({
     [orderedWorlds],
   );
 
-  // Sync empty-world modal defaults
+  const selectedEmptySpec = useMemo(
+    () => sharedSimWorlds.find((w) => w.name === emptyScene) || null,
+    [sharedSimWorlds, emptyScene],
+  );
+  const emptySceneMaxCap =
+    selectedEmptySpec?.effective_max_robots || selectedEmptySpec?.max_robots || 8;
+
+  // Sync empty-world modal defaults ONLY when opening or changing scene — never reset on 3s polling!
   useEffect(() => {
     if (!emptyModalOpen) return;
     const defaultScene = sharedSimWorlds[0]?.name || "";
     setEmptyScene((prev) => (prev && sharedSimWorlds.some((w) => w.name === prev) ? prev : defaultScene));
-  }, [emptyModalOpen, sharedSimWorlds]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emptyModalOpen]);
 
   useEffect(() => {
     if (!emptyModalOpen || !emptyScene || !registry) return;
     const compatBodies = registry.bodies.filter((b) =>
       registry.matrix.some((m) => m.world === emptyScene && m.body === b.name && m.ok),
     );
-    setEmptyRobot(compatBodies[0]?.name || "");
+    setEmptyRobot((prev) =>
+      prev && compatBodies.some((b) => b.name === prev) ? prev : compatBodies[0]?.name || "",
+    );
     const spec = registry.worlds.find((w) => w.name === emptyScene);
     setEmptyMaxRobots(spec?.effective_max_robots || spec?.max_robots || 1);
-  }, [emptyModalOpen, emptyScene, registry]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emptyModalOpen, emptyScene]);
 
   // Fetch collision-free spawn presets when opening Add Project modal
   useEffect(() => {
@@ -287,7 +316,7 @@ export default function WorldsPage({
         </p>
       )}
       {statusNote && (
-        <p role="status" className="text-sm text-emerald-400">
+        <p role="status" className="text-sm state-text-live">
           {statusNote}
         </p>
       )}
@@ -506,11 +535,16 @@ export default function WorldsPage({
         <div className="world-gallery-grid">
           {orderedWorlds.map((w) => {
             const isReal = w.kind === "real";
-            const compatBodies = (registry?.bodies || []).filter((b) =>
+            const readyBodies = (registry?.bodies || []).filter((b) =>
               registry?.matrix.some((m) => m.world === w.name && m.body === b.name && m.ok),
             );
+            const compatBodies = (registry?.bodies || []).filter(
+              (b) =>
+                registry?.matrix.some((m) => m.world === w.name && m.body === b.name && m.ok) ||
+                Boolean(w.supports && Object.prototype.hasOwnProperty.call(w.supports, b.name)),
+            );
             const highlights = localizedList(lang, w.highlights, w.highlights_zh);
-            // Detect missing managed ONNX policy on any compatible body (e.g., g1-29dof-turn)
+            // Detect missing managed ONNX policy on any supported body (even while matrix.ok is false).
             const bodyMissingPolicy = compatBodies.find((b) => b.policy_error);
             const missingPolicyId = bodyMissingPolicy
               ? Object.values(bodyMissingPolicy.skills || {})
@@ -574,7 +608,7 @@ export default function WorldsPage({
                   )}
 
                   {isReal && (
-                    <p className="rounded-lg border border-amber-700/35 bg-amber-950/20 px-3 py-2 text-xs text-neutral-300">
+                    <p className="state-banner state-banner-real text-xs">
                       {t(
                         "Single-entity physical supervision mode: every connection runs pre-power safety checks before authorizing motors.",
                       )}
@@ -610,7 +644,7 @@ export default function WorldsPage({
 
                   {/* Inline prerequisite helper (e.g. missing ONNX locomotion policy) */}
                   {missingPolicyId && (
-                    <div className="rounded-xl border border-amber-700/40 bg-amber-950/20 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="state-banner state-banner-warn flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span>
                         {t("Requires verified motion policy:")}{" "}
                         <code className="font-mono">{missingPolicyId}</code>
@@ -633,10 +667,10 @@ export default function WorldsPage({
                     <button
                       type="button"
                       className="nerv-control nerv-primary action action-sm"
-                      disabled={compatBodies.length === 0}
+                      disabled={readyBodies.length === 0}
                       onClick={() =>
                         onNewProject({
-                          robot: compatBodies[0]?.name,
+                          robot: readyBodies[0]?.name,
                           world: w.name,
                         })
                       }
@@ -731,11 +765,13 @@ export default function WorldsPage({
                 <input
                   type="number"
                   min={1}
-                  max={8}
+                  max={emptySceneMaxCap}
                   className="nerv-input"
                   value={emptyMaxRobots}
                   onChange={(e) =>
-                    setEmptyMaxRobots(Math.max(1, Math.min(8, Number(e.target.value) || 1)))
+                    setEmptyMaxRobots(
+                      Math.max(1, Math.min(emptySceneMaxCap, Number(e.target.value) || 1)),
+                    )
                   }
                 />
               </label>
