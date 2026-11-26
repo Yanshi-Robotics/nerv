@@ -69,6 +69,9 @@ export default function WorldProperties({
             ) : (
               <input
                 type={field.type === "number" || field.type === "integer" ? "number" : "text"}
+                min={field.minimum}
+                max={field.maximum}
+                step={field.type === "integer" ? 1 : field.type === "number" ? "any" : undefined}
                 value={String(value)}
                 onChange={(e) =>
                   onChange({

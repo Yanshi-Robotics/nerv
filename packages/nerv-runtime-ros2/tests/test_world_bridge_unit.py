@@ -272,9 +272,20 @@ def test_robot_view_and_world_control_traffic_and_sign_without_lock_reentry():
             assert client.post("/view", json={"pitch": "bad"}).status_code == 400
 
             # Control descriptor declares set_traffic_light and set_junction_sign + live state.
+            # Ground vehicles MUST NOT expose set_drone_aero or receive aerodynamic forces.
             ctrl = client.get("/robots/robot_1/control").json()
             cmds = {c["name"]: c for c in ctrl["commands"]}
             assert {"reset", "set_traffic_light", "set_junction_sign"} <= set(cmds)
+            assert "set_drone_aero" not in cmds
+            assert "drone_aero" not in ctrl["state"]
+            assert "drone_aero" not in sim.status()
+            assert sim.model.opt.density == 0.0
+            assert sim.model.opt.viscosity == 0.0
+            assert client.post("/operator/drone_aero", json={"enabled": True}).status_code == 400
+            sim.set_cmd_vel(0.25, 0.0, 0.0)
+            for _ in range(25):
+                sim.step_once()
+            assert float(abs(sim.data.xfrc_applied).max()) == 0.0
             assert cmds["set_traffic_light"]["parameters"]["properties"]["mode"]["enum"] == [
                 "auto", "red", "yellow", "green"
             ]

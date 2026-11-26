@@ -23,11 +23,22 @@ function defaultValuesForSchema(schema: PropertySchema | undefined): Record<stri
   return out;
 }
 
+function buildCommandDefaults(data: WorldDescriptor): Record<string, Record<string, unknown>> {
+  const initialCmds: Record<string, Record<string, unknown>> = {};
+  for (const cmd of data.commands ?? []) {
+    if (cmd.name !== "rebuild") {
+      initialCmds[cmd.name] = defaultValuesForSchema(cmd.parameters);
+    }
+  }
+  return initialCmds;
+}
+
 const COMMAND_LABELS: Record<string, string> = {
   reset: "Reset world",
   time: "Apply lighting phase",
   set_traffic_light: "Set traffic light",
   set_junction_sign: "Set junction sign",
+  set_drone_aero: "Apply Drone Aero",
 };
 
 export default function WorldControlPanel({
@@ -74,13 +85,7 @@ export default function WorldControlPanel({
           ...defaultValuesForSchema(data.configuration),
           ...(data.state?.configuration ?? {}),
         });
-        const initialCmds: Record<string, Record<string, unknown>> = {};
-        for (const cmd of data.commands ?? []) {
-          if (cmd.name !== "rebuild") {
-            initialCmds[cmd.name] = defaultValuesForSchema(cmd.parameters);
-          }
-        }
-        setCommandValues(initialCmds);
+        setCommandValues(buildCommandDefaults(data));
       })
       .catch((e) => {
         if (!gone) setError(localizeError(e, t));
@@ -136,7 +141,9 @@ export default function WorldControlPanel({
     try {
       const result = await changeWorld(session.id, descriptor, command, arguments_);
       setNotice(result.message ? t(result.message) : t("World change applied."));
-      setDescriptor(await getWorldControl(session.id));
+      const refreshed = await getWorldControl(session.id);
+      setDescriptor(refreshed);
+      setCommandValues(buildCommandDefaults(refreshed));
       onChanged?.();
     } catch (e) {
       setError(localizeError(e, t));
@@ -197,11 +204,25 @@ export default function WorldControlPanel({
               {dynamicCommands.map((cmd) => {
                 const hasParams = Object.keys(cmd.parameters?.properties ?? {}).length > 0;
                 const labelKey = COMMAND_LABELS[cmd.name] || cmd.name;
+                const isDroneAero = cmd.name === "set_drone_aero";
+                const aeroEnabled = Boolean(descriptor.state?.drone_aero?.enabled);
                 return (
                   <div
                     key={cmd.name}
                     className="rounded-xl border border-neutral-800 bg-neutral-950/50 p-2.5 space-y-2"
                   >
+                    {isDroneAero && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-neutral-200">{t("Drone Aero Physics")}</span>
+                        <span
+                          className={`state-pill text-[10px] ${
+                            aeroEnabled ? "state-pill-live" : "state-pill-neutral"
+                          }`}
+                        >
+                          {aeroEnabled ? t("Aero ON") : t("Ideal Rigid-Body")}
+                        </span>
+                      </div>
+                    )}
                     {cmd.description && (
                       <p className="text-[11px] text-neutral-400">{t(cmd.description)}</p>
                     )}

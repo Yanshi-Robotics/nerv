@@ -28,6 +28,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "cmd_vel_frame_id": "base_link",
     "odom_topic": "/base_controller/odom",
     "scan_topic": "/scan",
+    "range_down_topic": "",
     "imu_topic": "/imu/data",
     "joint_states_topic": "/joint_states",
     "cameras": {
@@ -39,18 +40,26 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "control_rate_hz": 20.0,
     "max_linear_x_m_s": 0.30,
     "max_linear_y_m_s": 0.30,
+    "max_linear_z_m_s": 0.45,
     "max_angular_z_rad_s": 1.50,
     "default_linear_m_s": 0.18,
     "default_angular_rad_s": 0.60,
     "max_move_m": 1.50,
     "max_turn_deg": 180.0,
+    "max_altitude_m": 2.20,
+    "xy_geofence_m": 2.75,
+    "default_takeoff_agl_m": 0.50,
+    "min_takeoff_agl_m": 0.20,
+    "max_takeoff_agl_m": 1.20,
     "min_duration_s": 0.1,
     "max_duration_s": 10.0,
     "pos_tol_m": 0.025,
+    "alt_tol_m": 0.04,
     "yaw_tol_rad": 0.04,
     "lidar_brake_margin_m": 0.22,
     "lidar_brake_cone_deg": 60.0,
     "hold_linear_m_s": 0.03,
+    "hold_vertical_m_s": 0.06,
     "hold_angular_rad_s": 0.08,
     "hold_still_s": 0.20,
     "hold_settle_s": 2.0,
@@ -71,17 +80,25 @@ _POSITIVE_FLOAT_KEYS = (
     "control_rate_hz",
     "max_linear_x_m_s",
     "max_linear_y_m_s",
+    "max_linear_z_m_s",
     "max_angular_z_rad_s",
     "default_linear_m_s",
     "default_angular_rad_s",
     "max_move_m",
     "max_turn_deg",
+    "max_altitude_m",
+    "xy_geofence_m",
+    "default_takeoff_agl_m",
+    "min_takeoff_agl_m",
+    "max_takeoff_agl_m",
     "min_duration_s",
     "max_duration_s",
     "pos_tol_m",
+    "alt_tol_m",
     "yaw_tol_rad",
     "lidar_brake_cone_deg",
     "hold_linear_m_s",
+    "hold_vertical_m_s",
     "hold_angular_rad_s",
     "hold_still_s",
     "hold_settle_s",
@@ -180,8 +197,12 @@ class Ros2Runtime:
             sname = item.get("name") if isinstance(item, dict) else str(item)
             if sname:
                 self._declared_sensors.append(str(sname))
+        self._is_aerial = self.family == "aerial_quadrotor"
         if not self._declared_sensors:
-            self._declared_sensors = [*self._camera_names, "lidar:scan", "imu:base"]
+            if self._is_aerial:
+                self._declared_sensors = [*self._camera_names, "range:down", "imu:base", "flow:down"]
+            else:
+                self._declared_sensors = [*self._camera_names, "lidar:scan", "imu:base"]
 
         self.dispatch = DispatchAuthority()
         self.execution = ManagedExecutions(
@@ -194,6 +215,7 @@ class Ros2Runtime:
 
         self._stop_window = QuietBaseWindow(
             linear_limit_m_s=float(self.settings["hold_linear_m_s"]),
+            vertical_limit_m_s=float(self.settings["hold_vertical_m_s"]),
             angular_limit_rad_s=float(self.settings["hold_angular_rad_s"]),
             duration_s=float(self.settings["hold_still_s"]),
             max_age_s=max(float(self.settings["max_sensor_age_s"]), float(self.settings["hold_still_s"]) * 2.0),
@@ -225,16 +247,30 @@ class Ros2Runtime:
         return self.dispatch.held
 
     def _on_odom(self, sample: OdomSample) -> None:
-        self._stop_window.update(
-            sample.stamp_s,
-            sample.vx,
-            sample.vy,
-            sample.wz,
-            x_m=sample.x,
-            y_m=sample.y,
-            yaw_rad=sample.yaw,
-            wall_mono=sample.wall_mono,
-        )
+        if self._is_aerial:
+            self._stop_window.update(
+                sample.stamp_s,
+                sample.vx,
+                sample.vy,
+                sample.wz,
+                vz_m_s=sample.vz,
+                x_m=sample.x,
+                y_m=sample.y,
+                z_m=sample.z,
+                yaw_rad=sample.yaw,
+                wall_mono=sample.wall_mono,
+            )
+        else:
+            self._stop_window.update(
+                sample.stamp_s,
+                sample.vx,
+                sample.vy,
+                sample.wz,
+                x_m=sample.x,
+                y_m=sample.y,
+                yaw_rad=sample.yaw,
+                wall_mono=sample.wall_mono,
+            )
 
     def _invalidate_observations(self) -> None:
         with self._frames:
@@ -392,7 +428,7 @@ class Ros2Runtime:
             age = max(0.0, now_mono - odom.wall_mono)
             sensor_age_s["odometry"] = round(age, 4)
             if age <= max_age:
-                # Strictly wheel-odometry relative measurements; zero world-frame truth keys.
+                # Strictly relative onboard odometry; zero world-frame truth keys.
                 odom_state = {
                     "delta_x_m": round(odom.x, 4),
                     "delta_y_m": round(odom.y, 4),
@@ -403,8 +439,29 @@ class Ros2Runtime:
                     "stamp_s": round(odom.stamp_s, 4),
                     "age_s": round(age, 4),
                 }
+                if self._is_aerial or odom.z != 0.0 or odom.vz != 0.0:
+                    odom_state["delta_z_m"] = round(odom.z, 4)
+                    odom_state["linear_vz_m_s"] = round(odom.vz, 4)
             else:
                 sensor_errors["odometry"] = f"stale odometry ({age:.3f}s > {max_age:.3f}s)"
+
+        range_down_state: dict[str, Any] | None = None
+        rng = self._transport.latest_range_down()
+        if rng is not None:
+            age = max(0.0, now_mono - rng.wall_mono)
+            sensor_age_s["range:down"] = round(age, 4)
+            if age <= max_age:
+                finite_rng = math.isfinite(rng.range_m)
+                range_down_state = {
+                    "range_m": round(rng.range_m, 4) if finite_rng else None,
+                    "out_of_range": not finite_rng,
+                    "min_range_m": round(rng.min_range_m, 4),
+                    "max_range_m": round(rng.max_range_m, 4),
+                    "stamp_s": round(rng.stamp_s, 4),
+                    "age_s": round(age, 4),
+                }
+            else:
+                sensor_errors["range:down"] = f"stale rangefinder ({age:.3f}s > {max_age:.3f}s)"
 
         imu_state: dict[str, Any] | None = None
         imu = self._transport.latest_imu()
@@ -454,6 +511,14 @@ class Ros2Runtime:
             "execution": self.execution.status(),
             "stop_evidence": self._stop_window.snapshot(),
         }
+        if range_down_state is not None:
+            state["range_down"] = range_down_state
+        if self._is_aerial and odom_state is not None:
+            state["optical_flow"] = {
+                "vx_m_s": odom_state["linear_vx_m_s"],
+                "vy_m_s": odom_state["linear_vy_m_s"],
+                "agl_m": range_down_state["range_m"] if range_down_state is not None else None,
+            }
         if sensor_errors:
             state["sensor_errors"] = sensor_errors
         return state, images
@@ -474,6 +539,7 @@ class Ros2Runtime:
     def actions(self) -> list[dict[str, Any]]:
         max_vx = float(self.settings["max_linear_x_m_s"])
         max_vy = float(self.settings["max_linear_y_m_s"])
+        max_vz = float(self.settings["max_linear_z_m_s"])
         max_wz = float(self.settings["max_angular_z_rad_s"])
         min_dur = float(self.settings["min_duration_s"])
         max_dur = float(self.settings["max_duration_s"])
@@ -484,7 +550,11 @@ class Ros2Runtime:
         result: list[dict[str, Any]] = [
             {
                 "name": "read_state",
-                "description": "Read the latest sensor state summary (odometry, 12-sector LiDAR, IMU, stop evidence).",
+                "description": (
+                    "Read the latest aerial sensor state summary (3D odometry, downward ToF range, optical flow, IMU, stop evidence)."
+                    if self._is_aerial
+                    else "Read the latest sensor state summary (odometry, 12-sector LiDAR, IMU, stop evidence)."
+                ),
                 "kind": "read",
                 "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
             },
@@ -519,55 +589,149 @@ class Ros2Runtime:
                     "additionalProperties": False,
                 },
             },
-            {
-                "name": "drive_velocity",
-                "description": "Drive with bounded body-frame velocity (vx, vy, wz) for duration_s with live directional LiDAR braking.",
-                "kind": "primitive",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "vx_m_s": {"type": "number", "minimum": -max_vx, "maximum": max_vx},
-                        "vy_m_s": {"type": "number", "minimum": -max_vy, "maximum": max_vy},
-                        "wz_rad_s": {"type": "number", "minimum": -max_wz, "maximum": max_wz},
-                        "duration_s": {"type": "number", "minimum": min_dur, "maximum": max_dur},
-                    },
-                    "required": ["vx_m_s", "vy_m_s", "wz_rad_s", "duration_s"],
-                    "additionalProperties": False,
-                },
-            },
-            {
-                "name": "move_relative",
-                "description": "Execute a closed-loop odometry displacement (dx_m forward, dy_m left, dyaw_deg CCW) with live LiDAR braking.",
-                "kind": "primitive",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "dx_m": {"type": "number", "minimum": -max_move, "maximum": max_move},
-                        "dy_m": {"type": "number", "minimum": -max_move, "maximum": max_move},
-                        "dyaw_deg": {"type": "number", "minimum": -max_turn, "maximum": max_turn},
-                        "speed_m_s": {
-                            "type": "number",
-                            "minimum": min(0.04, max(max_vx, max_vy)),
-                            "maximum": max(max_vx, max_vy),
-                        },
-                        "yaw_rate_rad_s": {
-                            "type": "number",
-                            "minimum": min(0.1, max_wz),
-                            "maximum": max_wz,
-                        },
-                        "timeout_s": {"type": "number", "minimum": min_dur, "maximum": max_dur},
-                    },
-                    "required": ["dx_m", "dy_m", "dyaw_deg"],
-                    "additionalProperties": False,
-                },
-            },
-            {
-                "name": "stop_base",
-                "description": "Publish a zero-velocity burst and confirm a measured quiet odometry window.",
-                "kind": "primitive",
-                "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
-            },
         ]
+
+        if self._is_aerial:
+            min_agl = float(self.settings["min_takeoff_agl_m"])
+            max_agl = float(self.settings["max_takeoff_agl_m"])
+            max_alt = float(self.settings["max_altitude_m"])
+            result.extend(
+                [
+                    {
+                        "name": "takeoff",
+                        "description": "Climb vertically to a bounded height above the pad/surface (AGL) and confirm a quiet 3D hover window.",
+                        "kind": "primitive",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {
+                                "altitude_agl_m": {"type": "number", "minimum": min_agl, "maximum": max_agl},
+                                "climb_speed_m_s": {"type": "number", "minimum": 0.10, "maximum": max_vz},
+                                "timeout_s": {"type": "number", "minimum": min_dur, "maximum": max_dur},
+                            },
+                            "required": [],
+                            "additionalProperties": False,
+                        },
+                    },
+                    {
+                        "name": "land",
+                        "description": "Descend smoothly onto the surface below using downward ToF feedback and confirm a 3D quiet stop window.",
+                        "kind": "primitive",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {
+                                "descent_speed_m_s": {"type": "number", "minimum": 0.08, "maximum": max_vz},
+                                "timeout_s": {"type": "number", "minimum": min_dur, "maximum": max_dur},
+                            },
+                            "required": [],
+                            "additionalProperties": False,
+                        },
+                    },
+                    {
+                        "name": "hover_hold",
+                        "description": "Publish a zero 3D velocity burst and confirm a measured 3D quiet hover/stop window.",
+                        "kind": "primitive",
+                        "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+                    },
+                    {
+                        "name": "fly_velocity",
+                        "description": "Fly with bounded 3D body-frame velocity (vx, vy, vz, wz) enforcing the altitude ceiling and XY geofence.",
+                        "kind": "primitive",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {
+                                "vx_m_s": {"type": "number", "minimum": -max_vx, "maximum": max_vx},
+                                "vy_m_s": {"type": "number", "minimum": -max_vy, "maximum": max_vy},
+                                "vz_m_s": {"type": "number", "minimum": -max_vz, "maximum": max_vz},
+                                "wz_rad_s": {"type": "number", "minimum": -max_wz, "maximum": max_wz},
+                                "duration_s": {"type": "number", "minimum": min_dur, "maximum": max_dur},
+                            },
+                            "required": ["vx_m_s", "vy_m_s", "vz_m_s", "wz_rad_s", "duration_s"],
+                            "additionalProperties": False,
+                        },
+                    },
+                    {
+                        "name": "fly_relative",
+                        "description": "Execute a closed-loop 3D odometry displacement (dx_m, dy_m, dz_m, dyaw_deg) with altitude ceiling and XY geofence.",
+                        "kind": "primitive",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {
+                                "dx_m": {"type": "number", "minimum": -max_move, "maximum": max_move},
+                                "dy_m": {"type": "number", "minimum": -max_move, "maximum": max_move},
+                                "dz_m": {"type": "number", "minimum": -max_alt, "maximum": max_alt},
+                                "dyaw_deg": {"type": "number", "minimum": -max_turn, "maximum": max_turn},
+                                "speed_m_s": {
+                                    "type": "number",
+                                    "minimum": min(0.08, max(max_vx, max_vy)),
+                                    "maximum": max(max_vx, max_vy),
+                                },
+                                "yaw_rate_rad_s": {
+                                    "type": "number",
+                                    "minimum": min(0.1, max_wz),
+                                    "maximum": max_wz,
+                                },
+                                "timeout_s": {"type": "number", "minimum": min_dur, "maximum": max_dur},
+                            },
+                            "required": ["dx_m", "dy_m", "dz_m", "dyaw_deg"],
+                            "additionalProperties": False,
+                        },
+                    },
+                ]
+            )
+            return result
+
+        result.extend(
+            [
+                {
+                    "name": "drive_velocity",
+                    "description": "Drive with bounded body-frame velocity (vx, vy, wz) for duration_s with live directional LiDAR braking.",
+                    "kind": "primitive",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "vx_m_s": {"type": "number", "minimum": -max_vx, "maximum": max_vx},
+                            "vy_m_s": {"type": "number", "minimum": -max_vy, "maximum": max_vy},
+                            "wz_rad_s": {"type": "number", "minimum": -max_wz, "maximum": max_wz},
+                            "duration_s": {"type": "number", "minimum": min_dur, "maximum": max_dur},
+                        },
+                        "required": ["vx_m_s", "vy_m_s", "wz_rad_s", "duration_s"],
+                        "additionalProperties": False,
+                    },
+                },
+                {
+                    "name": "move_relative",
+                    "description": "Execute a closed-loop odometry displacement (dx_m forward, dy_m left, dyaw_deg CCW) with live LiDAR braking.",
+                    "kind": "primitive",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "dx_m": {"type": "number", "minimum": -max_move, "maximum": max_move},
+                            "dy_m": {"type": "number", "minimum": -max_move, "maximum": max_move},
+                            "dyaw_deg": {"type": "number", "minimum": -max_turn, "maximum": max_turn},
+                            "speed_m_s": {
+                                "type": "number",
+                                "minimum": min(0.04, max(max_vx, max_vy)),
+                                "maximum": max(max_vx, max_vy),
+                            },
+                            "yaw_rate_rad_s": {
+                                "type": "number",
+                                "minimum": min(0.1, max_wz),
+                                "maximum": max_wz,
+                            },
+                            "timeout_s": {"type": "number", "minimum": min_dur, "maximum": max_dur},
+                        },
+                        "required": ["dx_m", "dy_m", "dyaw_deg"],
+                        "additionalProperties": False,
+                    },
+                },
+                {
+                    "name": "stop_base",
+                    "description": "Publish a zero-velocity burst and confirm a measured quiet odometry window.",
+                    "kind": "primitive",
+                    "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+                },
+            ]
+        )
 
         if self.settings.get("enable_nav2_skill", True) and self._transport.has_nav2_server():
             result.append(
@@ -629,16 +793,62 @@ class Ros2Runtime:
         if deadline is not None and time.monotonic() >= deadline:
             raise InterruptedError("external supervision lease expired")
 
-    def _write_velocity(self, token: int, vx: float, vy: float, wz: float, control_guard: Any) -> None:
+    def _write_velocity(
+        self, token: int, vx: float, vy: float, wz: float, control_guard: Any, vz: float = 0.0
+    ) -> None:
         self._check_supervision_active()
         with control_guard():
             def _send() -> None:
                 with self._cmd_lock:
-                    if vx != 0.0 or vy != 0.0 or wz != 0.0:
+                    if vx != 0.0 or vy != 0.0 or vz != 0.0 or wz != 0.0:
                         self._stop_window.mark_motion_dispatched()
-                    self._transport.publish_cmd_vel(vx, vy, wz)
+                    if vz != 0.0 or self._is_aerial:
+                        self._transport.publish_cmd_vel(vx, vy, wz, vz=vz)
+                    else:
+                        self._transport.publish_cmd_vel(vx, vy, wz)
 
             self.dispatch.write(token, _send)
+
+    def _apply_aerial_geofence(
+        self,
+        odom: OdomSample | None,
+        vx: float,
+        vy: float,
+        vz: float,
+        *,
+        rng: Any = None,
+    ) -> tuple[float, float, float, str | None]:
+        """Enforce indoor altitude ceiling (relative odom & downward ToF AGL) and XY geofence softly."""
+        max_alt = float(self.settings["max_altitude_m"])
+        xy_fence = float(self.settings["xy_geofence_m"])
+        max_age = float(self.settings["max_sensor_age_s"])
+        reason: str | None = None
+
+        if vz > 0.0:
+            if odom is not None and odom.z >= max_alt:
+                vz = 0.0
+                reason = "altitude_ceiling"
+            elif (
+                rng is not None
+                and math.isfinite(rng.range_m)
+                and (time.monotonic() - rng.wall_mono) <= max_age
+                and rng.range_m >= max_alt
+            ):
+                vz = 0.0
+                reason = "altitude_ceiling"
+
+        if odom is not None:
+            r_xy = math.hypot(odom.x, odom.y)
+            if r_xy >= xy_fence and math.hypot(vx, vy) > 1e-4:
+                c, s = math.cos(odom.yaw), math.sin(odom.yaw)
+                vx_w = c * vx - s * vy
+                vy_w = s * vx + c * vy
+                radial_dot = (odom.x * vx_w + odom.y * vy_w) / max(r_xy, 1e-6)
+                if radial_dot > 0.0:
+                    vx = 0.0
+                    vy = 0.0
+                    reason = "xy_geofence"
+        return vx, vy, vz, reason
 
     def _zero_velocity_burst(self) -> None:
         if not self._transport.is_connected():
@@ -757,6 +967,380 @@ class Ros2Runtime:
                 if args["execution_id"] != self.execution.status().get("execution_id"):
                     raise ValueError("unknown execution")
                 return self.cancel_current("agent_cancelled")
+
+        if name == "hover_hold":
+            def _hover_op(token: int, stop: threading.Event) -> dict[str, Any]:
+                self._zero_velocity_burst()
+                evidence = self._stop_window.snapshot() if stop.is_set() else self._confirm_stop()
+                return {
+                    "ok": bool(evidence["stop_confirmed"]) and not stop.is_set(),
+                    "reason": "hover_confirmed" if evidence["stop_confirmed"] else "stop_unconfirmed",
+                    "stop_confirmed": bool(evidence["stop_confirmed"]),
+                    "stop_state": evidence["stop_state"],
+                    "stop_evidence": evidence,
+                    "message": "Hover hold and 3D quiet window confirmed"
+                    if evidence["stop_confirmed"]
+                    else "Zero velocity sent; 3D quiet window unconfirmed",
+                }
+
+            return self._run_execution_and_wait("hover_hold", _hover_op, _control_guard, _progress)
+
+        if name == "takeoff":
+            target_agl = float(args.get("altitude_agl_m", self.settings["default_takeoff_agl_m"]))
+            climb_speed = min(
+                float(args.get("climb_speed_m_s", min(0.35, float(self.settings["max_linear_z_m_s"])))),
+                float(self.settings["max_linear_z_m_s"]),
+            )
+            timeout_s = min(
+                float(args.get("timeout_s", max(3.5, target_agl / max(climb_speed, 0.1) * 2.5 + 1.5))),
+                float(self.settings["max_duration_s"]),
+            )
+            rate_hz = float(self.settings["control_rate_hz"])
+            alt_tol = float(self.settings["alt_tol_m"])
+            max_alt = float(self.settings["max_altitude_m"])
+            max_age = float(self.settings["max_sensor_age_s"])
+
+            def _takeoff_op(token: int, stop: threading.Event) -> dict[str, Any]:
+                odom0 = self._transport.latest_odom()
+                if odom0 is None or (time.monotonic() - odom0.wall_mono) > max_age:
+                    raise RuntimeError("fresh odometry is required for takeoff")
+                rng0 = self._transport.latest_range_down()
+                rng0_fresh = (
+                    rng0 is not None
+                    and math.isfinite(rng0.range_m)
+                    and (time.monotonic() - rng0.wall_mono) <= max_age
+                )
+                if rng0_fresh:
+                    # Target altitude_agl_m is measured above the surface below; avoid double-climbing if already airborne.
+                    current_agl = max(0.0, rng0.range_m - 0.0065)
+                    delta_agl = max(0.0, target_agl - current_agl)
+                    target_z = min(max_alt, odom0.z + delta_agl)
+                else:
+                    target_z = min(max_alt, odom0.z + target_agl)
+                started = time.monotonic()
+                reached = False
+                geofence_event: str | None = None
+                reason = "timeout"
+
+                while not stop.is_set():
+                    if time.monotonic() - started >= timeout_s:
+                        break
+                    odom = self._transport.latest_odom()
+                    if odom is None or (time.monotonic() - odom.wall_mono) > max_age:
+                        reason = "odometry_lost"
+                        break
+                    err_z = target_z - odom.z
+                    if err_z <= alt_tol:
+                        reached = True
+                        reason = "altitude_reached"
+                        break
+                    vz = max(0.08, min(climb_speed, 1.5 * err_z))
+                    rng_now = self._transport.latest_range_down()
+                    _, _, cvz, fence = self._apply_aerial_geofence(odom, 0.0, 0.0, vz, rng=rng_now)
+                    if fence is not None:
+                        geofence_event = fence
+                        reason = fence
+                        break
+                    self._write_velocity(token, 0.0, 0.0, 0.0, _control_guard, vz=cvz)
+                    stop.wait(1.0 / rate_hz)
+
+                cancelled = stop.is_set()
+                if cancelled and not reached and geofence_event is None:
+                    reason = "stopped"
+                if cancelled:
+                    evidence = self._stop_window.snapshot()
+                else:
+                    self._zero_velocity_burst()
+                    evidence = self._confirm_stop()
+                odom_end = self._transport.latest_odom()
+                rng_end = self._transport.latest_range_down()
+                op_ok = (not cancelled) and (reached or geofence_event is not None) and bool(evidence["stop_confirmed"])
+                return {
+                    "ok": op_ok,
+                    "reason": reason,
+                    "reached": reached,
+                    "geofence_triggered": geofence_event is not None,
+                    "geofence_reason": geofence_event,
+                    "target_agl_m": round(target_agl, 4),
+                    "achieved_delta_z_m": round(odom_end.z - odom0.z, 4) if odom_end is not None else None,
+                    "range_down_m": (
+                        round(rng_end.range_m, 4)
+                        if (rng_end is not None and math.isfinite(rng_end.range_m))
+                        else None
+                    ),
+                    "elapsed_s": round(time.monotonic() - started, 4),
+                    "stop_confirmed": bool(evidence["stop_confirmed"]),
+                    "stop_state": evidence["stop_state"],
+                    "stop_evidence": evidence,
+                    "message": f"takeoff ended ({reason})",
+                }
+
+            return self._run_execution_and_wait("takeoff", _takeoff_op, _control_guard, _progress)
+
+        if name == "land":
+            descent_speed = min(
+                float(args.get("descent_speed_m_s", min(0.25, float(self.settings["max_linear_z_m_s"])))),
+                float(self.settings["max_linear_z_m_s"]),
+            )
+            timeout_s = min(float(args.get("timeout_s", 8.0)), float(self.settings["max_duration_s"]))
+            rate_hz = float(self.settings["control_rate_hz"])
+            max_age = float(self.settings["max_sensor_age_s"])
+
+            def _land_op(token: int, stop: threading.Event) -> dict[str, Any]:
+                odom0 = self._transport.latest_odom()
+                if odom0 is None or (time.monotonic() - odom0.wall_mono) > max_age:
+                    raise RuntimeError("fresh odometry is required for land")
+                started = time.monotonic()
+                landed = False
+                reason = "timeout"
+                still_contact_s = 0.0
+                last_tick = started
+
+                while not stop.is_set():
+                    now = time.monotonic()
+                    dt_tick = max(0.0, now - last_tick)
+                    last_tick = now
+                    if now - started >= timeout_s:
+                        break
+                    odom = self._transport.latest_odom()
+                    if odom is None or (now - odom.wall_mono) > max_age:
+                        reason = "odometry_lost"
+                        break
+                    rng = self._transport.latest_range_down()
+                    rng_fresh = rng is not None and math.isfinite(rng.range_m) and (now - rng.wall_mono) <= max_age
+                    agl = rng.range_m if rng_fresh else max(0.0, odom.z)
+                    if agl <= 0.035 and abs(odom.vz) <= 0.08:
+                        still_contact_s += dt_tick
+                        if still_contact_s >= 0.20:
+                            landed = True
+                            reason = "landed"
+                            break
+                    else:
+                        still_contact_s = 0.0
+                    vz = -min(descent_speed, max(0.10, 0.8 * agl)) if agl > 0.04 else -0.10
+                    self._write_velocity(token, 0.0, 0.0, 0.0, _control_guard, vz=vz)
+                    stop.wait(1.0 / rate_hz)
+
+                cancelled = stop.is_set()
+                if cancelled and not landed:
+                    reason = "stopped"
+                if cancelled:
+                    evidence = self._stop_window.snapshot()
+                else:
+                    self._zero_velocity_burst()
+                    evidence = self._confirm_stop()
+                rng_end = self._transport.latest_range_down()
+                op_ok = (not cancelled) and landed and bool(evidence["stop_confirmed"])
+                return {
+                    "ok": op_ok,
+                    "reason": reason,
+                    "landed": landed,
+                    "range_down_m": (
+                        round(rng_end.range_m, 4)
+                        if (rng_end is not None and math.isfinite(rng_end.range_m))
+                        else None
+                    ),
+                    "elapsed_s": round(time.monotonic() - started, 4),
+                    "stop_confirmed": bool(evidence["stop_confirmed"]),
+                    "stop_state": evidence["stop_state"],
+                    "stop_evidence": evidence,
+                    "message": f"land ended ({reason})",
+                }
+
+            return self._run_execution_and_wait("land", _land_op, _control_guard, _progress)
+
+        if name == "fly_velocity":
+            vx = float(args["vx_m_s"])
+            vy = float(args["vy_m_s"])
+            vz = float(args["vz_m_s"])
+            wz = float(args["wz_rad_s"])
+            duration_s = float(args["duration_s"])
+            rate_hz = float(self.settings["control_rate_hz"])
+
+            def _fly_vel_op(token: int, stop: threading.Event) -> dict[str, Any]:
+                started = time.monotonic()
+                commands_sent = 0
+                geofence_event: str | None = None
+                reason = "duration_completed"
+
+                while not stop.is_set():
+                    elapsed = time.monotonic() - started
+                    if elapsed >= duration_s:
+                        break
+                    odom = self._transport.latest_odom()
+                    rng_now = self._transport.latest_range_down()
+                    cvx, cvy, cvz, fence = self._apply_aerial_geofence(odom, vx, vy, vz, rng=rng_now)
+                    if fence is not None:
+                        geofence_event = fence
+                        reason = fence
+                        break
+                    self._write_velocity(token, cvx, cvy, wz, _control_guard, vz=cvz)
+                    commands_sent += 1
+                    remaining = duration_s - (time.monotonic() - started)
+                    if remaining <= 0.0:
+                        break
+                    stop.wait(min(1.0 / rate_hz, remaining))
+
+                cancelled = stop.is_set()
+                if cancelled and geofence_event is None:
+                    reason = "stopped"
+                if cancelled:
+                    evidence = self._stop_window.snapshot()
+                else:
+                    self._zero_velocity_burst()
+                    evidence = self._confirm_stop()
+                op_ok = (
+                    (not cancelled)
+                    and reason in ("duration_completed", "altitude_ceiling", "xy_geofence")
+                    and bool(evidence["stop_confirmed"])
+                )
+                return {
+                    "ok": op_ok,
+                    "reason": reason,
+                    "geofence_triggered": geofence_event is not None,
+                    "geofence_reason": geofence_event,
+                    "commands_sent": commands_sent,
+                    "elapsed_s": round(time.monotonic() - started, 4),
+                    "stop_confirmed": bool(evidence["stop_confirmed"]),
+                    "stop_state": evidence["stop_state"],
+                    "stop_evidence": evidence,
+                    "message": f"fly_velocity ended ({reason})",
+                }
+
+            return self._run_execution_and_wait("fly_velocity", _fly_vel_op, _control_guard, _progress)
+
+        if name == "fly_relative":
+            dx = float(args["dx_m"])
+            dy = float(args["dy_m"])
+            dz = float(args["dz_m"])
+            dyaw = math.radians(float(args["dyaw_deg"]))
+            lin_cap = float(args.get("speed_m_s", self.settings["default_linear_m_s"]))
+            yaw_cap = float(args.get("yaw_rate_rad_s", self.settings["default_angular_rad_s"]))
+            max_vx = min(lin_cap, float(self.settings["max_linear_x_m_s"]))
+            max_vy = min(lin_cap, float(self.settings["max_linear_y_m_s"]))
+            max_vz = float(self.settings["max_linear_z_m_s"])
+            max_wz = min(yaw_cap, float(self.settings["max_angular_z_rad_s"]))
+            max_alt = float(self.settings["max_altitude_m"])
+            est_time = max(
+                math.hypot(dx, dy) / max(min(max_vx, max_vy), 0.08),
+                abs(dz) / max(max_vz, 0.10),
+                abs(dyaw) / max(max_wz, 0.10),
+            ) * 2.2 + 1.5
+            timeout_s = min(
+                float(args.get("timeout_s", est_time)),
+                float(self.settings["max_duration_s"]),
+            )
+            rate_hz = float(self.settings["control_rate_hz"])
+            pos_tol = float(self.settings["pos_tol_m"])
+            alt_tol = float(self.settings["alt_tol_m"])
+            yaw_tol = float(self.settings["yaw_tol_rad"])
+            max_age = float(self.settings["max_sensor_age_s"])
+
+            def _fly_rel_op(token: int, stop: threading.Event) -> dict[str, Any]:
+                odom0 = self._transport.latest_odom()
+                if odom0 is None or (time.monotonic() - odom0.wall_mono) > max_age:
+                    raise RuntimeError("fresh odometry is required for fly_relative")
+                c0, s0 = math.cos(odom0.yaw), math.sin(odom0.yaw)
+                target_x = odom0.x + c0 * dx - s0 * dy
+                target_y = odom0.y + s0 * dx + c0 * dy
+                # odom.z is relative to spawn elevation (e.g. elevated H1 rooftop), so negative target_z is valid over lower surfaces (e.g. H2/street).
+                target_z = min(max_alt, odom0.z + dz)
+                prev_yaw = odom0.yaw
+                accumulated_yaw = 0.0
+
+                started = time.monotonic()
+                reached = False
+                geofence_event: str | None = None
+                reason = "timeout"
+
+                while not stop.is_set():
+                    if time.monotonic() - started >= timeout_s:
+                        break
+                    odom = self._transport.latest_odom()
+                    if odom is None or (time.monotonic() - odom.wall_mono) > max_age:
+                        reason = "odometry_lost"
+                        break
+                    accumulated_yaw += wrap_angle(odom.yaw - prev_yaw)
+                    prev_yaw = odom.yaw
+                    err_x = target_x - odom.x
+                    err_y = target_y - odom.y
+                    err_z = target_z - odom.z
+                    err_yaw = dyaw - accumulated_yaw
+                    dist_xy = math.hypot(err_x, err_y)
+                    if dist_xy <= pos_tol and abs(err_z) <= alt_tol and abs(err_yaw) <= yaw_tol:
+                        reached = True
+                        reason = "goal_reached"
+                        break
+
+                    c, s = math.cos(odom.yaw), math.sin(odom.yaw)
+                    ex_b = c * err_x + s * err_y
+                    ey_b = -s * err_x + c * err_y
+                    vx = max(-max_vx, min(max_vx, 1.4 * ex_b)) if dist_xy > pos_tol else 0.0
+                    vy = max(-max_vy, min(max_vy, 1.4 * ey_b)) if dist_xy > pos_tol else 0.0
+                    planar = math.hypot(vx, vy)
+                    if planar > lin_cap and planar > 1e-6:
+                        sc = lin_cap / planar
+                        vx *= sc
+                        vy *= sc
+                    vz = max(-max_vz, min(max_vz, 1.4 * err_z)) if abs(err_z) > alt_tol else 0.0
+                    wz = max(-max_wz, min(max_wz, 1.8 * err_yaw)) if abs(err_yaw) > yaw_tol else 0.0
+
+                    rng_now = self._transport.latest_range_down()
+                    rng_fresh = (
+                        rng_now is not None
+                        and math.isfinite(rng_now.range_m)
+                        and (time.monotonic() - rng_now.wall_mono) <= max_age
+                    )
+                    if vz < 0.0 and rng_fresh and rng_now.range_m <= 0.055:
+                        geofence_event = "surface_proximity"
+                        reason = "surface_proximity"
+                        break
+
+                    vx, vy, vz, fence = self._apply_aerial_geofence(odom, vx, vy, vz, rng=rng_now)
+                    if fence is not None:
+                        geofence_event = fence
+                        reason = fence
+                        break
+
+                    self._write_velocity(token, vx, vy, wz, _control_guard, vz=vz)
+                    stop.wait(1.0 / rate_hz)
+
+                cancelled = stop.is_set()
+                if cancelled and not reached and geofence_event is None:
+                    reason = "stopped"
+                if cancelled:
+                    evidence = self._stop_window.snapshot()
+                else:
+                    self._zero_velocity_burst()
+                    evidence = self._confirm_stop()
+                odom_end = self._transport.latest_odom()
+                achieved = None
+                if odom_end is not None:
+                    accumulated_yaw += wrap_angle(odom_end.yaw - prev_yaw)
+                    ddx = odom_end.x - odom0.x
+                    ddy = odom_end.y - odom0.y
+                    achieved = {
+                        "dx_m": round(c0 * ddx + s0 * ddy, 4),
+                        "dy_m": round(-s0 * ddx + c0 * ddy, 4),
+                        "dz_m": round(odom_end.z - odom0.z, 4),
+                        "dyaw_deg": round(math.degrees(accumulated_yaw), 2),
+                    }
+                op_ok = (not cancelled) and (reached or geofence_event is not None) and bool(evidence["stop_confirmed"])
+                return {
+                    "ok": op_ok,
+                    "reason": reason,
+                    "reached": reached,
+                    "geofence_triggered": geofence_event is not None,
+                    "geofence_reason": geofence_event,
+                    "achieved": achieved,
+                    "elapsed_s": round(time.monotonic() - started, 4),
+                    "stop_confirmed": bool(evidence["stop_confirmed"]),
+                    "stop_state": evidence["stop_state"],
+                    "stop_evidence": evidence,
+                    "message": f"fly_relative ended ({reason})",
+                }
+
+            return self._run_execution_and_wait("fly_relative", _fly_rel_op, _control_guard, _progress)
 
         if name == "stop_base":
             def _stop_op(token: int, stop: threading.Event) -> dict[str, Any]:
