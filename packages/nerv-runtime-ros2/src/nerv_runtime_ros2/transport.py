@@ -46,6 +46,18 @@ class OdomSample:
     wz: float
     stamp_s: float
     wall_mono: float
+    z: float = 0.0
+    vz: float = 0.0
+
+
+@dataclass(frozen=True)
+class RangeSample:
+    range_m: float
+    min_range_m: float
+    max_range_m: float
+    stamp_s: float
+    wall_mono: float
+    frame_id: str = "tof_down_link"
 
 
 @dataclass(frozen=True)
@@ -136,13 +148,16 @@ class Ros2Transport(ABC):
     def is_connected(self) -> bool: ...
 
     @abstractmethod
-    def publish_cmd_vel(self, vx: float, vy: float, wz: float) -> None: ...
+    def publish_cmd_vel(self, vx: float, vy: float, wz: float, vz: float = 0.0) -> None: ...
 
     @abstractmethod
     def latest_camera(self, sensor_name: str) -> CameraFrame | None: ...
 
     @abstractmethod
     def latest_scan(self) -> ScanSample | None: ...
+
+    def latest_range_down(self) -> RangeSample | None:
+        return None
 
     @abstractmethod
     def latest_odom(self) -> OdomSample | None: ...
@@ -173,7 +188,10 @@ class RclpyTransport(Ros2Transport):
         self.cmd_vel_type = str(self.settings.get("cmd_vel_type", "twist_stamped")).lower()
         self.cmd_vel_frame_id = str(self.settings.get("cmd_vel_frame_id", "base_link"))
         self.odom_topic = _join_topic(prefix, str(self.settings.get("odom_topic", "/base_controller/odom")))
-        self.scan_topic = _join_topic(prefix, str(self.settings.get("scan_topic", "/scan")))
+        raw_scan = str(self.settings.get("scan_topic", "/scan")).strip()
+        self.scan_topic = _join_topic(prefix, raw_scan) if raw_scan else ""
+        raw_range = str(self.settings.get("range_down_topic", "")).strip()
+        self.range_down_topic = _join_topic(prefix, raw_range) if raw_range else ""
         self.imu_topic = _join_topic(prefix, str(self.settings.get("imu_topic", "/imu/data")))
         self.joint_states_topic = _join_topic(prefix, str(self.settings.get("joint_states_topic", "/joint_states")))
         self.nav2_action_name = _join_topic(prefix, str(self.settings.get("nav2_action_name", "/navigate_to_pose")))
@@ -201,6 +219,7 @@ class RclpyTransport(Ros2Transport):
 
         self._cameras: dict[str, CameraFrame] = {}
         self._scan: ScanSample | None = None
+        self._range_down: RangeSample | None = None
         self._odom: OdomSample | None = None
         self._imu: ImuSample | None = None
         self._joints: JointSample | None = None
@@ -218,7 +237,7 @@ class RclpyTransport(Ros2Transport):
             from rclpy.executors import SingleThreadedExecutor
             from rclpy.parameter import Parameter
             from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
-            from sensor_msgs.msg import Image, Imu, JointState, LaserScan
+            from sensor_msgs.msg import Image, Imu, JointState, LaserScan, Range
 
             self._on_odom = on_odom
             self._stop_event.clear()
@@ -263,6 +282,8 @@ class RclpyTransport(Ros2Transport):
                 node.create_subscription(Odometry, self.odom_topic, self._handle_odom, sensor_qos)
                 if self.scan_topic:
                     node.create_subscription(LaserScan, self.scan_topic, self._handle_scan, sensor_qos)
+                if self.range_down_topic:
+                    node.create_subscription(Range, self.range_down_topic, self._handle_range_down, sensor_qos)
                 if self.imu_topic:
                     node.create_subscription(Imu, self.imu_topic, self._handle_imu, sensor_qos)
                 if self.joint_states_topic:
@@ -327,6 +348,7 @@ class RclpyTransport(Ros2Transport):
             "cmd_vel_type": self.cmd_vel_type,
             "odom_topic": self.odom_topic,
             "scan_topic": self.scan_topic,
+            "range_down_topic": self.range_down_topic,
             "imu_topic": self.imu_topic,
             "joint_states_topic": self.joint_states_topic,
             "camera_topics": dict(self.camera_topics),
@@ -370,7 +392,7 @@ class RclpyTransport(Ros2Transport):
         with self._lock:
             return self._node is not None and self._ctx is not None and self._ctx.ok()
 
-    def publish_cmd_vel(self, vx: float, vy: float, wz: float) -> None:
+    def publish_cmd_vel(self, vx: float, vy: float, wz: float, vz: float = 0.0) -> None:
         with self._lock:
             if self._cmd_pub is None or self._node is None:
                 raise RuntimeError("ROS 2 transport is not started")
@@ -382,6 +404,7 @@ class RclpyTransport(Ros2Transport):
                 msg.header.frame_id = self.cmd_vel_frame_id
                 msg.twist.linear.x = float(vx)
                 msg.twist.linear.y = float(vy)
+                msg.twist.linear.z = float(vz)
                 msg.twist.angular.z = float(wz)
             else:
                 from geometry_msgs.msg import Twist
@@ -389,6 +412,7 @@ class RclpyTransport(Ros2Transport):
                 msg = Twist()
                 msg.linear.x = float(vx)
                 msg.linear.y = float(vy)
+                msg.linear.z = float(vz)
                 msg.angular.z = float(wz)
             self._cmd_pub.publish(msg)
 
@@ -422,6 +446,18 @@ class RclpyTransport(Ros2Transport):
         with self._data_lock:
             self._scan = sample
 
+    def _handle_range_down(self, msg: Any) -> None:
+        sample = RangeSample(
+            range_m=float(msg.range),
+            min_range_m=float(msg.min_range),
+            max_range_m=float(msg.max_range),
+            stamp_s=_stamp_to_sec(msg.header.stamp),
+            wall_mono=time.monotonic(),
+            frame_id=str(msg.header.frame_id),
+        )
+        with self._data_lock:
+            self._range_down = sample
+
     def _handle_odom(self, msg: Any) -> None:
         pose = msg.pose.pose
         twist = msg.twist.twist
@@ -437,6 +473,8 @@ class RclpyTransport(Ros2Transport):
             wz=float(twist.angular.z),
             stamp_s=_stamp_to_sec(msg.header.stamp),
             wall_mono=time.monotonic(),
+            z=float(pose.position.z),
+            vz=float(twist.linear.z),
         )
         with self._data_lock:
             self._odom = sample
@@ -483,6 +521,10 @@ class RclpyTransport(Ros2Transport):
     def latest_scan(self) -> ScanSample | None:
         with self._data_lock:
             return self._scan
+
+    def latest_range_down(self) -> RangeSample | None:
+        with self._data_lock:
+            return self._range_down
 
     def latest_odom(self) -> OdomSample | None:
         with self._data_lock:
@@ -554,13 +596,15 @@ class InMemoryRos2Transport(Ros2Transport):
         self._on_odom: Callable[[OdomSample], None] | None = None
         self._cameras: dict[str, CameraFrame] = {}
         self._scan: ScanSample | None = None
+        self._range_down: RangeSample | None = None
         self._odom: OdomSample | None = None
         self._imu: ImuSample | None = None
         self._joints: JointSample | None = None
         self.cmd_vel_history: list[tuple[float, float, float, float]] = []
+        self.cmd_vel_3d_history: list[tuple[float, float, float, float, float]] = []
         self.nav2_available = bool(nav2_available)
         self.nav2_goals: list[tuple[float, float, float]] = []
-        self.on_cmd_vel: Callable[[float, float, float], None] | None = None
+        self.on_cmd_vel: Callable[..., None] | None = None
 
     def start(self, on_odom: Callable[[OdomSample], None] | None = None) -> dict[str, Any]:
         with self._lock:
@@ -624,6 +668,27 @@ class InMemoryRos2Transport(Ros2Transport):
         with self._lock:
             self._scan = sample
 
+    def push_range_down(
+        self,
+        range_m: float,
+        *,
+        min_range_m: float = 0.005,
+        max_range_m: float = 2.5,
+        stamp_s: float = 0.0,
+        wall_mono: float | None = None,
+        frame_id: str = "tof_down_link",
+    ) -> None:
+        sample = RangeSample(
+            range_m=float(range_m),
+            min_range_m=float(min_range_m),
+            max_range_m=float(max_range_m),
+            stamp_s=float(stamp_s),
+            wall_mono=time.monotonic() if wall_mono is None else float(wall_mono),
+            frame_id=frame_id,
+        )
+        with self._lock:
+            self._range_down = sample
+
     def push_odom(
         self,
         x: float,
@@ -635,6 +700,8 @@ class InMemoryRos2Transport(Ros2Transport):
         *,
         stamp_s: float,
         wall_mono: float | None = None,
+        z: float = 0.0,
+        vz: float = 0.0,
     ) -> None:
         sample = OdomSample(
             x=float(x),
@@ -645,6 +712,8 @@ class InMemoryRos2Transport(Ros2Transport):
             wz=float(wz),
             stamp_s=float(stamp_s),
             wall_mono=time.monotonic() if wall_mono is None else float(wall_mono),
+            z=float(z),
+            vz=float(vz),
         )
         with self._lock:
             self._odom = sample
@@ -700,14 +769,19 @@ class InMemoryRos2Transport(Ros2Transport):
         with self._lock:
             self._joints = sample
 
-    def publish_cmd_vel(self, vx: float, vy: float, wz: float) -> None:
+    def publish_cmd_vel(self, vx: float, vy: float, wz: float, vz: float = 0.0) -> None:
         with self._lock:
             if not self._connected:
                 raise RuntimeError("InMemoryRos2Transport is not started")
-            self.cmd_vel_history.append((time.monotonic(), float(vx), float(vy), float(wz)))
+            now = time.monotonic()
+            self.cmd_vel_history.append((now, float(vx), float(vy), float(wz)))
+            self.cmd_vel_3d_history.append((now, float(vx), float(vy), float(vz), float(wz)))
             hook = self.on_cmd_vel
         if hook is not None:
-            hook(float(vx), float(vy), float(wz))
+            try:
+                hook(float(vx), float(vy), float(wz), float(vz))
+            except TypeError:
+                hook(float(vx), float(vy), float(wz))
 
     def latest_camera(self, sensor_name: str) -> CameraFrame | None:
         with self._lock:
@@ -716,6 +790,10 @@ class InMemoryRos2Transport(Ros2Transport):
     def latest_scan(self) -> ScanSample | None:
         with self._lock:
             return self._scan
+
+    def latest_range_down(self) -> RangeSample | None:
+        with self._lock:
+            return self._range_down
 
     def latest_odom(self) -> OdomSample | None:
         with self._lock:

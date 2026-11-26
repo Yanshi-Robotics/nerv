@@ -1712,6 +1712,18 @@
     "yellow": "黄灯",
     "green": "绿灯",
     "straight": "直行",
-    "right_turn": "右转"
+    "right_turn": "右转",
+    "Apply Drone Aero": "应用无人机气动参数",
+    "Drone Aero Physics": "无人机空气动力学",
+    "Aero ON": "气动已开启",
+    "Ideal Rigid-Body": "理想刚体对照",
+    "Toggle quadrotor lumped aerodynamics (drag, ground effect, motor lag, crosswind, battery sag).": "切换四旋翼集总空气动力学与非理想物理层（空气阻力、近地地面效应、电机滞后、阵风与电池压降）。",
+    "Enable Drone Aero": "开启无人机空气动力学",
+    "Enable aerodynamic drag, ground effect, motor lag, and disturbances.": "启用机体/旋翼阻力、地面效应、电机一阶滞后及扰动注入。",
+    "Ground Effect (Cheeseman-Bennett)": "近地地面效应 (Cheeseman–Bennett)",
+    "Enable near-helipad lift boost below 15 cm AGL.": "离停机坪 15 cm 以下开启近地气垫增升效应。",
+    "Motor Lag (ms)": "电机一阶滞后 (ms)",
+    "Crosswind Gust (N)": "横向阵风扰动 (N)",
+    "Battery Thrust Scale": "电池推力系数"
   }
 }

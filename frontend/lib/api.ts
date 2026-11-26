@@ -572,6 +572,8 @@ export type PropertyField = {
   title?: string;
   description?: string;
   default?: unknown;
+  minimum?: number;
+  maximum?: number;
   enum?: string[];
   oneOf?: {
     const: string;
@@ -582,11 +584,23 @@ export type PropertyField = {
   }[];
 };
 export type PropertySchema = { properties?: Record<string, PropertyField> };
+export type DroneAeroState = {
+  enabled: boolean;
+  ground_effect: boolean;
+  motor_lag_ms: number;
+  crosswind_n: number;
+  battery_sag: number;
+  last_ground_effect_gain?: number;
+  last_drag_force_n?: number[];
+};
 export type WorldDescriptor = {
   instance_id: string;
   revision: number;
   configuration: PropertySchema;
-  state: { configuration?: Record<string, unknown> };
+  state: {
+    configuration?: Record<string, unknown>;
+    drone_aero?: DroneAeroState;
+  };
   commands: { name: string; description: string; parameters: PropertySchema; effect: string }[];
 };
 export type RobotEvent = {

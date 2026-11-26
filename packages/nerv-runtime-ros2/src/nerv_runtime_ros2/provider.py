@@ -32,13 +32,21 @@ CONFIGURATION_SCHEMA = {
         "cmd_vel_frame_id": {"type": "string"},
         "odom_topic": {"type": "string"},
         "scan_topic": {"type": "string"},
+        "range_down_topic": {"type": "string"},
         "imu_topic": {"type": "string"},
         "joint_states_topic": {"type": "string"},
         "cameras": {"type": "object"},
         "control_rate_hz": {"type": "number", "exclusiveMinimum": 0},
         "max_linear_x_m_s": {"type": "number", "exclusiveMinimum": 0},
         "max_linear_y_m_s": {"type": "number", "exclusiveMinimum": 0},
+        "max_linear_z_m_s": {"type": "number", "exclusiveMinimum": 0},
         "max_angular_z_rad_s": {"type": "number", "exclusiveMinimum": 0},
+        "max_altitude_m": {"type": "number", "exclusiveMinimum": 0},
+        "xy_geofence_m": {"type": "number", "exclusiveMinimum": 0},
+        "default_takeoff_agl_m": {"type": "number", "exclusiveMinimum": 0},
+        "min_takeoff_agl_m": {"type": "number", "exclusiveMinimum": 0},
+        "max_takeoff_agl_m": {"type": "number", "exclusiveMinimum": 0},
+        "hold_vertical_m_s": {"type": "number", "exclusiveMinimum": 0},
         "lidar_brake_margin_m": {"type": "number", "minimum": 0},
         "lidar_brake_cone_deg": {"type": "number", "exclusiveMinimum": 0, "maximum": 360},
         "supervision_timeout_s": {"type": "number", "exclusiveMinimum": 0},
@@ -74,6 +82,7 @@ class Ros2Provider:
                 "bounded_primitives",
                 "external_supervision_receipts",
                 "lidar_safety_brake",
+                "aerial_quadrotor",
                 "ros2_jazzy",
             ],
             configuration_schema=CONFIGURATION_SCHEMA,
@@ -109,6 +118,7 @@ class Ros2Provider:
                             "topic_prefix",
                             "cmd_vel_topic",
                             "scan_topic",
+                            "range_down_topic",
                             "odom_topic",
                             "imu_topic",
                             "joint_states_topic",
@@ -153,6 +163,36 @@ class Ros2Provider:
             }
 
         if action == "scheme_options":
+            if data.get("family") == "aerial_quadrotor":
+                return {
+                    "actions": [
+                        {
+                            "name": "takeoff",
+                            "kind": "primitive",
+                            "description": "Climb vertically to a bounded height above the pad/surface (AGL) and confirm a quiet 3D hover window.",
+                        },
+                        {
+                            "name": "land",
+                            "kind": "primitive",
+                            "description": "Descend smoothly onto the surface below using downward ToF feedback and confirm a 3D quiet stop window.",
+                        },
+                        {
+                            "name": "hover_hold",
+                            "kind": "primitive",
+                            "description": "Publish a zero 3D velocity burst and confirm a measured 3D quiet hover/stop window.",
+                        },
+                        {
+                            "name": "fly_velocity",
+                            "kind": "primitive",
+                            "description": "Fly with bounded 3D body-frame velocity (vx, vy, vz, wz) respecting the altitude ceiling and XY geofence.",
+                        },
+                        {
+                            "name": "fly_relative",
+                            "kind": "primitive",
+                            "description": "Execute a closed-loop 3D odometry displacement (dx, dy, dz, dyaw) respecting the altitude ceiling and XY geofence.",
+                        },
+                    ]
+                }
             return {
                 "actions": [
                     {
@@ -291,10 +331,15 @@ class Ros2Provider:
         prefix = str(effective.get("topic_prefix") or "")
         expected: dict[str, str] = {
             "odom": self._join_topic(prefix, str(effective.get("odom_topic") or "/base_controller/odom")),
-            "scan": self._join_topic(prefix, str(effective.get("scan_topic") or "/scan")),
             "imu": self._join_topic(prefix, str(effective.get("imu_topic") or "/imu/data")),
             "cmd_vel": self._join_topic(prefix, str(effective.get("cmd_vel_topic") or "/base_controller/cmd_vel")),
         }
+        scan_t = str(effective.get("scan_topic") or "").strip()
+        if scan_t:
+            expected["scan"] = self._join_topic(prefix, scan_t)
+        range_t = str(effective.get("range_down_topic") or "").strip()
+        if range_t:
+            expected["range_down"] = self._join_topic(prefix, range_t)
         cameras = effective.get("cameras")
         if isinstance(cameras, dict):
             for cam_key, cam_cfg in cameras.items():
@@ -410,6 +455,7 @@ class Ros2Provider:
             "topic_prefix",
             "cmd_vel_topic",
             "scan_topic",
+            "range_down_topic",
             "odom_topic",
             "imu_topic",
             "joint_states_topic",
@@ -427,9 +473,15 @@ class Ros2Provider:
             if not isinstance(prefix, str) or any(c.isspace() or ord(c) < 32 for c in prefix):
                 raise ValueError("topic_prefix must be a string without whitespace or control characters")
             updates["topic_prefix"] = prefix.strip()
-        for key in ("cmd_vel_topic", "scan_topic", "odom_topic", "imu_topic", "joint_states_topic"):
+        for key in ("cmd_vel_topic", "odom_topic", "imu_topic", "joint_states_topic"):
             if key in data and data[key] is not None:
                 updates[key] = self._validate_topic(key, data[key])
+        for opt_key in ("scan_topic", "range_down_topic"):
+            if opt_key in data and data[opt_key] is not None:
+                if isinstance(data[opt_key], str) and data[opt_key].strip() == "":
+                    updates[opt_key] = ""
+                else:
+                    updates[opt_key] = self._validate_topic(opt_key, data[opt_key])
         if "cameras" in data and data["cameras"] is not None:
             if not isinstance(data["cameras"], dict):
                 raise ValueError("cameras must be a mapping")
