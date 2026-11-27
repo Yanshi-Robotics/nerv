@@ -28,6 +28,7 @@ import HomePage from "@/components/HomePage";
 import ProjectsPage from "@/components/ProjectsPage";
 import RobotShowroomPage from "@/components/RobotShowroomPage";
 import WorldsPage from "@/components/WorldsPage";
+import OrchestratorPage from "@/components/OrchestratorPage";
 import AgentConnections from "@/components/AgentConnections";
 import LibraryPage from "@/components/LibraryPage";
 import SettingsPage from "@/components/SettingsPage";
@@ -39,6 +40,7 @@ const PRIMARY_TABS: readonly { id: string; match: string; label: string; icon: N
   { id: "projects", match: "projects", label: "Projects", icon: "console" },
   { id: "robots", match: "robots", label: "Robots", icon: "robot" },
   { id: "worlds", match: "worlds", label: "Worlds", icon: "world" },
+  { id: "orchestrator", match: "orchestrator", label: "Orchestrator", icon: "orchestrator" },
   { id: "agents", match: "agents", label: "Agents", icon: "agents" },
   { id: "library/policies", match: "library", label: "Library", icon: "library" },
 ];
@@ -395,10 +397,23 @@ export default function ConsoleApp() {
               />
             )}
 
+            {topSection === "orchestrator" && (
+              <OrchestratorPage
+                registry={registry}
+                projects={projects}
+                worldInstances={worldInstances}
+                sessions={sessions}
+                hostMode={hostMode}
+                onNavigate={navigate}
+                onRefresh={refresh}
+              />
+            )}
+
             {topSection === "agents" && (
               <AgentConnections
                 projects={projects}
                 registry={registry}
+                onNavigate={navigate}
               />
             )}
 

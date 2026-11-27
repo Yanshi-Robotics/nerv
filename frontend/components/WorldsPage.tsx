@@ -395,7 +395,7 @@ export default function WorldsPage({
             </h2>
             <p className="muted text-xs">
               {t(
-                "Create an empty shared world for nerv-harness dynamic allocation or add multiple projects into one shared physics clock.",
+                "Create an empty shared world for multi-robot orchestrator dynamic allocation or add multiple projects into one shared physics clock.",
               )}
             </p>
           </div>
@@ -407,7 +407,7 @@ export default function WorldsPage({
               <strong className="text-sm">{t("No active or saved world instances yet")}</strong>
               <p className="muted text-xs">
                 {t(
-                  "Launching any simulation project automatically creates a managed world instance, or create an empty shared world for nerv-harness.",
+                  "Launching any simulation project automatically creates a managed world instance, or create an empty shared world for dynamic multi-robot orchestration.",
                 )}
               </p>
             </div>
@@ -801,7 +801,7 @@ export default function WorldsPage({
                 <h2>{t("Create Empty World")}</h2>
                 <p className="muted">
                   {t(
-                    "Launch a shared simulation physics stage for multiple projects or nerv-harness dynamic robot allocation.",
+                    "Launch a shared simulation physics stage for multiple projects or dynamic multi-robot orchestrator allocation.",
                   )}
                 </p>
               </div>
@@ -872,7 +872,7 @@ export default function WorldsPage({
                   checked={emptyAllowAgent}
                   onChange={(e) => setEmptyAllowAgent(e.target.checked)}
                 />
-                {t("Allow paired agents (nerv-harness) to allocate robots dynamically")}
+                {t("Allow paired agents to allocate robots dynamically")}
               </label>
 
               <label className="flex items-center gap-2.5 text-sm cursor-pointer">

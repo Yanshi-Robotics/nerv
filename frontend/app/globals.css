@@ -1585,10 +1585,153 @@ html:not([data-theme="light"]) .console-brand img { filter: invert(1); }
 .preflight-summary-dl dt { color: var(--color-neutral-400); }
 .preflight-summary-dl dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
 
+/* ============================================================
+   Orchestrator Page (Top-Level #orchestrator)
+   ============================================================ */
+.orchestrator-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.orchestrator-kpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--color-neutral-800);
+  background: var(--surface-card);
+  color: var(--color-neutral-100);
+  transition: border-color 140ms ease, background-color 140ms ease, transform 140ms ease;
+}
+.orchestrator-kpi-card:hover {
+  border-color: var(--control-focus);
+  background: var(--surface-elevated);
+  transform: translateY(-1px);
+}
+.orchestrator-arch-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.orchestrator-layer {
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--color-neutral-800);
+  background: var(--surface-card);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.orchestrator-layer-top { border-color: var(--state-agent-border); }
+.orchestrator-layer-mid { border-color: var(--state-live-border); }
+.orchestrator-layer-base { border-color: var(--state-sim-border); }
+.orchestrator-layer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.orchestrator-wire {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding: 10px 0;
+}
+.orchestrator-wire::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: var(--color-neutral-700);
+}
+.orchestrator-wire-badge {
+  position: relative;
+  z-index: 1;
+  padding: 3px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--color-neutral-700);
+  background: var(--surface-elevated);
+  color: var(--color-neutral-300);
+  font-size: 11px;
+  font-weight: 500;
+}
+.orchestrator-playbook-card {
+  padding: 20px;
+  border-radius: 18px;
+  border: 1px solid var(--color-neutral-800);
+  background: var(--surface-card);
+}
+.orchestrator-companion-box {
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--state-sim-border);
+  background: var(--surface-elevated);
+}
+.orchestrator-step-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.orchestrator-table-wrap {
+  border-radius: 16px;
+  border: 1px solid var(--color-neutral-800);
+  background: var(--surface-card);
+  overflow-x: auto;
+}
+.orchestrator-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.orchestrator-table th,
+.orchestrator-table td {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--color-neutral-800);
+  vertical-align: top;
+}
+.orchestrator-table th {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-neutral-400);
+  background: var(--surface-elevated);
+}
+.orchestrator-table tbody tr:last-child td { border-bottom: 0; }
+.orchestrator-patterns-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.orchestrator-pattern-card {
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--color-neutral-800);
+  background: var(--surface-card);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.orchestrator-pattern-card h3 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+}
+
 /* Responsive breakpoints */
 @media (max-width: 1180px) {
   .showroom-layout { grid-template-columns: 220px minmax(0, 1fr) 300px; }
   .feature-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .orchestrator-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .orchestrator-patterns-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 960px) {
   .project-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1629,7 +1772,7 @@ html:not([data-theme="light"]) .console-brand img { filter: invert(1); }
   .stage-pip-card { width: 128px; height: 96px; }
 }
 @media (max-width: 600px) {
-  .project-cards-grid, .feature-cards-grid, .picker-grid-robots, .picker-grid-worlds { grid-template-columns: 1fr; }
+  .project-cards-grid, .feature-cards-grid, .picker-grid-robots, .picker-grid-worlds, .orchestrator-kpi-grid, .orchestrator-patterns-grid { grid-template-columns: 1fr; }
   .workbench-topbar { padding: 0 8px; gap: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -442,18 +442,18 @@ export default function HomePage({
           <button
             type="button"
             className="feature-card"
-            onClick={() => onNavigate("agents")}
+            onClick={() => onNavigate("orchestrator")}
           >
             <span className="feature-icon feature-icon-agent">
-              <NavigationIcon name="agents" />
+              <NavigationIcon name="orchestrator" />
             </span>
-            <h3>{t("MCP External Agents")}</h3>
+            <h3>{t("MCP Agent Orchestration")}</h3>
             <p className="muted">
               {t(
-                "Connect nerv-harness, Claude Code, Codex, or Alice-Snack-Bar with zero-placeholder pairing snippets.",
+                "Connect Claude Code, Codex, custom Python MCP clients, or multi-robot swarm orchestrators with zero-placeholder snippets.",
               )}
             </p>
-            <span className="feature-cta">{t("Pair Agent")} →</span>
+            <span className="feature-cta">{t("Open Orchestrator")} →</span>
           </button>
 
           <button

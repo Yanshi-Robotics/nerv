@@ -65,7 +65,7 @@ export default function AgentPairModal({
     setMode(presetWorldId ? "world" : initialMode);
     setProjectId(presetProjectId || userProjects[0]?.id || "");
     setWorldId(presetWorldId || sharedWorlds[0]?.world_instance_id || "");
-    setName(presetWorldId ? "nerv-harness" : "");
+    setName(presetWorldId ? "swarm-orchestrator" : "");
   }, [open, initialMode, presetProjectId, presetWorldId]);
 
   const selectedWorld = sharedWorlds.find((w) => w.world_instance_id === worldId);
@@ -132,7 +132,7 @@ export default function AgentPairModal({
               permissions,
             })
           : await quickPairAgent({
-              name: name.trim() || "nerv-harness",
+              name: name.trim() || "swarm-orchestrator",
               mode: "world",
               world_instance_id: worldId,
               max_instances: maxInstances,
@@ -211,7 +211,7 @@ export default function AgentPairModal({
                   className={`nerv-control filter-pill ${mode === "world" ? "nerv-selected" : ""}`}
                   onClick={() => setMode("world")}
                 >
-                  {t("Mode B · Dynamic World (nerv-harness)")}
+                  {t("Mode B · Dynamic Multi-Robot World")}
                 </button>
               </div>
 
@@ -224,8 +224,8 @@ export default function AgentPairModal({
                   onChange={(e) => setName(e.target.value)}
                   placeholder={
                     mode === "attach"
-                      ? "Claude Code / Codex / Alice-Snack-Bar"
-                      : "nerv-harness"
+                      ? "Claude Code / Codex / Custom MCP Agent"
+                      : "swarm-orchestrator"
                   }
                 />
               </label>

@@ -15,9 +15,11 @@ import AgentPairModal from "./AgentPairModal";
 export default function AgentConnections({
   projects,
   registry,
+  onNavigate,
 }: {
   projects: Project[];
   registry: Registry | null;
+  onNavigate?: (route: string) => void;
 }) {
   const { t } = useI18n();
   const [items, setItems] = useState<AgentConnection[]>([]);
@@ -84,11 +86,20 @@ export default function AgentConnections({
           <h1>{t("Agents")}</h1>
           <p className="muted">
             {t(
-              "Connect external MCP agents (nerv-harness, Claude Code, Codex, Alice-Snack-Bar) to existing projects or grant dynamic robot allocation in shared simulation worlds.",
+              "Connect external MCP agents (Claude Code, Codex, custom Python clients, or swarm orchestrators) to existing projects or grant dynamic robot allocation in shared simulation worlds.",
             )}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {onNavigate && (
+            <button
+              className="nerv-control action"
+              onClick={() => onNavigate("orchestrator")}
+            >
+              <NavigationIcon name="orchestrator" className="h-4 w-4" />
+              {t("Orchestration guide")}
+            </button>
+          )}
           <button
             className="nerv-control action"
             onClick={() => {
@@ -118,7 +129,7 @@ export default function AgentConnections({
           <h2 className="text-base font-semibold">{t("Attach to an existing project")}</h2>
           <p className="muted text-xs">
             {t(
-              "Best for Alice-Snack-Bar, Codex, or Claude Code controlling a specific SO-101, LeKiwi, or G1 project. Reserves a BrainInstance automatically.",
+              "Best for Claude Code, Codex, or custom MCP agents controlling a specific SO-101, LeKiwi, G1, or Kite 1 project. Reserves a BrainInstance automatically.",
             )}
           </p>
         </div>
@@ -127,7 +138,7 @@ export default function AgentConnections({
           <h2 className="text-base font-semibold">{t("Dynamic multi-robot allocation")}</h2>
           <p className="muted text-xs">
             {t(
-              "Best for nerv-harness. Grants a quota and collision-free spawn slots so the external agent can call robot_allocate autonomously.",
+              "Best for multi-robot swarm orchestrators (such as nerv-harness). Grants a quota and collision-free spawn slots so the external agent can call robot_allocate autonomously.",
             )}
           </p>
         </div>
