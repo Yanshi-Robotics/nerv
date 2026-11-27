@@ -93,49 +93,46 @@ export default function AgentConnections({
         <div className="flex flex-wrap gap-2">
           {onNavigate && (
             <button
-              className="nerv-control action"
+              className="nerv-control action action-sm"
               onClick={() => onNavigate("orchestrator")}
             >
-              <NavigationIcon name="orchestrator" className="h-4 w-4" />
               {t("Orchestration guide")}
             </button>
           )}
           <button
-            className="nerv-control action"
+            className="nerv-control action action-sm"
             onClick={() => {
               setPairMode("world");
               setPairOpen(true);
             }}
           >
-            <NavigationIcon name="world" className="h-4 w-4" />
             {t("Grant Dynamic World")}
           </button>
           <button
-            className="nerv-control nerv-primary action"
+            className="nerv-control nerv-primary action action-sm"
             onClick={() => {
               setPairMode("attach");
               setPairOpen(true);
             }}
           >
-            <NavigationIcon name="plus" className="h-4 w-4" />
             {t("Quick Pair Agent")}
           </button>
         </div>
       </header>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <div className="rounded-2xl border border-neutral-800 bg-neutral-900/70 p-4 space-y-2">
-          <span className="state-pill state-pill-agent">{t("Mode A · Project Brain")}</span>
-          <h2 className="text-base font-semibold">{t("Attach to an existing project")}</h2>
+        <div className="world-specs-card space-y-1.5">
+          <span className="inspector-label">{t("Mode A · Project Brain")}</span>
+          <h2 className="text-[15px] font-semibold">{t("Attach to an existing project")}</h2>
           <p className="muted text-xs">
             {t(
               "Best for Claude Code, Codex, or custom MCP agents controlling a specific SO-101, LeKiwi, G1, or Kite 1 project. Reserves a BrainInstance automatically.",
             )}
           </p>
         </div>
-        <div className="rounded-2xl border border-neutral-800 bg-neutral-900/70 p-4 space-y-2">
-          <span className="state-pill state-pill-sim">{t("Mode B · Shared World")}</span>
-          <h2 className="text-base font-semibold">{t("Dynamic multi-robot allocation")}</h2>
+        <div className="world-specs-card space-y-1.5">
+          <span className="inspector-label">{t("Mode B · Shared World")}</span>
+          <h2 className="text-[15px] font-semibold">{t("Dynamic multi-robot allocation")}</h2>
           <p className="muted text-xs">
             {t(
               "Best for multi-robot swarm orchestrators (such as nerv-harness). Grants a quota and collision-free spawn slots so the external agent can call robot_allocate autonomously.",
@@ -180,7 +177,7 @@ export default function AgentConnections({
               return (
                 <article
                   key={item.id}
-                  className="rounded-2xl border border-neutral-800 bg-neutral-900/70 p-5 space-y-3"
+                  className="world-instance-card space-y-3"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="space-y-1">

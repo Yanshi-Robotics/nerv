@@ -504,8 +504,9 @@ export function selectStarterPresets(
   chosen.sort((a, b) => Number(a.world.kind === "real") - Number(b.world.kind === "real"));
 
   return chosen.map(({ body, world }) => {
-    const worldLabel = lang === "zh" && world.label_zh ? world.label_zh : world.label || world.name;
-    const bodyLabel = (body.label || body.name).split("(")[0].trim();
+    const rawWorld = lang === "zh" && world.label_zh ? world.label_zh : world.label || world.name;
+    const worldLabel = rawWorld.split(/[（(]/)[0].trim();
+    const bodyLabel = (body.label || body.name).split(/[（(]/)[0].trim();
     return {
       title: `${bodyLabel} · ${worldLabel}`,
       robot: body.name,

@@ -70,6 +70,7 @@ class BodySpec(BaseModel):
     family: str                       # humanoid | arm
     policy_robot: str = ""           # deployment identity declared by the robot adapter
     policy_error: str = ""           # managed policy readiness, populated by the registry
+    managed_policy_id: str = ""      # canonical managed policy key declared by skills, if any
     label: str = ""
     version: str = "0"
     tagline: str = ""

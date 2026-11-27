@@ -101,13 +101,21 @@ class Registry:
                 if not skill.policy.startswith('managed:'):
                     continue
                 key = skill.policy.removeprefix('managed:')
+                if not spec.managed_policy_id:
+                    spec.managed_policy_id = key
                 try:
                     record = selected_binding(paths.NERV_HOME, key, spec.family, spec.policy_robot)
                     skill.policy = record['path']
                     skill.policy_record = record
+                except FileNotFoundError:
+                    skill.policy = ''
+                    spec.policy_error = f'Import and check policy {key}: not installed yet'
                 except (OSError, ValueError, KeyError) as error:
                     skill.policy = ''
-                    spec.policy_error = f'Import and check policy {key}: {error}'
+                    detail = str(error)
+                    if os.sep in detail or (os.altsep and os.altsep in detail):
+                        detail = 'policy check failed'
+                    spec.policy_error = f'Import and check policy {key}: {detail}'
         from ...world_packs import load_world_pack_specs
         pack_worlds, pack_errors = load_world_pack_specs(paths.NERV_HOME)
         for pack_name, pack_spec in pack_worlds.items():

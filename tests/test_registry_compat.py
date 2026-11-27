@@ -53,6 +53,11 @@ def test_apt_supports_only_g1():
     reg = Registry()
     ok, reason = check(reg.worlds["apt"], reg.bodies["humanoid-unitree-g1"])
     assert not ok and 'Import and check policy' in reason
+    assert '/' not in reason and 'Errno' not in reason
+    assert reg.bodies["humanoid-unitree-g1"].managed_policy_id == "g1-29dof-turn"
+    if "quadruped-unitree-go2" in reg.bodies:
+        go2_err = reg.bodies["quadruped-unitree-go2"].policy_error
+        assert "/" not in go2_err and "Errno" not in go2_err
     # Geometry compatibility is independent of whether this user imported a policy.
     assert check(reg.worlds['apt'], reg.bodies['humanoid-unitree-g1'].model_copy(update={'policy_error': ''}))[0]
     ok, reason = check(reg.worlds["apt"], reg.bodies["arm-lerobot-so101"])

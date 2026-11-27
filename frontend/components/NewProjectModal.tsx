@@ -328,13 +328,22 @@ export default function NewProjectModal({
             </div>
             {compatibleWorlds.length === 0 ? (
               <div className="rounded-xl border border-dashed border-neutral-700 p-4 text-sm text-neutral-400 space-y-2">
-                {selectedBody?.policy_error ? (
+                {selectedBody?.actuators?.deployment_status === "needs_validation" ? (
+                  <p>
+                    {t(
+                      "3D preview only: motion control remains safely gated while the deployment safety contract is under validation.",
+                    )}
+                  </p>
+                ) : selectedBody?.policy_error ? (
                   <>
-                    <p>{t("Motion policy required for locomotion")}</p>
-                    <p className="text-xs break-words">{selectedBody.policy_error}</p>
+                    <p>
+                      {t(
+                        "Install the official motion policy or import a custom ONNX policy to launch this robot.",
+                      )}
+                    </p>
                     <button
                       type="button"
-                      className="nerv-control nerv-warning action mt-1"
+                      className="nerv-control action mt-1"
                       onClick={() => {
                         onClose();
                         onNavigate("library/policies");
