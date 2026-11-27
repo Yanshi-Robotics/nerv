@@ -1362,6 +1362,8 @@
     "Camera": "相机",
     "360° LiDAR": "360° 激光雷达",
     "6-Axis IMU": "六轴 IMU",
+    "Downward ToF": "底置 ToF 测距",
+    "Optical Flow": "底置光流",
     "No robots registered": "尚未注册任何机器人",
     "Install a runtime component or check your NERV registry.": "请先安装对应运行组件，或检查 NERV 注册表。",
     "Robot roster": "机器人列表",

@@ -93,10 +93,19 @@ def worlds(home, bodies):
                 else:
                     sim_python = ''
                 name = world_name(record['id'], revision)
+                safe_display = {}
+                for field in ('label_zh', 'description', 'description_zh', 'cover', 'scene_profile'):
+                    val = manifest.get(field)
+                    if isinstance(val, str) and val.strip():
+                        safe_display[field] = val.strip()
+                for list_field in ('highlights', 'highlights_zh', 'required_capabilities'):
+                    val = manifest.get(list_field)
+                    if isinstance(val, list) and all(isinstance(x, str) for x in val):
+                        safe_display[list_field] = list(val)
                 result[name] = WorldSpec(name=name, label=manifest['name'], kind='sim', engine='mujoco',
                     assets_root=str(directory), supports={name: manifest['entry'] for name in supported},
                     spawn=spec.spawn.model_dump(), physics=spec.physics.model_dump(),
-                    python=sim_python, dir=str(directory),
+                    python=sim_python, dir=str(directory), **safe_display,
                     asset={'id': record['id'], 'revision': revision,
                            'current': record['current'] == revision and not record.get('removed', False)})
             except (ValueError, OSError, KeyError) as error:

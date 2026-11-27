@@ -623,7 +623,7 @@ class Launcher:
         binding = EnvironmentBinding(id=f"{body.name}:{mode}:{world_name}", profile_id=body.name,
                                      mode=mode, provider=ep.provider, world=world_name,
                                      configuration={**ep.settings, "bus_url": bus_url,
-                                                    "scene_profile": scene_profile or world_name,
+                                                    "scene_profile": scene_profile or getattr(world, "scene_profile", "") or world_name,
                                                     "robot_profile": profile_name,
                                                     "assets_root": getattr(world, "assets_root", "")})
         profile = RobotProfile(id=body.name, family=body.family, label=body.label,

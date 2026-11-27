@@ -18,6 +18,17 @@ def source_revision(spec):
     root = Path(spec.assets_root).resolve()
     if not root.is_dir():
         raise ValueError('Registered scene assets are unavailable')
+    # Fast-path immutable installed World Packs verified by SHA-256 at install time.
+    asset = getattr(spec, 'asset', None) or {}
+    if asset.get('kind') == 'world_pack' and asset.get('pack_sha256'):
+        pack_manifest = root / 'world-pack.json'
+        if not pack_manifest.is_file():
+            raise ValueError('Installed World Pack manifest is missing; reinstall the World Pack')
+        return {
+            'sha256': str(asset.get('revision') or asset['pack_sha256']),
+            'pack_sha256': str(asset['pack_sha256']),
+            'files': int(asset.get('files_count') or 0),
+        }
     digest = hashlib.sha256()
     count = 0
     extensions = {'.xml', '.obj', '.stl', '.png', '.jpg', '.jpeg', '.webp', '.yaml', '.yml', '.json', '.py'}
