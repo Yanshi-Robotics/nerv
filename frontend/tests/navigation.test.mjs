@@ -13,6 +13,7 @@ test("primary console routes and project deep links stay intact", () => {
     "projects",
     "robots",
     "worlds",
+    "orchestrator",
     "agents",
     "library/policies",
     "library/assets",

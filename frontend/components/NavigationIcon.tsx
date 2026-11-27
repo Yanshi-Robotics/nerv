@@ -10,6 +10,7 @@ export type NavigationIconName =
   | "close"
   | "console"
   | "world"
+  | "orchestrator"
   | "control"
   | "check"
   | "agents"
@@ -79,6 +80,15 @@ export default function NavigationIcon({
         <circle cx="12" cy="12" r="9" />
         <ellipse cx="12" cy="12" rx="4" ry="9" />
         <path d="M3 12h18" />
+      </>
+    ),
+    orchestrator: (
+      <>
+        <rect x="8.5" y="3" width="7" height="5" rx="1.5" />
+        <rect x="2.5" y="16" width="5" height="5" rx="1.5" />
+        <rect x="9.5" y="16" width="5" height="5" rx="1.5" />
+        <rect x="16.5" y="16" width="5" height="5" rx="1.5" />
+        <path d="M12 8v8 M12 12H5v4 M12 12h7v4" />
       </>
     ),
     control: (
