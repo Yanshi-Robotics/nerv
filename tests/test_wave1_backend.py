@@ -57,6 +57,7 @@ def test_real_world_synthesized_in_summary_only_and_ordered_first():
     assert by_body["arm-lerobot-so101"] is True
     assert by_body["mobile-lekiwi"] is True
     assert by_body["mobile-manipulator-lekiwi"] is True
+    assert by_body["drone-kite1"] is True
     assert by_body["humanoid-unitree-g1"] is False
     assert by_body["quadruped-unitree-go2"] is False
 
@@ -89,6 +90,7 @@ def test_all_bodies_and_worlds_have_bilingual_metadata_and_g1_profile_sha_intact
         "arm-lerobot-so101",
         "mobile-lekiwi",
         "mobile-manipulator-lekiwi",
+        "drone-kite1",
         "humanoid-unitree-g1",
         "quadruped-unitree-go2",
     ):
@@ -97,6 +99,12 @@ def test_all_bodies_and_worlds_have_bilingual_metadata_and_g1_profile_sha_intact
         assert body.description and body.description_zh
         assert {"model", "view", "poster", "idle"} <= set(body.preview)
         assert body.actions
+
+    sim_manifest = json.loads((Path(paths.REPO_ROOT) / "release" / "simulation.json").read_text(encoding="utf-8"))
+    assert "drone-kite1" in sim_manifest["bodies"]
+    public_robots = Path(paths.REPO_ROOT) / "frontend" / "public" / "robots" / "kite1"
+    for fname in ("model.glb", "view.json", "poster.webp", "NOTICE.md"):
+        assert (public_robots / fname).is_file(), f"Missing showroom asset: {fname}"
 
     # Verify G1 profile_sha256 over {actuators, locomotion, sensors} is 100% intact.
     g1_raw = yaml.safe_load((Path(paths.BODIES_DIR) / "humanoid-unitree-g1" / "body.yaml").read_text())

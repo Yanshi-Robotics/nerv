@@ -334,6 +334,9 @@ export default function SettingsPage({
                 <a className="underline" href="/robots/lekiwi-full/NOTICE.md" target="_blank" rel="noreferrer">
                   LeKiwi Full (Apache-2.0)
                 </a>
+                <a className="underline" href="/robots/kite1/NOTICE.md" target="_blank" rel="noreferrer">
+                  Kite-1 (MIT)
+                </a>
                 <a className="underline" href="/robots/g1/NOTICE.md" target="_blank" rel="noreferrer">
                   Unitree G1 (BSD-3-Clause)
                 </a>
