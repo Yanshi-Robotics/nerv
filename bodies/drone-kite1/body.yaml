@@ -7,6 +7,11 @@ tagline: Self-designed 3-inch indoor Pusher ducted Quad-X micro-drone (2.0 mm CN
 tagline_zh: 自主正向设计的 3 寸室内倒装涵道四旋翼微无人机（2.0 mm CNC 碳板 + 4 层自研载板），配备底置光流/ToF、前视相机与原生 ROS 2 控制总线
 description: Compact indoor 3-inch Pusher ducted Quad-X micro-drone (200x200 mm, ~286.4 g MJF PA12 baseline / Sub-250 g FDM option, GPS-denied indoor flight only) combining a 2.0 mm CNC carbon top plate, 18 mm rolled-lip ducts, custom 4-layer Kite1-Carrier-RevA dual-5V carrier PCB, MicoAir743-AIO (PX4), Radxa Zero 3W companion computer, MicoAir MTF-02 downward 2.5 m ToF + optical flow, 6-axis IMU, and a nose-mounted 10 deg IMX219 RGB camera for rooftop helipad takeoff, hover, and landing in city-sandbox and indoor ROS 2 flights.
 description_zh: 紧凑型 3 寸室内倒装涵道四旋翼无人机（200×200 mm，MJF PA12 实心基线约 286.4 g / FDM 轻量版可入 250 g 内，仅限无 GPS 室内环境），融合 2.0 mm CNC 碳纤顶板、18 mm 卷唇涵道、自研 4 层双路独立 5 V 载板 Kite1-Carrier-RevA、MicoAir743-AIO（PX4）、Radxa Zero 3W 伴随计算机、MicoAir MTF-02 底置 2.5 m ToF 光流、6 轴 IMU 与前视 10° IMX219 RGB 相机，支持虚拟城市沙盘屋顶停机坪起降与室内 ROS 2 飞行。
+preview:
+  model: /robots/kite1/model.glb
+  view: /robots/kite1/view.json
+  poster: /robots/kite1/poster.webp
+  idle: drone
 actions:
   - name: takeoff
     kind: primitive

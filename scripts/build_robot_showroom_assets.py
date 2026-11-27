@@ -242,6 +242,47 @@ ROBOT_CONFIGS: dict[str, dict] = {
             "- **Display only**: Represents the standard simulation model, not live device telemetry.\n"
         ),
     },
+    "kite1": {
+        "mjcf": "robots/kite1/mujoco/kite1/model.xml",
+        "mesh_dir": "robots/kite1/mujoco/kite1/meshes",
+        "output_dir": "kite1",
+        "decimate_ratio": 0.25,
+        "decimate_min_faces": 1200,
+        "camera_direction": [1.05, -0.95, 0.78],
+        "camera_distance": 1.30,
+        "target_height_ratio": 0.45,
+        "radius_ratio": 0.54,
+        "rest_pose_degrees": {},
+        "idle_rig": [
+            {"node": "rotor_0_joint", "axis": "z", "mode": "spin", "speed": 10.0},
+            {"node": "rotor_1_joint", "axis": "z", "mode": "spin", "speed": 10.0},
+            {"node": "rotor_2_joint", "axis": "z", "mode": "spin", "speed": -10.0},
+            {"node": "rotor_3_joint", "axis": "z", "mode": "spin", "speed": -10.0},
+        ],
+        "materials": {
+            "kite1_carbon": {"rgba": (0.17, 0.19, 0.22, 1.0), "roughness": 0.30, "metallic": 0.32},
+            "kite1_graphite_pa12": {"rgba": (0.29, 0.32, 0.36, 1.0), "roughness": 0.56, "metallic": 0.06},
+            "kite1_tpu_dark": {"rgba": (0.15, 0.16, 0.19, 1.0), "roughness": 0.76, "metallic": 0.02},
+            "kite1_copper_accent": {"rgba": (0.88, 0.42, 0.15, 1.0), "roughness": 0.36, "metallic": 0.24},
+            "kite1_nylon": {"rgba": (0.86, 0.85, 0.81, 1.0), "roughness": 0.48, "metallic": 0.02},
+            "kite1_motor_gunmetal": {"rgba": (0.48, 0.52, 0.58, 1.0), "roughness": 0.26, "metallic": 0.78},
+            "kite1_carrier_black": {"rgba": (0.11, 0.125, 0.15, 1.0), "roughness": 0.28, "metallic": 0.28},
+            "kite1_pcb_emerald": {"rgba": (0.10, 0.42, 0.24, 1.0), "roughness": 0.32, "metallic": 0.16},
+            "kite1_aluminum": {"rgba": (0.80, 0.83, 0.87, 1.0), "roughness": 0.22, "metallic": 0.88},
+            "kite1_charcoal": {"rgba": (0.21, 0.23, 0.27, 1.0), "roughness": 0.40, "metallic": 0.18},
+        },
+        "license_source": None,
+        "notice": (
+            "# Kite-1 Indoor Micro-Drone Showroom Model\n\n"
+            "Generated from `nerv-assets/robots/kite1/mujoco/kite1/model.xml` and first-party CadQuery 2.8.0 parametric STL meshes "
+            "(2.0 mm CNC 3K carbon top plate, 18 mm rolled-lip Pusher ducts, custom 4-layer `Kite1-Carrier-RevA` PCB, "
+            "`MicoAir743-AIO`, `Radxa Zero 3W`, `MTF-02`, and `IMX219`).\n\n"
+            "- **Upstream license**: MIT (first-party design by Yanshi Robotics; see `nerv-assets/robots/kite1/UPSTREAM.json` and repository `LICENSE`).\n"
+            "- **Modifications**: Visual STL meshes decimated for lightweight web delivery, engineering PBR materials applied, "
+            "all four counter-rotating rotor hinge pivots preserved for showroom idle animation, and exported as a Z-up Draco GLB.\n"
+            "- **Display only**: Represents the standard simulation/CAD model, not live flight telemetry.\n"
+        ),
+    },
 }
 
 
