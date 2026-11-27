@@ -42,9 +42,19 @@ from .kinematics import (
     wrap_angle,
     yaw_to_quat_xyzw,
 )
-from .lidar import LidarScan, LidarSimulator
+from .lidar_sim import LidarScan, LidarSimulator
 from .traffic_light import RoadSignController, TrafficLightController
-from .transport import _join_topic
+
+
+def _join_topic(prefix: str, topic: str) -> str:
+    clean_prefix = (prefix or "").strip().rstrip("/")
+    if not clean_prefix:
+        return topic
+    if not clean_prefix.startswith("/"):
+        clean_prefix = "/" + clean_prefix
+    if topic.startswith("/"):
+        return clean_prefix + topic
+    return clean_prefix + "/" + topic
 
 SOFTWARE_DEVICE_EXTENSION = "EGL_MESA_device_software"
 _log = logging.getLogger(__name__)

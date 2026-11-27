@@ -77,14 +77,26 @@ def worlds(home, bodies):
                              and bodies[name].buses.get('sim') and bodies[name].buses['sim'].enabled}
                 if not supported:
                     raise ValueError('Install a compatible simulation runtime for this asset')
-                interpreters = {body.buses['sim'].python for body in supported.values()}
-                if len(interpreters) != 1:
+                from .platform.runtime_management import resolve_capability
+                sim_cap = resolve_capability('sim:mujoco')
+                interpreters = {
+                    body.buses['sim'].python
+                    for body in supported.values()
+                    if body.buses['sim'].provider == 'builtin' and body.buses['sim'].python
+                }
+                if len(interpreters) > 1:
                     raise ValueError('Asset bindings require different simulation environments')
+                if len(interpreters) == 1:
+                    sim_python = interpreters.pop()
+                elif sim_cap is not None:
+                    sim_python = sim_cap['python']
+                else:
+                    sim_python = ''
                 name = world_name(record['id'], revision)
                 result[name] = WorldSpec(name=name, label=manifest['name'], kind='sim', engine='mujoco',
                     assets_root=str(directory), supports={name: manifest['entry'] for name in supported},
                     spawn=spec.spawn.model_dump(), physics=spec.physics.model_dump(),
-                    python=interpreters.pop(), dir=str(directory),
+                    python=sim_python, dir=str(directory),
                     asset={'id': record['id'], 'revision': revision,
                            'current': record['current'] == revision and not record.get('removed', False)})
             except (ValueError, OSError, KeyError) as error:
@@ -106,9 +118,15 @@ def check(home, key, revision, bodies):
                        and item['revision'] == checked['revision']), 'The asset needs a scene runtime binding')
         raise ValueError(reason)
     world = registered[name]
-    if not world.python:
+    sim_python = world.python
+    if not sim_python:
+        from .platform.runtime_management import resolve_capability
+        cap = resolve_capability(f'sim:{world.engine}')
+        if cap is not None:
+            sim_python = cap['python']
+    if not sim_python:
         raise ValueError('Install a simulation environment before checking this asset')
-    python = Path(world.python).absolute()
+    python = Path(sim_python).absolute()
     env = environment()
     env.update(NERV_HOME=str(home), NERV_STORAGE_HOME=str(managed.storage_root(home)),
                CUDA_VISIBLE_DEVICES='-1', PYTHONDONTWRITEBYTECODE='1')

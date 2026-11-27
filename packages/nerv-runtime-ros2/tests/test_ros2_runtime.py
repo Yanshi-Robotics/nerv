@@ -129,7 +129,7 @@ def test_nerv_runtime_cli_discover_and_conformance_check_via_dist_info(tmp_path)
     (dist_info / "METADATA").write_text("Metadata-Version: 2.1\nName: nerv-runtime-ros2\nVersion: 0.9.5\n")
     (dist_info / "entry_points.txt").write_text(
         "[nerv.runtime_providers]\nros2 = nerv_runtime_ros2:Ros2Provider\n\n"
-        "[console_scripts]\nnerv-world-ros2 = nerv_runtime_ros2.world_bridge:main\n"
+        "[console_scripts]\nnerv-world-ros2 = nerv_bridge_mujoco_ros2.world_bridge:main\n"
     )
     env = dict(
         os.environ,

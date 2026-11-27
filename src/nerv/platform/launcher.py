@@ -309,17 +309,8 @@ class Launcher:
                              "stop that body node explicitly before reconnecting")
 
     def _world_python_spec(self, world: WorldSpec, body: BodySpec | None) -> str:
-        if world.python:
-            return world.python
-        sim_bus = body.buses.get(KIND_SIM) if body is not None else None
-        if sim_bus and sim_bus.python:
-            return sim_bus.python
-        for candidate_name in (world.supports or {}):
-            candidate = self.registry.bodies.get(candidate_name)
-            candidate_sim = candidate.buses.get(KIND_SIM) if candidate is not None else None
-            if candidate_sim and candidate_sim.python:
-                return candidate_sim.python
-        return ""
+        from .runtime_management import resolve_world_python
+        return resolve_world_python(world, body, self.registry)
 
     @_serialized_launch
     def ensure_world(self, world: WorldSpec, body: BodySpec, configuration=None) -> NodeHandle | None:
@@ -654,12 +645,8 @@ class Launcher:
                 ref = artifact.get("root_env")
                 if ref and ref in os.environ:
                     declared_env[ref] = os.environ[ref]
-        ep_python = ep.python
-        if not ep_python and ep.provider and ep.provider != "builtin":
-            for sibling in body.buses.values():
-                if sibling.provider == ep.provider and sibling.python and Path(sibling.python).is_file():
-                    ep_python = sibling.python
-                    break
+        from .runtime_management import resolve_bus_python
+        ep_python = resolve_bus_python(body, mode, world)
         if ep.command:
             placeholders = {
                 "host": config.NODE_BIND_HOST,

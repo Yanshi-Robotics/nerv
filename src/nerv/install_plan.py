@@ -18,7 +18,8 @@ except ImportError:  # Standalone bootstrap embeds these same modules.
 def select(manifest, product, preferences, facts):
     target = systems.effective_target(preferences, facts)
     plans = manifest.get('download_plans', {}).get(product, {})
-    backend = preferences['compute'] if product.startswith('lerobot') else 'cpu'
+    has_gpu_plan = any(key.endswith('/cu130') for key in plans)
+    backend = preferences['compute'] if has_gpu_plan else 'cpu'
     cuda = plans.get(target + '/cu130')
     if backend == 'auto':
         backend = 'cu130' if cuda and cuda.get('validated') and systems.gpu_compatible(facts, cuda) else 'cpu'

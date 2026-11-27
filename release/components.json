@@ -1,0 +1,71 @@
+{
+  "schema": 2,
+  "components": {
+    "host": {
+      "label": "NERV",
+      "label_zh": "NERV 主程序",
+      "category": "host",
+      "provides": ["host:core"],
+      "packages": ["nerv-runtime-sdk", "nerv"],
+      "targets": ["linux-x86_64", "macos-aarch64", "windows-x86_64"],
+      "lock": "host"
+    },
+    "sim-mujoco": {
+      "label": "MuJoCo Simulation Engine",
+      "label_zh": "MuJoCo 仿真引擎",
+      "category": "simulation",
+      "provider": "sim-mujoco",
+      "provides": ["sim:mujoco", "sim:mujoco-ros2-bridge", "policy:onnx-motion"],
+      "packages": ["nerv-runtime-sdk", "nerv", "nerv-bridge-mujoco-ros2"],
+      "extras": {"nerv": "[sim]"},
+      "targets": ["linux-x86_64", "macos-aarch64", "windows-x86_64"],
+      "qualified_sim": true,
+      "verify_module": "nerv.runtime.module_check",
+      "lock": "sim"
+    },
+    "driver-ros2": {
+      "label": "ROS 2 Jazzy Driver",
+      "label_zh": "ROS 2 Jazzy 机器人驱动",
+      "category": "driver",
+      "provider": "ros2",
+      "provides": ["bus:ros2"],
+      "packages": ["nerv-runtime-sdk", "nerv-runtime-ros2"],
+      "targets": ["linux-x86_64"],
+      "system_requires": ["ros2-jazzy"],
+      "verify_module": "nerv_runtime_ros2.install_check",
+      "lock": "ros2"
+    },
+    "driver-lerobot": {
+      "label": "SO-101 / LeRobot Driver",
+      "label_zh": "SO-101 / LeRobot 硬件驱动",
+      "category": "driver",
+      "provider": "lerobot0.6.1",
+      "provides": ["bus:lerobot", "policy:lerobot-act"],
+      "packages": ["nerv-runtime-sdk", "nerv-runtime-lerobot"],
+      "extra_wheels": ["feetech_servo_sdk"],
+      "targets": ["linux-x86_64", "macos-aarch64", "windows-x86_64"],
+      "torch_backends": true,
+      "verify_module": "nerv_runtime_lerobot.install_check",
+      "lock": "real"
+    },
+    "driver-lerobot-smolvla": {
+      "label": "SO-101 / LeRobot + SmolVLA",
+      "label_zh": "SO-101 / LeRobot + SmolVLA 策略驱动",
+      "category": "driver",
+      "provider": "lerobot0.6.1",
+      "provides": ["bus:lerobot", "policy:lerobot-act", "policy:lerobot-smolvla"],
+      "packages": ["nerv-runtime-sdk", "nerv-runtime-lerobot"],
+      "extras": {"nerv-runtime-lerobot": "[smolvla]"},
+      "extra_wheels": ["feetech_servo_sdk", "docopt"],
+      "targets": ["linux-x86_64", "macos-aarch64", "windows-x86_64"],
+      "torch_backends": true,
+      "verify_module": "nerv_runtime_lerobot.smolvla_install_check",
+      "lock": "real-smolvla"
+    }
+  },
+  "component_migrations": {
+    "so101-sim": "sim-mujoco",
+    "lerobot0.6.1": "driver-lerobot",
+    "lerobot0.6.1-smolvla": "driver-lerobot-smolvla"
+  }
+}

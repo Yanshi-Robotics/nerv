@@ -14,7 +14,7 @@ from nerv_runtime_ros2.provider import Ros2Provider
 from nerv_runtime_ros2.runtime import Ros2Runtime
 from nerv_runtime_ros2.stopping import QuietBaseWindow
 from nerv_runtime_ros2.transport import InMemoryRos2Transport
-from nerv_runtime_ros2.world_bridge import MuJoCoRos2Sim, Ros2WorldPublisher, build_world_app
+from nerv_bridge_mujoco_ros2.world_bridge import MuJoCoRos2Sim, Ros2WorldPublisher, build_world_app
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 KITE1_ARENA = REPO_ROOT / "nerv-assets" / "build" / "city-sandbox-kite1.xml"
@@ -568,7 +568,7 @@ def test_quadrotor_drone_aero_toggle_and_world_control() -> None:
     """Quadrotor exposes set_drone_aero in control_describe/invoke and /operator/drone_aero without mutating model.opt.density."""
     from fastapi.testclient import TestClient
 
-    from nerv_runtime_ros2.world_bridge import build_world_app
+    from nerv_bridge_mujoco_ros2.world_bridge import build_world_app
 
     assert KITE1_ARENA.is_file()
     sim = MuJoCoRos2Sim(

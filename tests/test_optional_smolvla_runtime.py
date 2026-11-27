@@ -109,9 +109,10 @@ def test_optional_source_pointer_and_receipt_must_match(tmp_path, monkeypatch, c
         server._setup_installation(SMOL)
 
 
-def test_source_launcher_advertises_distinct_optional_install():
-    products = json.loads((Path(__file__).resolve().parents[1] / "launcher/products.json").read_text())["runtimes"]
-    assert "extras" not in products[ACT]
-    assert products[SMOL]["provider"] == ACT
-    assert products[SMOL]["extras"] == "smolvla"
-    assert products[SMOL]["verify_module"].endswith(".smolvla_install_check")
+def test_components_manifest_advertises_distinct_optional_install():
+    components = json.loads((Path(__file__).resolve().parents[1] / "release/components.json").read_text())["components"]
+    assert "extras" not in components["driver-lerobot"]
+    assert components["driver-lerobot"]["provider"] == ACT
+    assert components["driver-lerobot-smolvla"]["provider"] == ACT
+    assert components["driver-lerobot-smolvla"]["extras"] == {"nerv-runtime-lerobot": "[smolvla]"}
+    assert components["driver-lerobot-smolvla"]["verify_module"].endswith(".smolvla_install_check")

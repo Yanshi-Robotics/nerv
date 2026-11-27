@@ -100,8 +100,9 @@ def test_all_bodies_and_worlds_have_bilingual_metadata_and_g1_profile_sha_intact
         assert {"model", "view", "poster", "idle"} <= set(body.preview)
         assert body.actions
 
-    sim_manifest = json.loads((Path(paths.REPO_ROOT) / "release" / "simulation.json").read_text(encoding="utf-8"))
-    assert "drone-kite1" in sim_manifest["bodies"]
+    components = json.loads((Path(paths.REPO_ROOT) / "release" / "components.json").read_text(encoding="utf-8"))["components"]
+    assert "sim-mujoco" in components and "driver-ros2" in components
+    assert "so101-sim" not in components
     public_robots = Path(paths.REPO_ROOT) / "frontend" / "public" / "robots" / "kite1"
     for fname in ("model.glb", "view.json", "poster.webp", "NOTICE.md"):
         assert (public_robots / fname).is_file(), f"Missing showroom asset: {fname}"

@@ -35,14 +35,15 @@ def report(product, refresh=False):
         ancestor = ancestor.parent
     writable = os.access(ancestor, os.W_OK)
     add('permissions', 'passed' if writable else 'unmet', 'installation_permissions', str(ancestor), 'system_settings')
-    installed = runtime_management.installed_products().get(product)
+    installed = runtime_management.resolve_provider(product)
+    resolved_product = installed["product"] if installed else product
     device = None
     if installed:
         try:
             runtime_management.check_interpreter(installed['python'])
             receipt = json.loads((Path(installed['python']).parent.parent / 'nerv-install.json').read_text())
             backend = receipt.get('platform', {}).get('backend')
-            if backend not in ('cpu', 'cu130') or module_jobs._needs_repair(product, {product: installed}):
+            if backend not in ('cpu', 'cu130') or module_jobs._needs_repair(resolved_product, {resolved_product: installed}):
                 raise ValueError('Environment receipt needs repair')
             descriptor = runtime_management.manage(installed['python'], installed['provider'], 'describe', {})
             if descriptor.get('prerequisites', {}).get('version') != 1:

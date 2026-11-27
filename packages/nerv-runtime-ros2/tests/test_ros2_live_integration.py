@@ -23,7 +23,7 @@ pytestmark = pytest.mark.skipif(not HAS_RCLPY, reason="ROS 2 Jazzy rclpy not on 
 
 from nerv_runtime_ros2 import Ros2Provider  # noqa: E402
 from nerv_runtime_ros2.runtime import Ros2Runtime  # noqa: E402
-from nerv_runtime_ros2.world_bridge import MuJoCoRos2Sim, Ros2WorldPublisher  # noqa: E402
+from nerv_bridge_mujoco_ros2.world_bridge import MuJoCoRos2Sim, Ros2WorldPublisher  # noqa: E402
 from nerv_runtime_sdk.contracts import EnvironmentBinding, RobotProfile  # noqa: E402
 from nerv_runtime_sdk.control import StopFlag  # noqa: E402
 from nerv_runtime_sdk.node import BodyNode, build_app  # noqa: E402
@@ -434,7 +434,7 @@ def test_launcher_multiprocess_shared_world_and_ros2_runtime(tmp_path, monkeypat
     shim = bin_dir / "nerv-world-ros2"
     shim.write_text(
         f"#!{sys.executable}\n"
-        "from nerv_runtime_ros2.world_bridge import main\n"
+        "from nerv_bridge_mujoco_ros2.world_bridge import main\n"
         "raise SystemExit(main())\n",
         encoding="utf-8",
     )
@@ -802,7 +802,7 @@ def test_live_brain_core_shared_world_and_single_world_end_to_end(tmp_path, monk
     bin_dir.mkdir()
     shim = bin_dir / "nerv-world-ros2"
     shim.write_text(
-        f"#!{sys.executable}\nfrom nerv_runtime_ros2.world_bridge import main\nraise SystemExit(main())\n",
+        f"#!{sys.executable}\nfrom nerv_bridge_mujoco_ros2.world_bridge import main\nraise SystemExit(main())\n",
         encoding="utf-8",
     )
     shim.chmod(0o755)

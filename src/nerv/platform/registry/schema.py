@@ -110,6 +110,8 @@ class WorldSpec(BaseModel):
     physics: dict = Field(default_factory=dict)
     configuration: dict = Field(default_factory=dict)
     explore: str = ""                  # generated display manifest, relative to assets_root
+    scene_profile: str = ""            # logical scene profile forwarded to body runtimes (defaults to world name)
+    required_capabilities: list[str] = Field(default_factory=list)
     max_robots: int | None = None
     single_node: bool = False
     description: str = ""

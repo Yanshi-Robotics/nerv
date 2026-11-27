@@ -229,7 +229,7 @@ def build_child_specs(
         world_cmd = [
             python_executable,
             "-m",
-            "nerv_runtime_ros2.world_bridge",
+            "nerv_bridge_mujoco_ros2.world_bridge",
             "--arena",
             str(arena_path),
             "--world",

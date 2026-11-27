@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 import numpy as np
 import pytest
 
-from nerv_runtime_ros2.world_bridge import MuJoCoRos2Sim, build_world_app, pinhole_camera_info_dict
+from nerv_bridge_mujoco_ros2.world_bridge import MuJoCoRos2Sim, build_world_app, pinhole_camera_info_dict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 ARENA_BASE = REPO_ROOT / "nerv-assets" / "build" / "city-sandbox-lekiwi.xml"

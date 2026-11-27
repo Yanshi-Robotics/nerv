@@ -55,6 +55,10 @@ def validate(directory, storage, tools, env, log, *, smoke=False):
         if len(ros2_wheels) != 1:
             raise ValueError('Candidate must contain exactly one ROS 2 adapter wheel')
         run('ros2 adapter fixture', [str(uv), 'pip', 'install', '--python', str(python), '--no-deps', *ros2_wheels])
+        bridge_wheels = [str(p) for p in bundle.glob('nerv_bridge_mujoco_ros2-*.whl')]
+        if len(bridge_wheels) != 1:
+            raise ValueError('Candidate must contain exactly one MuJoCo-ROS 2 bridge wheel')
+        run('mujoco-ros2 bridge fixture', [str(uv), 'pip', 'install', '--python', str(python), '--no-deps', *bridge_wheels])
         run('frontend tests', [tools['node'], tools['npm'], 'test'], cwd=source / 'frontend')
         run('translations', [tools['node'], tools['npm'], 'run', 'check:locales'], cwd=source / 'frontend')
         run('frontend types', [tools['node'], str(source / 'frontend/node_modules/typescript/bin/tsc'),

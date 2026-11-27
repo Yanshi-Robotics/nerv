@@ -124,7 +124,7 @@ def _render_evidence_sheet(
 ) -> None:
     """Render a 1280x960 (4:3) closed-loop trajectory + live onboard-camera evidence sheet."""
     import mujoco
-    from nerv_runtime_ros2.world_bridge import configure_software_egl
+    from nerv_bridge_mujoco_ros2.world_bridge import configure_software_egl
 
     configure_software_egl()
     map_size = 664
@@ -751,7 +751,7 @@ def test_live_closed_loop_autonomous_driving_scenarios_a_and_b_with_evidence(mon
     from rclpy.executors import SingleThreadedExecutor
     from std_srvs.srv import SetBool, Trigger
 
-    from nerv_runtime_ros2.world_bridge import MuJoCoRos2Sim, Ros2WorldPublisher
+    from nerv_bridge_mujoco_ros2.world_bridge import MuJoCoRos2Sim, Ros2WorldPublisher
 
     sim = MuJoCoRos2Sim(
         ARENA_BASE,
@@ -1277,7 +1277,7 @@ def test_live_nerv_host_brain_core_mcp_protocol_city_sandbox_e2e(tmp_path, monke
     bin_dir.mkdir()
     shim = bin_dir / "nerv-world-ros2"
     shim.write_text(
-        f"#!{sys.executable}\nfrom nerv_runtime_ros2.world_bridge import main\nraise SystemExit(main())\n",
+        f"#!{sys.executable}\nfrom nerv_bridge_mujoco_ros2.world_bridge import main\nraise SystemExit(main())\n",
         encoding="utf-8",
     )
     shim.chmod(0o755)
@@ -1750,7 +1750,7 @@ def test_live_continuous_multilap_and_perturbed_noisy_driving(monkeypatch):
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "-1")
 
     import mujoco
-    from nerv_runtime_ros2.world_bridge import MuJoCoRos2Sim, Ros2WorldPublisher
+    from nerv_bridge_mujoco_ros2.world_bridge import MuJoCoRos2Sim, Ros2WorldPublisher
 
     sim = MuJoCoRos2Sim(
         ARENA_BASE,

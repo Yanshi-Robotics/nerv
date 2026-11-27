@@ -45,9 +45,9 @@ def _default_mujoco_python() -> Path:
         return Path(env_py)
     nerv_home = Path(os.environ.get("NERV_HOME") or (Path.home() / ".nerv"))
     for pattern in (
-        "envs/so101-sim/*/bin/python",
+        "envs/sim-mujoco/*/bin/python",
+        "dev/venv/*/bin/python",
         "builds/*/validation/bin/python",
-        "runtimes/so101-sim/*/bin/python",
     ):
         for candidate in sorted(nerv_home.glob(pattern), reverse=True):
             if candidate.is_file():

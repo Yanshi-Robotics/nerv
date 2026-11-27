@@ -1,6 +1,0 @@
-{
-  "schema": 2,
-  "engine": "mujoco",
-  "bodies": ["arm-lerobot-so101", "humanoid-unitree-g1", "mobile-lekiwi", "mobile-manipulator-lekiwi", "drone-kite1"],
-  "assets": "separate"
-}
