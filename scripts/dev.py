@@ -299,7 +299,7 @@ def ensure_dev_home(root: Path) -> Path:
     manifest = {
         "schema": 1,
         "version": f"{version}-dev",
-        "config_schema": 1,
+        "config_schema": 2,
         "dev_mode": True,
         "products": {
             "host": {"label": "NERV Host (Dev)", "files": []},

@@ -9,10 +9,11 @@ import tarfile
 import zipfile
 
 try:
-    from . import install_system as systems, install_downloads as downloads
+    from . import install_system as systems, install_downloads as downloads, managed
 except ImportError:  # Standalone bootstrap embeds these same modules.
     import nerv_install_system as systems
     import nerv_install_downloads as downloads
+    import nerv_managed as managed
 
 
 def select(manifest, product, preferences, facts):
@@ -45,11 +46,12 @@ def describe(root, manifest, product, facts=None):
         plan = select(manifest, product, preferences, facts)
     except ValueError as error:
         return {'compatible': False, 'reason': str(error), 'download_bytes': None}
+    storage = managed.storage_root(root)
     items = {v['sha256']: v for v in plan['artifacts']}
     # Display estimate only. Every cached artifact is hashed again before actual installation.
-    cached = sum(v['bytes'] for v in items.values() if (p := downloads.cache_paths(root, v)[0]).is_file() and p.stat().st_size == v['bytes'])
+    cached = sum(v['bytes'] for v in items.values() if (p := downloads.cache_paths(storage, v)[0]).is_file() and p.stat().st_size == v['bytes'])
     total = sum(v['bytes'] for v in items.values())
-    ancestor = Path(root)
+    ancestor = Path(storage)
     while not ancestor.exists():
         ancestor = ancestor.parent
     free = shutil.disk_usage(ancestor).free
@@ -94,7 +96,7 @@ print(json.dumps(v))'''
         expected_os = {'linux': 'Linux', 'windows': 'Windows', 'macos': 'Darwin'}[system]
         if observed['os'] != expected_os or systems.ARCHES.get(observed['arch'].lower()) != arch or observed['python'] != [3, 12]:
             raise ValueError('Runtime interpreter does not match its installation platform')
-    if profile and receipt.get('product', '').startswith('lerobot'):
+    if profile and 'lerobot' in receipt.get('product', ''):
         probe = runner([str(python), '-I', '-c',
             'import json,torch; print(json.dumps({"torch":torch.__version__,"cuda":torch.version.cuda}))'],
             capture_output=True, text=True, timeout=30)

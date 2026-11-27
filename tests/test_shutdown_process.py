@@ -4,7 +4,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import signal
 import subprocess
 import sys
@@ -90,3 +89,54 @@ print('RETURNED', flush=True)
                     os.kill(child_pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
+
+
+def test_launcher_dispatches_posix_execv_windows_sync_and_zipapp_rollback(tmp_path):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location('nerv_launch', ROOT / 'scripts/install/launch.py')
+    launch = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(launch)
+
+    home = tmp_path / 'home'
+    (home / 'bootstrap').mkdir(parents=True)
+    (home / 'active.json').write_text(json.dumps({'python': '/fake/bin/python', 'version': '0.9.9'}))
+
+    posix_calls = []
+    launch.dispatch(
+        ['--version'],
+        root=home,
+        is_windows=False,
+        exec_fn=lambda exe, cmd: posix_calls.append((exe, cmd)),
+    )
+    assert posix_calls == [('/fake/bin/python', ['/fake/bin/python', '-I', '-m', 'nerv.platform.cli', '--version'])]
+
+    win_calls = []
+    rc = launch.dispatch(
+        ['doctor'],
+        root=home,
+        is_windows=True,
+        run_fn=lambda cmd: (win_calls.append(cmd), 0)[1],
+    )
+    assert rc == 0
+    assert win_calls == [['/fake/bin/python', '-I', '-m', 'nerv.platform.cli', 'doctor']]
+
+    # Interrupted update blocks normal start and routes `nerv rollback` to nerv-installer.pyz.
+    snap = home / 'backups/s1'
+    snap.mkdir(parents=True)
+    (snap / 'active.json').write_text(json.dumps({'python': '/old/bin/python', 'version': '0.9.1'}))
+    (home / 'update-pending.json').write_text(json.dumps({'snapshot': str(snap), 'phase': 'activating'}))
+    pyz = home / 'bootstrap/nerv-installer.pyz'
+    pyz.write_bytes(b'PK\x05\x06' + b'\x00' * 18)
+
+    with pytest.raises(SystemExit, match='interrupted'):
+        launch.dispatch(['--version'], root=home, is_windows=False)
+
+    rollback_calls = []
+    launch.dispatch(
+        ['rollback'],
+        root=home,
+        is_windows=True,
+        run_fn=lambda cmd: (rollback_calls.append(cmd), 0)[1],
+    )
+    assert rollback_calls == [['/old/bin/python', str(pyz), '--rollback']]

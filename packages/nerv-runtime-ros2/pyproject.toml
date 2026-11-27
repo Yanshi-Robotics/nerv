@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nerv-runtime-ros2"
-version = "0.9.5"
+version = "0.9.9"
 description = "Pure-Python ROS 2 Jazzy runtime provider (Protocol 3.1) for NERV"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
-  "nerv-runtime-sdk==0.9.5",
+  "nerv-runtime-sdk==0.9.9",
   "filelock>=3.16",
   "numpy>=1.26",
   "pillow>=10",

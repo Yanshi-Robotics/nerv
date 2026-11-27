@@ -64,3 +64,7 @@ nerv assets export --id <copy-id> --path /path/to/new-export.zip
 归档资产后，新会话不再显示它。已保存版本、运行中的会话和个人修改仍保留，归档不会释放
 磁盘空间；可在“已归档资产”中恢复。对应命令为 `nerv assets remove --id <saved-id>`
 和 `nerv assets restore --id <saved-id>`。本版不提供资产永久删除。
+
+## 官方纯数据世界包 World Packs v2（0.9.9）
+
+NERV 0.9.9 除 `real-world` 真机地图外，提供四张官方纯数据世界包：`tabletop-workbench`、`city-sandbox`、`apt` 与 `house`（声明于 `release/world-packs/*.json`）。官方世界包仅含 MJCF XML、网格、纹理、JSON 配置与预览图，安装时严格拒绝任何可执行 `.py` 代码。校验通过后解压到内容寻址目录 `~/.nerv/resources/worlds/<id>/<sha>/`，并通过 `$NERV_HOME/world-packs/<id>.json` 激活（严禁创建 `$NERV_HOME/worlds/`）。`tabletop-workbench` 等参数化场景由 `sim-mujoco` 内置插件 `nerv.world.plugins.tabletop_workbench` 驱动。

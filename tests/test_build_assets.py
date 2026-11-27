@@ -10,7 +10,7 @@ _ROOT = str(Path(__file__).resolve().parents[1])
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from scripts.release.assets import hydrate
+from scripts.release.assets import hydrate  # noqa: E402
 
 
 def package(path, name='decor/mesh.obj', payload=b'mesh bytes', checksum=None):

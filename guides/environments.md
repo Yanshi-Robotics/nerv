@@ -76,28 +76,20 @@ directory or an inherited `PYTHONPATH`. Runtime processes use explicitly selecte
 executables and filtered environments. User-selected external adapters still require their
 own compatibility checks.
 
-## Local candidates
+## Local development (out-of-tree)
 
-NERV uses `~/.nerv/profiles/preview` for preview data.
-Credentials, Projects, run history, device settings and editable assets belong to that channel. Verified
-installation files and compatible environments use the shared storage root `~/.nerv`.
-Copying model settings once does not synchronize later changes or copy conversation history.
-An explicit `NERV_STORAGE_HOME` changes the shared storage root; it does not select the
-active channel or copy credentials.
-
-The `nerv preview` command starts an installed preview on port 8100. An occupied port
-is an error, not permission to stop another process. These commands require a host that supports the preview workflow; update an older launcher first.
+Starting in 0.9.9, the installed `nerv` release runs from a single home (`NERV_HOME`, default `~/.nerv`), and the legacy `nerv preview` / `profiles/preview` channel is retired. Source developers run `python3 -B scripts/dev.py`, which stores its isolated Python venv, shadow frontend workspace, and dev home under `~/.nerv/dev/{venv,frontend,home}` without modifying your installed release or creating caches inside the Git checkout.
 
 ## Source, build tools and installed software
 
 Developers edit a Git checkout in their project directory. Pushing it uploads source commits
 to GitHub; it does not install or activate software on their computer. A release contains
-built application packages, the prebuilt web interface and installation manifests. Users
+built application packages, the decoupled web archive (`nerv-web-<ver>.zip`), the `nerv-installer.pyz` zipapp, and `manifest-v2.json`. Users
 install those packages without cloning the development repository.
 
 ```mermaid
 flowchart LR
-    S["Developer's source checkout"] --> B["Managed build workspace<br/>.nerv/builds"]
+    S["Developer's source checkout"] --> B["Managed build workspace<br/>.nerv/ci"]
     T["Pinned Python and Node.js<br/>.nerv/toolchains"] --> B
     B --> P["Verified release packages"]
     P --> R["GitHub Release"]
@@ -105,16 +97,11 @@ flowchart LR
     I --> U["Browser interface"]
 ```
 
-Node.js builds the web interface. It is a program, not the folder where NERV is installed.
-Build dependencies such as `node_modules` belong to the managed build workspace. Ordinary
-users receive the compiled interface and do not run npm or activate a Python environment.
-Editing the developer checkout does not change an installed release. Build and install a
-new preview to test those edits; publish a verified release to make them available to users.
+Node.js builds the web interface. Build dependencies such as `node_modules` belong to `~/.nerv/dev/frontend` (dev) or the managed build workspace (release). Ordinary users receive `nerv-web-<ver>.zip` extracted under `resources/web/<sha>` and never run npm or activate a Python environment.
 
-The managed build command is `nerv preview build --source <checkout>`. It copies indexed
+The managed release builder is `python3 -B scripts/ci_managed.py`. It copies indexed
 source files into a build workspace, excluding credentials, runtime data and existing
-dependency directories. It builds a candidate without activating it. Retiring legacy
-development environments requires a separate inventory and recovery check.
+dependency directories, and validates the candidate without activating it.
 
 ## Review unused environments
 

@@ -71,8 +71,9 @@ Installed components appear first. Each card exposes its path, download progress
 logs and recovery actions. Installing LeRobot does not connect or energize the arm.
 
 ```bash
-nerv runtime install lerobot0.6.1
-nerv runtime install so101-sim
+nerv runtime install sim-mujoco
+nerv runtime install driver-ros2
+nerv runtime install driver-lerobot
 nerv runtime list
 ```
 
@@ -110,34 +111,25 @@ reported by the operation; keep that path when returning to the newer version. C
 remain in place. External checkpoints and calibration files stay at their original locations.
 Do not remove `.nerv` to fix an update.
 
-## Use an isolated preview
+## Upgrade from 0.9.1 to 0.9.9
 
-With a managed host that supports preview commands, install a complete candidate into the preview channel:
+NERV 0.9.9 advances the configuration schema to `2` (`manifest-v2.json`), replaces `bootstrap.py` with the stdlib zipapp `nerv-installer.pyz`, and replaces `so101-sim` / `lerobot0.6.1` with modular capability runtimes (`sim-mujoco`, `driver-ros2`, `driver-lerobot`, `driver-lerobot-smolvla`). Existing 0.9.1 users see 0.9.9 via `nerv update --check` and run `install.sh` (or `install.ps1`) once to upgrade with automatic component migration and full `nerv rollback` recovery. All subsequent `0.9.9+` upgrades use `nerv update`.
 
-```bash
-nerv preview update --bundle /path/to/extracted/bundle
-nerv preview
-nerv preview rollback
-```
+## Local development and building from source
 
-Preview runs on port 8100. Its Projects, run history, credentials, device profiles and editable assets
-live under `.nerv/profiles/preview`. Stable data stays independent. Copy model configuration
-explicitly if needed; later changes are not synchronized and motion authorization is never
-copied. Immutable files and compatible environments can share managed storage.
-
-## Build from source
-
-Developers edit a Git checkout, then build outside it:
+The retired `nerv preview` channel is no longer part of the installed `nerv` CLI. Developers run the live local backend and shadow frontend directly out-of-tree under `~/.nerv/dev/`:
 
 ```bash
-nerv preview build --source /path/to/nerv
+python3 -B scripts/dev.py
 ```
 
-The command creates a source snapshot and pinned toolchain under `.nerv`, runs checks and
-produces a bundle. It does not activate the candidate. Install that bundle with the preview
-command above. Initial contributor setup and CI use the bootstrap in
-[CONTRIBUTING.md](../CONTRIBUTING.md). Do not create `.venv`, `node_modules`, build caches or
-dependency symlinks in the author checkout.
+To build and verify a complete release candidate outside the checkout without touching your installed `~/.nerv`:
+
+```bash
+python3 -B scripts/ci_managed.py
+```
+
+See [CONTRIBUTING.md](../CONTRIBUTING.md). Do not create `.venv`, `node_modules`, build caches or dependency symlinks in the author checkout.
 
 ## Platform limits
 

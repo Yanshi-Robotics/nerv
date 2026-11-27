@@ -53,8 +53,9 @@ Shell 安装器支持 `--no-path`，用于不希望修改 shell 配置的临时�
 先在“设置 → 系统与安装”查看电脑和 CPU／NVIDIA 方案，再从“组件与仿真”或 SO-101 引导中安装运行组件。已安装组件置顶；卡片可查看路径、下载进度、安装阶段、动态日志和恢复操作。安装 LeRobot 不会连接机械臂或使电机带电。
 
 ```bash
-nerv runtime install lerobot0.6.1
-nerv runtime install so101-sim
+nerv runtime install sim-mujoco
+nerv runtime install driver-ros2
+nerv runtime install driver-lerobot
 nerv runtime list
 ```
 
@@ -76,27 +77,25 @@ nerv rollback
 
 回滚会一起恢复与旧版本兼容的配置和历史。较新的 Project、事件历史及迁移记录会归档到操作结果报告的恢复目录；返回新版本时请保留该路径。密钥保留在原位，外部模型和标定文件不移动。不要通过删除整个 `.nerv` 来解决更新问题。
 
-## 使用独立预览版
+## 从 0.9.1 升级至 0.9.9
 
-已有支持预览命令的托管 Host 时，可把完整候选包安装到预览渠道：
+NERV 0.9.9 将配置架构升级为 `2`（`manifest-v2.json`），以标准库 zipapp `nerv-installer.pyz` 取代 `bootstrap.py`，并将 `so101-sim`／`lerobot0.6.1` 拆分为模块化能力运行时（`sim-mujoco`、`driver-ros2`、`driver-lerobot`、`driver-lerobot-smolvla`）。0.9.1 用户通过 `nerv update --check` 检测到 0.9.9 后，执行一次 `install.sh`（或 `install.ps1`）即可自动迁移组件并保留完整 `nerv rollback` 回滚能力；自 `0.9.9` 起后续升级均使用 `nerv update`。
 
-```bash
-nerv preview update --bundle /path/to/extracted/bundle
-nerv preview
-nerv preview rollback
-```
+## 本地开发与源码构建
 
-预览使用端口 `8100`，Project、运行历史、密钥、设备档案和可编辑资产放在 `.nerv/profiles/preview`，与正式渠道的数据分开。需要时明确复制一次模型配置，之后不持续同步，也不复制动作授权。不可变文件和兼容环境可由统一存储复用。
-
-## 从源码构建
-
-开发者在 Git 仓库中修改源码，然后执行仓库外构建：
+旧 `nerv preview` 渠道已于 0.9.9 退役。开发者直接通过仓库外本地开发服务器运行后端与前端（隔离在 `~/.nerv/dev/`）：
 
 ```bash
-nerv preview build --source /path/to/nerv
+python3 -B scripts/dev.py
 ```
 
-命令在 `.nerv` 中创建源码快照、准备固定版本工具链、执行检查并生成候选包，不自动启用候选版。用上面的预览更新命令安装它。首次开发和 CI 的引导方式见 [CONTRIBUTING.md](../../CONTRIBUTING.md)。源码检出目录不应创建 `.venv`、`node_modules`、构建缓存或依赖符号链接。
+在仓库外构建并验证完整发布候选（不触碰已安装的 `~/.nerv`）：
+
+```bash
+python3 -B scripts/ci_managed.py
+```
+
+详见 [CONTRIBUTING.md](../../CONTRIBUTING.md)。源码检出目录不应创建 `.venv`、`node_modules`、构建缓存或依赖符号链接。
 
 ## 平台限制
 

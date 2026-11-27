@@ -78,6 +78,81 @@ def load_components(root: Path = ROOT) -> dict:
     return json.loads((root / "release" / "components.json").read_text(encoding="utf-8"))
 
 
+def load_world_catalog(root: Path = ROOT) -> list[dict]:
+    packs_dir = root / "release" / "world-packs"
+    if not packs_dir.is_dir():
+        return []
+    entries = []
+    for path in sorted(packs_dir.glob("*.json")):
+        entries.append(json.loads(path.read_text(encoding="utf-8")))
+    return entries
+
+
+def build_installer_zipapp(root: Path, output_path: Path) -> Path:
+    """Package the standalone NERV installer as a deterministic stdlib zipapp (.pyz)."""
+    modules = (
+        "install_system.py",
+        "install_downloads.py",
+        "install_plan.py",
+        "managed.py",
+        "world_packs.py",
+        "installation.py",
+    )
+    entry_main = (
+        "import sys\n"
+        "from pathlib import Path\n"
+        "seed = Path(__file__).resolve().parent / 'seed'\n"
+        "if seed.is_dir():\n"
+        "    sys.path[:0] = [str(p) for p in sorted(seed.glob('*.whl'))]\n"
+        "from nerv_installer.installation import main\n"
+        "if __name__ == '__main__':\n"
+        "    main()\n"
+    ).encode("utf-8")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with output_path.open("wb") as raw:
+        raw.write(b"#!/usr/bin/env python3\n")
+        with zipfile.ZipFile(raw, "w", zipfile.ZIP_DEFLATED) as archive:
+            write_member(archive, "__main__.py", entry_main)
+            write_member(archive, "nerv_installer/__init__.py", b"")
+            for filename in modules:
+                src = root / "src" / "nerv" / filename
+                write_member(archive, f"nerv_installer/{filename}", src.read_bytes())
+    os.chmod(output_path, 0o755)
+    return output_path
+
+
+def write_compat_release_pointer(output: Path, manifest_v2: dict) -> dict:
+    """Emit a 0.9.1-compatible release.json pointer so older clients see 0.9.9 cleanly."""
+    v2_path = output / "manifest-v2.json"
+    v2_bytes = v2_path.read_bytes()
+    compat_files = {
+        "manifest-v2.json": {
+            "sha256": hashlib.sha256(v2_bytes).hexdigest(),
+            "bytes": len(v2_bytes),
+        }
+    }
+    for name in ("install.sh", "install.ps1"):
+        if name in manifest_v2.get("files", {}):
+            compat_files[name] = manifest_v2["files"][name]
+    pointer = {
+        "schema": 1,
+        "version": manifest_v2["version"],
+        "protocol_major": manifest_v2.get("protocol_major", 3),
+        "config_schema": manifest_v2.get("config_schema", 2),
+        "base_url": manifest_v2["base_url"],
+        "manifest_v2": "manifest-v2.json",
+        "products": {"host": {}},
+        "files": compat_files,
+        "upgrade_notice": (
+            f"NERV {manifest_v2['version']} introduces modular runtimes and World Packs v2 "
+            "(config_schema 2). Run install.sh (Linux/macOS) or install.ps1 (Windows) once "
+            "to upgrade safely with automatic rollback; subsequent upgrades use nerv update."
+        ),
+    }
+    (output / "release.json").write_text(json.dumps(pointer, indent=2), encoding="utf-8")
+    return pointer
+
+
 def bundle(output=None):
     OUT = Path(output) if output is not None else ROOT / "temp/release"
     sys.path.insert(0, str(ROOT / "src"))
@@ -160,7 +235,7 @@ def bundle(output=None):
         source_in.write_text("\n".join(req_lines) + "\n", encoding="utf-8")
         env = dict(
             os.environ,
-            UV_CACHE_DIR=os.environ.get("UV_CACHE_DIR", str(OUT / "uv-cache")),
+            UV_CACHE_DIR=os.environ.get("UV_CACHE_DIR") or str(Path.home() / ".cache" / "uv"),
             UV_CREDENTIALS_DIR=str(OUT / "uv-credentials"),
         )
         constraints = [ROOT / "release/constraints" / f"{lockname}.txt"]
@@ -190,44 +265,30 @@ def bundle(output=None):
         entry["lock"] = f"{lockname}.lock"
         entry["files"].append(f"{lockname}.lock")
 
+    build_installer_zipapp(ROOT, OUT / "nerv-installer.pyz")
     for source, name in (
-        (ROOT / "src/nerv/installation.py", "bootstrap.py"),
         (ROOT / "scripts/install/launch.py", "launch.py"),
         (ROOT / "scripts/install/install.sh", "install.sh"),
         (ROOT / "scripts/install/install.ps1", "install.ps1"),
     ):
-        if name == "bootstrap.py":
-            import base64
-            embedded = (
-                "import sys, types, base64\nfrom pathlib import Path\n"
-                "sys.path[:0] = [str(p) for p in (Path(__file__).parent / 'seed').glob('*.whl')]\n"
-            )
-            for module_name in ("install_system", "install_downloads", "install_plan", "managed"):
-                code = (ROOT / "src/nerv" / f"{module_name}.py").read_bytes()
-                encoded = base64.b64encode(code).decode()
-                embedded += (
-                    f"_m = types.ModuleType('nerv_{module_name}'); sys.modules[_m.__name__] = _m; "
-                    f"exec(compile(base64.b64decode({encoded!r}), {module_name!r}, 'exec'), _m.__dict__)\n"
-                )
-            body = source.read_text(encoding="utf-8").replace("from __future__ import annotations", "")
-            (OUT / name).write_text(embedded + body, encoding="utf-8")
-        else:
-            shutil.copy2(source, OUT / name)
+        shutil.copy2(source, OUT / name)
 
     published = {filename for spec in products.values() for filename in spec["files"]}
-    published.update({"bootstrap.py", "launch.py", "install.sh", "install.ps1", web_assets["archive"]})
+    published.update({"nerv-installer.pyz", "launch.py", "install.sh", "install.ps1", web_assets["archive"]})
     files = {
         p.name: {"sha256": hashlib.sha256(p.read_bytes()).hexdigest(), "bytes": p.stat().st_size}
         for p in (OUT / name for name in sorted(published))
     }
     value = {
-        "schema": 1,
+        "schema": 2,
         "version": __version__,
         "protocol_major": 3,
-        "config_schema": 1,
+        "config_schema": 2,
         "base_url": f"https://github.com/Yanshi-Robotics/nerv/releases/download/v{__version__}",
+        "components": products,
         "products": products,
         "component_migrations": components_doc.get("component_migrations", {}),
+        "world_catalog": load_world_catalog(ROOT),
         "web_assets": web_assets,
         "files": files,
     }
@@ -241,11 +302,13 @@ def bundle(output=None):
         from nerv.policy_catalog import entries as policy_entries
         value["policy_catalog"] = json.loads(policy_catalog.read_text(encoding="utf-8"))
         policy_entries(value)
-    (OUT / "release.json").write_text(json.dumps(value, indent=2), encoding="utf-8")
+    (OUT / "manifest-v2.json").write_text(json.dumps(value, indent=2), encoding="utf-8")
     from build_download_plans import build as build_plans
     build_plans(OUT)
     from build_bootstrap_seeds import build as build_seeds
     build_seeds(OUT)
+    finalized = json.loads((OUT / "manifest-v2.json").read_text(encoding="utf-8"))
+    write_compat_release_pointer(OUT, finalized)
     print(f"Release candidate: {OUT}")
 
 

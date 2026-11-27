@@ -43,56 +43,44 @@ submodule or delete it to silence a warning. Use `git submodule status` and `.gi
 to verify the target path and pinned revision. Asset changes are committed in the asset
 repository first; the application then records that revision in its submodule pointer.
 
-## Build outside the checkout
+## Run and build outside the checkout
 
-The managed development workflow keeps Python environments, Node.js, frontend dependencies,
-caches and candidate packages under the NERV storage root. Edit the Git checkout in your
-project directory; do not create a venv or run npm install there. The managed build takes
-an indexed source snapshot, including edits to tracked files. Add new files to the index
-when they should be included; credentials, user data and existing build directories are excluded.
+NERV keeps all local development virtual environments, frontend `node_modules`, build workspaces, caches, and release artifacts outside the Git checkout under `~/.nerv/`. Edit files in your Git checkout; never create `.venv`, `node_modules`, `__pycache__`, or build artifacts inside the repository.
 
-With a host that supports the managed preview commands:
+### Live local development server
+
+Start the live backend (`uvicorn --reload` on `:8170`) and shadow Next.js 16 Turbopack dev server (`:8100`) with zero checkout pollution:
 
 ```bash
 git submodule update --init --recursive
-nerv preview build --source /path/to/nerv
+python3 -B scripts/dev.py
 ```
 
-The command reports the candidate bundle directory. It prepares pinned tools, builds the
-static interface and Python packages, then runs frontend and software contract checks in
-a separate validation environment. It does not activate the candidate.
+`scripts/dev.py` creates an isolated Python 3.12 editable environment under `~/.nerv/dev/venv/<hash>`, a shadow frontend workspace under `~/.nerv/dev/frontend/<hash>`, and an isolated dev home under `~/.nerv/dev/home` (never touching your installed `~/.nerv` release). Useful flags:
+
+- `python3 -B scripts/dev.py --smoke-check` — verify backend APIs, CORS, frontend SSR, and clean shutdown automatically.
+- `python3 -B scripts/dev.py --print-python` — print the out-of-tree dev venv Python path for running `pytest` / `ruff`.
+- `python3 -B scripts/dev.py --api-port 8171 --web-port 8101` — choose alternate ports when an installed `nerv` is already listening on `8170`.
+
+Connect an external MCP agent to a running dev server with `--home`:
 
 ```bash
-nerv preview update --bundle /path/to/reported/bundle
-nerv preview
+nerv mcp --home ~/.nerv/dev/home --client CLIENT_ID
 ```
 
-Preview data belongs to its own profile. Device authorization and project history
-are not copied from the stable channel. Stop the preview before updating or rolling it back;
-never stop another service to free a port.
+### Build and validate a release candidate
 
-For CI or initial development before a supporting host has been installed, Python 3.12
-and uv 0.12.2 can bootstrap the same build workflow:
+Release candidate builds are completely separate from the `nerv` runtime CLI (the legacy `nerv preview` channel was retired in `0.9.9`). Use Python 3.12 and `uv` 0.12.2 to run the managed release builder:
 
 ```bash
-python scripts/ci_managed.py
+python3 -B scripts/ci_managed.py
 ```
 
-This creates a bootstrap environment in `.nerv/ci`, obtains the locked build tools and
-runs an installed-host update/rollback smoke test in a new isolated directory. It does
-not change a stable or preview active pointer. On Windows, Linux and macOS the tools
-use their respective platform packages; venvs are not portable between systems.
+This snapshots indexed source files into `.nerv/ci`, fetches locked build tools (`release/build-tools.json`, `release/build.lock`), compiles the static frontend (`nerv-web-<ver>.zip`) and all five Python wheels (`nerv`, `nerv-runtime-sdk`, `nerv-runtime-lerobot`, `nerv-runtime-ros2`, `nerv-bridge-mujoco-ros2`), packages `nerv-installer.pyz`, emits `manifest-v2.json` + `0.9.1`-compatible `release.json`, and runs validation plus an isolated install/update/rollback smoke test without touching your installed `~/.nerv`.
 
-Dependency baselines live in `release/constraints`, `release/build.lock` and
-`release/validation.lock`. Change them deliberately and test affected runtimes. The
-three SO-101 scenes use bounded local joint/gripper control, not a deployed ACT policy.
-Simulation checks, model inference and physical task acceptance remain separate.
-The [asset guide](guides/assets.md) explains data-only scene packages and personal revisions.
+Dependency baselines live in `release/components.json`, `release/constraints/`, `release/build.lock`, and `release/validation.lock`. Change them deliberately and test affected runtimes. Simulation checks, model inference, and physical task acceptance remain separate. The [asset guide](guides/assets.md) explains pure-data World Packs v2 and personal revisions.
 
-Use the paths in the build record for additional diagnostics. Do not move dependencies
-back into the author checkout or add dependency symlinks there. Run
-`python scripts/check_source_clean.py` to check the source directory after migration.
-Existing legacy dependencies require a reviewed inventory and recovery check before removal.
+Run `python3 -B scripts/check_source_clean.py` before committing to confirm zero generated directories or caches exist inside the source checkout.
 
 ## Review and evidence
 
@@ -122,22 +110,11 @@ AI-assisted contributions follow the same scope, testing and evidence requiremen
 as other changes. Planned Harness and plugin integrations are described in the
 [roadmap](ROADMAP.md).
 
-### Retire generated build dependencies
+### Managed environment cleanup
 
-Run `nerv preview builds` to review reclaimable generated directories and their
-size. NERV retains dependencies for the two most recent successful builds and the
-most recent failed build. Active leases and installed references also prevent
-compaction. Apply a reviewed plan with
-`nerv preview builds --confirmation <fingerprint>`.
+Run `nerv doctor` to inspect installed environments, active leases, and legacy directories (such as a retired pre-`0.9.9` preview profile). Never delete active release environments manually while NERV is running.
 
-Compaction removes only generated dependency and build directories. Candidate
-packages, indexed source snapshots, logs, reports and test-home data remain
-available. Interrupted compaction can be retried with a fresh plan. Up to six
-builds may retain generated dependencies, allowing retries while a preview is
-running. At that limit, a new build requires review and compaction of eligible
-old builds. Stop both NERV channels before applying compaction.
-
-## Contributing to the 0.9 Project and MCP workflow
+## Contributing to the 0.9.9 Project, Orchestrator, and MCP workflow
 
 The ordinary chat interface is retired. Keep external Agent context and credentials in
 that client; optional managed robot decision services remain separate. Projects and runs
@@ -145,11 +122,10 @@ reuse the task/execution services rather than creating another action path. Chan
 control ownership, observation freshness, idempotency or supervision need failure tests
 that show stale, revoked and late requests being refused.
 
-Use [the MCP guide](guides/mcp.md) for the paired stdio bridge. A local SDK fixture does not
+Use [the MCP guide](guides/mcp.md) and the in-app **Orchestrator** tab (`#orchestrator`) for the paired stdio bridge. A local SDK fixture does not
 establish compatibility with a named Agent application. Record client versions and test
 image delivery, task status, stop, reconnect and supervision loss separately. Never use
 synthetic events or architecture illustrations as evidence of a real robot trial.
 
 Public figures live in `assets/readme/diagrams/`; update the editable Python/SVG sources
 and both languages together. Keep earlier world media with accurate version captions.
-The 0.9.0 candidate is local-only until its release is explicitly approved.
