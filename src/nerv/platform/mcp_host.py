@@ -12,22 +12,12 @@ import httpx
 
 from .. import paths
 from ..install_system import atomic_json
-from ..managed import channel_home, storage_root
 from ..brain_core.core import OPERATIONS
 from ..brain_core.discovery import DISCOVERY_OPERATIONS
 
 
-def current_channel() -> str:
-    try:
-        home = Path(paths.NERV_HOME).expanduser().resolve()
-        if home == channel_home("preview", storage_root(paths.NERV_HOME)).resolve():
-            return "preview"
-    except Exception:
-        pass
-    env_channel = os.environ.get("NERV_CHANNEL", "").strip().lower()
-    if env_channel in ("preview", "stable"):
-        return env_channel
-    return "stable"
+def current_mode() -> str:
+    return "dev" if os.environ.get("NERV_DEV_MODE") == "1" else "release"
 
 
 def publish_host(home, host, port):
@@ -35,10 +25,8 @@ def publish_host(home, host, port):
     if host not in ("127.0.0.1", "::1", "localhost"):
         return None
     home = Path(home)
-    from .. import paths
-    channel = "preview" if home.resolve() == channel_home("preview", storage_root(paths.NERV_HOME)).resolve() else "stable"
     hostname = "[::1]" if host == "::1" else host
-    value = {"url": f"http://{hostname}:{port}", "channel": channel, "instance_id": uuid.uuid4().hex}
+    value = {"url": f"http://{hostname}:{port}", "mode": current_mode(), "instance_id": uuid.uuid4().hex}
     path = home / "agent-host.json"
     atomic_json(path, value)
     path.chmod(0o600)
@@ -46,19 +34,25 @@ def publish_host(home, host, port):
 
 
 class HostBridge:
-    def __init__(self, channel="stable", client_id=None, *, root=None, transport=None, brain_id=None):
+    def __init__(self, client_id=None, *, root=None, transport=None, brain_id=None, channel=None):
+        if channel is not None and channel != "stable":
+            raise ValueError(
+                "The preview channel was removed in NERV 0.9.9. "
+                "For local development use python3 -B scripts/dev.py (with --home ~/.nerv/dev/home); "
+                "for the installed release omit --channel."
+            )
         self.brain_id = brain_id
-        home = channel_home(channel, storage_root(root))
+        home = Path(root).expanduser().resolve() if root else Path(paths.NERV_HOME).expanduser().resolve()
         self.path = home / "agent-host.json"
         try:
             self.host = json.loads(self.path.read_text())
         except (OSError, ValueError):
-            raise ValueError("NERV Host is not running. Start the selected channel and pair this Agent in Settings.") from None
+            raise ValueError("NERV Host is not running. Start NERV and pair this Agent in Agents or Settings.") from None
         url = urlsplit(self.host.get("url", ""))
         if (url.scheme != "http" or url.hostname not in {"127.0.0.1", "::1", "localhost"}
                 or url.username or url.password or url.query or url.fragment or url.path not in ("", "/")
-                or self.host.get("stopped") or self.host.get("channel") != channel or not self.host.get("instance_id")):
-            raise ValueError("Invalid local Host receipt; restart the selected NERV channel")
+                or self.host.get("stopped") or not self.host.get("instance_id")):
+            raise ValueError("Invalid local Host receipt; restart NERV")
         credentials = home / "agent-connections" / "clients"
         if client_id is None:
             candidates = []
@@ -141,14 +135,14 @@ def content_blocks(result):
     return blocks
 
 
-async def serve(channel="stable", client_id=None, brain_id=None):
+async def serve(client_id=None, brain_id=None, *, root=None, channel=None):
     from mcp.server import Server, NotificationOptions
     from mcp.server.stdio import stdio_server
     from mcp.types import Tool
     from jsonschema import validate
     from jsonschema.exceptions import ValidationError
 
-    bridge = HostBridge(channel, client_id, brain_id=brain_id)
+    bridge = HostBridge(client_id, root=root, brain_id=brain_id, channel=channel)
     server = Server("nerv-host")
 
     @server.list_tools()
@@ -206,11 +200,11 @@ async def serve(channel="stable", client_id=None, brain_id=None):
         await bridge.close()
 
 
-def main(channel="stable", client_id=None, brain_id=None):
+def main(client_id=None, brain_id=None, *, root=None, channel=None):
     # MCP stdout is reserved for protocol frames.
     import sys
     try:
-        asyncio.run(serve(channel, client_id, brain_id))
+        asyncio.run(serve(client_id, brain_id, root=root, channel=channel))
         return 0
     except KeyboardInterrupt:
         return 0

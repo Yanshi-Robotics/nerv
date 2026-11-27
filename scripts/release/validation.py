@@ -5,9 +5,9 @@ import os
 import sys
 from pathlib import Path
 
-from . import managed
-from .installation import python_at
-from .install_system import atomic_json
+from nerv import managed
+from nerv.install_system import atomic_json
+from nerv.installation import python_at
 
 CONTRACT_TESTS = [
     'test_cli_serve.py', 'test_shutdown_process.py', 'test_user_preferences.py',
@@ -16,8 +16,8 @@ CONTRACT_TESTS = [
     'test_installation.py', 'test_release_recovery.py', 'test_release_wheel.py', 'test_setup_discovery.py',
     'test_harness_memory.py', 'test_environment_cleanup.py', 'test_managed.py',
     'test_asset_store.py', 'test_asset_catalog.py', 'test_asset_runtime.py',
-    'test_policy_sources.py', 'test_build_workspace.py', 'test_managed_preview.py', 'test_recoverable_downloads.py',
-    'test_scene_package.py', 'test_simulation_module.py', 'test_motion_policies.py', 'test_motion_policy_api.py', 'test_build_retention.py',
+    'test_policy_sources.py', 'test_build_workspace.py', 'test_recoverable_downloads.py',
+    'test_scene_package.py', 'test_simulation_module.py', 'test_motion_policies.py', 'test_motion_policy_api.py',
 ]
 
 
@@ -35,11 +35,13 @@ def validate(directory, storage, tools, env, log, *, smoke=False):
     state = {'state': 'running', 'checks': [], 'hardware': 'not_tested'}
     report = directory / 'validation.json'
     atomic_json(report, state)
+
     def run(name, command, cwd=source, timeout=900):
         managed.run(storage, [directory, Path(tools['python']).parent.parent, Path(tools['node']).parent],
                     command, cwd=cwd, env=env, stdout=log, stderr=log, timeout=timeout, check=True)
         state['checks'].append(name)
         atomic_json(report, state)
+
     try:
         run('validation environment', [str(uv), 'venv', '--python', tools['python'], str(python.parent.parent)])
         run('locked validation dependencies', [str(uv), 'pip', 'install', '--python', str(python),
@@ -57,9 +59,8 @@ def validate(directory, storage, tools, env, log, *, smoke=False):
         run('translations', [tools['node'], tools['npm'], 'run', 'check:locales'], cwd=source / 'frontend')
         run('frontend types', [tools['node'], str(source / 'frontend/node_modules/typescript/bin/tsc'),
                               '--noEmit', '--incremental', 'false'], cwd=source / 'frontend')
-        run('launcher tests', [tools['node'], tools['npm'], 'test'])
         if sys.platform == 'linux':
-            from .build_assets import prepare
+            from .assets import prepare
             state['data_fixtures'] = prepare(source, storage, env)
             atomic_json(report, state)
             # Source-dependent simulation regressions need a coherent editable

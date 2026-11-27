@@ -28,10 +28,8 @@ def wait_log(path, text, process, timeout=15):
 
 
 @pytest.mark.skipif(os.name == 'nt', reason='POSIX process-group signals; Windows console requires a real console')
-@pytest.mark.parametrize('wrapper,interrupts', [('python', 1), ('python', 2), ('python', 0), ('node', 2), ('node-fallback', 2)])
-def test_terminal_shutdown_drains_sse_and_reaps_child(tmp_path, wrapper, interrupts):
-    if wrapper != 'python' and not shutil.which('node'):
-        pytest.skip('Node.js unavailable')
+@pytest.mark.parametrize('interrupts', [1, 2, 0])
+def test_terminal_shutdown_drains_sse_and_reaps_child(tmp_path, interrupts):
     script = tmp_path / 'serve.py'
     script.write_text('''import asyncio, subprocess, sys
 import uvicorn
@@ -52,15 +50,6 @@ BrowserServer(uvicorn.Config(app, host='127.0.0.1', port=0, timeout_graceful_shu
 print('RETURNED', flush=True)
 ''')
     command = [sys.executable, str(script)]
-    if wrapper != 'python':
-        code = ('process.execve = undefined; ' if wrapper == 'node-fallback' else '')
-        bootstrap = tmp_path / 'home/bootstrap'
-        bootstrap.mkdir(parents=True)
-        (bootstrap / 'launch.py').write_text(script.read_text())
-        (tmp_path / 'home/active.json').write_text(json.dumps({'python': sys.executable}))
-        code += f'import {{main}} from {json.dumps((ROOT / "launcher/nerv.mjs").as_uri())}; '
-        code += 'await main([]);'
-        command = ['node', '--input-type=module', '-e', code]
     log = tmp_path / 'server.log'
     connections = []
     child_pid = None

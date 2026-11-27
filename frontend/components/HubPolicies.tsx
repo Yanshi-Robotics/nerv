@@ -169,7 +169,7 @@ export default function HubPolicies({
         <p className="muted">
           {t(
             configured
-              ? "A token is saved for this NERV channel."
+              ? "A token is saved for this NERV home."
               : "Public models do not need a token.",
           )}
         </p>

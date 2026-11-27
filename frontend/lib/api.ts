@@ -156,7 +156,7 @@ export async function getRegistry(): Promise<Registry> {
 // ---- status -----------------------------------------------------------------------------
 export type StatusInfo = {
   version: string;
-  channel?: string;
+  mode?: "dev" | "release";
   nodes: number;
   data_root: string;
 };

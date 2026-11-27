@@ -5,16 +5,16 @@ ignored dependencies, credentials and runtime data never become build inputs.
 """
 from __future__ import annotations
 
-import os
 import json
+import os
 from pathlib import Path, PurePosixPath
 import shutil
 import subprocess
 import uuid
 
-from .install_downloads import digest
-from .install_system import atomic_json
-from .managed import fingerprint, storage_root
+from nerv.install_downloads import digest
+from nerv.install_system import atomic_json
+from nerv.managed import fingerprint, storage_root
 
 EXCLUDED = {'.git', '.venv', 'venv', 'node_modules', '__pycache__', '.cache',
             '.next', 'out', 'dist', 'temp', 'memory', 'logs', 'docs',
@@ -108,24 +108,18 @@ def build(source, root=None, progress=print, *, validate=True, smoke=False):
     storage = Path(root).resolve() if root else storage_root()
     storage.mkdir(parents=True, exist_ok=True)
     with FileLock(str(storage / 'build-process.lock'), timeout=0):
-        from .build_retention import plan
-        retention = plan(storage)
-        # Allow a bounded retry window while an installed preview is still
-        # running. Compaction requires both hosts to be stopped deliberately.
-        generated = [row for row in retention['candidates'] + retention['retained'] if row['bytes']]
-        if len(generated) >= 6 and any(row['bytes'] for row in retention['candidates']):
-            raise ValueError('Review obsolete build dependencies with nerv preview builds before building again')
         return _build(source, storage, progress, validate=validate, smoke=smoke)
 
 
 def _build(source, root=None, progress=print, *, validate=True, smoke=False):
-    from .build_tools import prepare
-    from .managed import lease, run
+    from . import tools as build_tools
+    from . import validation as build_validation
+    from nerv.managed import lease, run
     storage = Path(root).resolve() if root else storage_root()
     directory, record = snapshot(source, storage)
     progress('Source snapshot: ' + str(directory))
     try:
-        tools, env = prepare(directory / 'source', storage, progress)
+        tools, env = build_tools.prepare(directory / 'source', storage, progress)
         record.update(state='building', tools=tools)
         atomic_json(directory / 'build.json', record)
         env['NERV_BUILD_WORKSPACE'] = str(directory)
@@ -142,8 +136,7 @@ def _build(source, root=None, progress=print, *, validate=True, smoke=False):
                     if result.returncode:
                         raise ValueError('Candidate build failed; inspect ' + str(directory / 'build.log'))
                 if validate:
-                    from .build_validation import validate as validate_candidate
-                    record['validation'] = validate_candidate(directory, storage, tools, env, log, smoke=smoke)
+                    record['validation'] = build_validation.validate(directory, storage, tools, env, log, smoke=smoke)
         release = json.loads((directory / 'bundle/release.json').read_text())
         record.update(state='built', version=release['version'], bundle=str(directory / 'bundle'))
         atomic_json(directory / 'build.json', record)

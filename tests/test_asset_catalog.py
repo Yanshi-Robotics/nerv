@@ -90,10 +90,10 @@ def test_asset_download_uses_shared_engine(tmp_path, monkeypatch):
         calls.append((root, items, kwargs))
         return {entry['archive']['sha256']: archive}
     monkeypatch.setattr(install_downloads, 'download_all', download)
-    monkeypatch.delenv('NERV_STORAGE_HOME', raising=False)
-    events = []
     root = tmp_path / 'home'
-    record = install(root / 'profiles/preview', entry, env={}, progress=lambda **kw: events.append(kw))
+    monkeypatch.setenv('NERV_STORAGE_HOME', str(root))
+    events = []
+    record = install(tmp_path / 'custom-home', entry, env={}, progress=lambda **kw: events.append(kw))
     assert calls[0][0] == root
     assert calls[0][1] == [entry['archive']]
     assert events[-1]['state'] == 'complete'

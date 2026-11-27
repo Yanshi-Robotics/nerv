@@ -12,7 +12,7 @@ args = parser.parse_args()
 workspace = Path(os.environ.get('NERV_BUILD_WORKSPACE', '')).resolve()
 if (not os.environ.get('NERV_BUILD_WORKSPACE') or root != workspace / 'source'
         or not (workspace / 'build.json').is_file() or (root / '.git').exists()):
-    raise SystemExit('Use nerv preview build --source CHECKOUT to build outside the source repository.')
+    raise SystemExit('Use scripts/ci_managed.py to build a release candidate outside the source repository.')
 output = (args.output or workspace / 'bundle').resolve()
 if not output.is_relative_to(workspace) or output.is_relative_to(root):
     raise SystemExit('Release output must remain in its managed build workspace, outside the source snapshot.')

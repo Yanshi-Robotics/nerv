@@ -11,10 +11,10 @@ import zipfile
 
 from filelock import FileLock
 
-from . import install_system
-from .install_downloads import download_all, digest
-from .installation import installer_environment, python_at, uv_executable
-from .managed import fingerprint
+from nerv import install_system
+from nerv.install_downloads import digest, download_all
+from nerv.installation import installer_environment, python_at, uv_executable
+from nerv.managed import fingerprint
 
 
 def build_environment(storage):

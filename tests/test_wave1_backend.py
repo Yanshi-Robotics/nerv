@@ -701,7 +701,7 @@ def test_launch_real_world_requires_explicit_hardware_connect_and_never_auto_con
 
 def test_quick_pair_mode_a_and_mode_b_and_agent_allocated_origin(tmp_path, monkeypatch):
     hub, app, _calls = _make_orchestration_env(tmp_path, monkeypatch)
-    monkeypatch.setenv("NERV_CHANNEL", "preview")
+    monkeypatch.setenv("NERV_DEV_MODE", "1")
     try:
         with TestClient(app) as client:
             # Mode A: attach to existing project.
@@ -716,9 +716,9 @@ def test_quick_pair_mode_a_and_mode_b_and_agent_allocated_origin(tmp_path, monke
             assert qa.status_code == 200, qa.text
             a_data = qa.json()
             assert a_data["mode"] == "attach"
-            assert a_data["channel"] == "preview"
+            assert a_data["host_mode"] == "dev"
             assert a_data["brain_instance_id"].startswith("brain_")
-            assert "--channel preview" in a_data["cli_command"]
+            assert "--home " in a_data["cli_command"]
             assert f"--brain {a_data['brain_instance_id']}" in a_data["cli_command"]
             assert f"--client {a_data['connection']['id']}" in a_data["cli_command"]
             assert a_data["mcp_json"]["mcpServers"]["nerv"]["command"] == "nerv"
@@ -1086,7 +1086,7 @@ def test_cli_projects_and_worlds_local_and_host_paths(tmp_path, monkeypatch, cap
 
 def test_edge_cases_hanoi_restart_capacity_origin_and_stopped_world_cleanup(tmp_path, monkeypatch):
     hub, app, calls = _make_orchestration_env(tmp_path, monkeypatch)
-    monkeypatch.delenv("NERV_CHANNEL", raising=False)
+    monkeypatch.delenv("NERV_DEV_MODE", raising=False)
     try:
         with TestClient(app) as client:
             # Invalid origin rejected (409).
@@ -1129,8 +1129,9 @@ def test_edge_cases_hanoi_restart_capacity_origin_and_stopped_world_cleanup(tmp_
                 json={"name": "Stable Agent", "mode": "attach", "project_id": hanoi["id"]},
             )
             assert qa_stable.status_code == 200, qa_stable.text
-            assert qa_stable.json()["channel"] == "stable"
+            assert qa_stable.json()["host_mode"] == "release"
             assert "--channel" not in qa_stable.json()["cli_command"]
+            assert "--home" not in qa_stable.json()["cli_command"]
 
             # Stop world, then re-launch restarts single_node world and creates fresh standby run.
             assert client.post(f"/api/world-instances/{wid}/stop").status_code == 200

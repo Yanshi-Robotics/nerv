@@ -1085,16 +1085,12 @@ def imgfile(ref: str = Query(...)) -> FileResponse:
 
 
 # ---- status / config / signals ------------------------------------------------------------
-def _current_channel() -> str:
-    from .mcp_host import current_channel
-    return current_channel()
-
-
 @app.get("/api/status")
 def status() -> dict:
+    from .mcp_host import current_mode
     return {
         "version": __version__,
-        "channel": _current_channel(),
+        "mode": current_mode(),
         "nodes": len(nerv.launcher.nodes),
         "data_root": paths.DATA_ROOT,
     }

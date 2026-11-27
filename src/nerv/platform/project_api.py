@@ -10,8 +10,9 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from jsonschema.exceptions import ValidationError
 
+from .. import paths
 from .control_schemes import ensure_default_scheme, resolve_robot_actions
-from .mcp_host import current_channel
+from .mcp_host import current_mode
 from .projects import EXECUTIONS, PROJECT_TYPES, ProjectInput, ProjectService
 from .registry.compat import check as compat_check
 from .registry.schema import world_effective_max_robots, world_is_single_node
@@ -129,10 +130,10 @@ def _ensure_project_scheme(hub, projects, pid: str) -> dict:
     return updated
 
 
-def _mcp_snippet(channel: str, client_id: str, brain_id: str | None = None) -> tuple[str, dict]:
+def _mcp_snippet(client_id: str, brain_id: str | None = None) -> tuple[str, dict]:
     args = ["mcp"]
-    if channel == "preview":
-        args.extend(["--channel", "preview"])
+    if current_mode() == "dev":
+        args.extend(["--home", paths.NERV_HOME])
     if brain_id:
         args.extend(["--brain", brain_id])
     args.extend(["--client", client_id])
@@ -571,7 +572,7 @@ def router(get_hub):
         if mode not in {"attach", "world"}:
             raise HTTPException(400, "Quick-pair mode must be 'attach' or 'world'")
 
-        channel = current_channel()
+        host_mode = current_mode()
 
         if mode == "attach":
             if not payload.project_id:
@@ -586,13 +587,13 @@ def router(get_hub):
                 core.revoke(client_id)
                 raise
             brain_id = binding["brain_instance_id"]
-            cli_command, mcp_json = _mcp_snippet(channel, client_id, brain_id=brain_id)
+            cli_command, mcp_json = _mcp_snippet(client_id, brain_id=brain_id)
             return {
                 "mode": "attach",
                 "connection": paired["connection"],
                 "brain_instance_id": brain_id,
                 "project_id": payload.project_id,
-                "channel": channel,
+                "host_mode": host_mode,
                 "cli_command": cli_command,
                 "mcp_json": mcp_json,
                 "token": paired["token"],
@@ -691,14 +692,14 @@ def router(get_hub):
         }
         paired = call(core.create, payload.name, [], payload.permissions, world_grants=[grant])
         client_id = paired["connection"]["id"]
-        cli_command, mcp_json = _mcp_snippet(channel, client_id)
+        cli_command, mcp_json = _mcp_snippet(client_id)
         return {
             "mode": "world",
             "connection": paired["connection"],
             "world_instance_id": wid,
             "template_project_id": template_pid,
             "spawn_slots": slots,
-            "channel": channel,
+            "host_mode": host_mode,
             "cli_command": cli_command,
             "mcp_json": mcp_json,
             "token": paired["token"],
