@@ -365,7 +365,7 @@ export default function RobotShowroomPage({
                           <button
                             type="button"
                             className="nerv-control action action-xs"
-                            onClick={() => onNavigate("worlds")}
+                            onClick={() => onNavigate(`worlds/${encodeURIComponent(w.name)}`)}
                           >
                             {t("View world")}
                           </button>

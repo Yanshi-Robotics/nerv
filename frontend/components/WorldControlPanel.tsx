@@ -3,31 +3,20 @@ import { useEffect, useRef, useState } from "react";
 import {
   changeWorld,
   getWorldControl,
-  type PropertySchema,
   type SessionSummary,
   type WorldDescriptor,
 } from "@/lib/api";
 import { reconfigureWorld, type Project } from "@/lib/projects";
 import { localizeError } from "@/lib/workbench";
+import { resolveActiveConfiguration } from "@/lib/world-config";
 import { useI18n } from "@/lib/i18n";
 import WorldProperties from "./WorldProperties";
-
-function defaultValuesForSchema(schema: PropertySchema | undefined): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [key, field] of Object.entries(schema?.properties ?? {})) {
-    if (field.default !== undefined) out[key] = field.default;
-    else if (field.oneOf?.length) out[key] = field.oneOf[0].const;
-    else if (field.enum?.length) out[key] = field.enum[0];
-    else if (field.type === "boolean") out[key] = false;
-  }
-  return out;
-}
 
 function buildCommandDefaults(data: WorldDescriptor): Record<string, Record<string, unknown>> {
   const initialCmds: Record<string, Record<string, unknown>> = {};
   for (const cmd of data.commands ?? []) {
     if (cmd.name !== "rebuild") {
-      initialCmds[cmd.name] = defaultValuesForSchema(cmd.parameters);
+      initialCmds[cmd.name] = resolveActiveConfiguration(cmd.parameters, {});
     }
   }
   return initialCmds;
@@ -39,6 +28,8 @@ const COMMAND_LABELS: Record<string, string> = {
   set_traffic_light: "Set traffic light",
   set_junction_sign: "Set junction sign",
   set_drone_aero: "Apply Drone Aero",
+  move_prop: "Move prop",
+  randomize_props: "Randomize prop positions",
 };
 
 export default function WorldControlPanel({
@@ -81,10 +72,7 @@ export default function WorldControlPanel({
       .then((data) => {
         if (gone) return;
         setDescriptor(data);
-        setValues({
-          ...defaultValuesForSchema(data.configuration),
-          ...(data.state?.configuration ?? {}),
-        });
+        setValues(resolveActiveConfiguration(data.configuration, data.state?.configuration ?? {}));
         setCommandValues(buildCommandDefaults(data));
       })
       .catch((e) => {
@@ -102,15 +90,16 @@ export default function WorldControlPanel({
     setError("");
     setNotice("");
     try {
+      const activeValues = resolveActiveConfiguration(descriptor.configuration, values);
       if (worldInstanceId && isSingleNode) {
         // Fix C12: Use managed single-world reconfigure endpoint directly when single_node worldInstanceId is bound
-        const rebuilt = await reconfigureWorld(worldInstanceId, values);
+        const rebuilt = await reconfigureWorld(worldInstanceId, activeValues);
         const msg = t("Scene reconfigured and rebuilt in standby.");
         pendingNoticeRef.current = msg;
         setNotice(msg);
         if (rebuilt?.project) onProjectChanged?.(rebuilt.project);
       } else {
-        const result = await changeWorld(session.id, descriptor, "rebuild", values);
+        const result = await changeWorld(session.id, descriptor, "rebuild", activeValues);
         if (result.session) {
           window.dispatchEvent(
             new CustomEvent("nerv-instance-created", { detail: result.session.id }),

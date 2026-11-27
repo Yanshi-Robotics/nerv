@@ -110,7 +110,14 @@ class WorldControls:
             command = next((c for c in descriptor["commands"] if c["name"] == name), None)
             if command is None:
                 raise ValueError("World does not declare this operation")
-            validate(arguments, command["parameters"])
+            rebuild_values = None
+            if name == "rebuild":
+                spec = resolve_world_spec(self.hub, session.world)
+                if spec is None:
+                    raise ValueError(f"Unknown world {session.world!r}")
+                rebuild_values = resolve_configuration(spec.configuration, arguments)
+            else:
+                validate(arguments, command["parameters"])
             self.hub.tasks.cancel(sid, reason="World intervention", strict=True)
             self.hub.store.set_armed(sid, False)
             robot = self.hub.body_client(session.body)
@@ -120,10 +127,7 @@ class WorldControls:
             if not current():
                 raise ValueError("World change cancelled before application")
             if name == "rebuild":
-                spec = resolve_world_spec(self.hub, session.world)
-                if spec is None:
-                    raise ValueError(f"Unknown world {session.world!r}")
-                values = resolve_configuration(spec.configuration, arguments)
+                values = rebuild_values
                 if getattr(session, "project_id", ""):
                     if getattr(session, "world_instance_id", ""):
                         return ("_rebuild_single_world", session.world_instance_id, values, session.epoch)

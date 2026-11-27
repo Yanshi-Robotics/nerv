@@ -116,6 +116,7 @@ class WorldSpec(BaseModel):
     description_zh: str = ""
     highlights: list[str] = Field(default_factory=list)
     highlights_zh: list[str] = Field(default_factory=list)
+    controls_summary: list[dict] = Field(default_factory=list)
     cover: str = ""
     python: str = ""
     command: list[str] = Field(default_factory=list)

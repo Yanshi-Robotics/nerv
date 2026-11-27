@@ -104,7 +104,7 @@ Manual takeover revokes external motion control and waits for stopping to be con
 | Route | Candidate scope | Acceptance limit |
 |---|---|---|
 | SO-101 Real | Guided setup, existing calibration checks, two cameras, ACT and bounded control | Physical connection and motion are operator-run; grasping reliability is not certified |
-| SO-101 Sim | Three workbench scenes, camera observations and bounded controllers | Real ACT exports are not assumed compatible with simulation |
+| SO-101 Sim | Unified configurable `tabletop-workbench` scene (four setups, swappable rigid/compliant props, live prop adjustment), camera observations and bounded controllers | Real ACT exports are not assumed compatible with simulation |
 | G1 Sim | Managed scene and motion-policy path | Candidate 25 passed three paired apt living-room rendezvous rounds through real MCP, with six successful robot tasks. Distance tracking remains imprecise; qualification is specific to the frozen Linux CPU configuration |
 | Go2 Sim | Adapter and capability work | Motion blocked by missing complete deployment contract; no public motion claim |
 | Sim2Real / Real2Sim combinations | Reserved capability types | Not runnable in this release |

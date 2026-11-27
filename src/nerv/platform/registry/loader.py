@@ -148,7 +148,7 @@ class Registry:
                 previous = out[data["name"]].model_dump()
                 if previous.get("env"):
                     data["env"] = {**previous["env"], **(data.get("env") or {})}
-                for meta_key in ("python", "label_zh", "description", "description_zh", "highlights", "highlights_zh", "cover"):
+                for meta_key in ("python", "label_zh", "description", "description_zh", "highlights", "highlights_zh", "controls_summary", "cover"):
                     if not data.get(meta_key) and previous.get(meta_key):
                         data[meta_key] = previous[meta_key]
             spec = model(**data)
@@ -212,6 +212,24 @@ class Registry:
                 "实时实体传感器与本地硬件总线接入",
                 "上电前安全检查与操作员显式确认",
                 "单实体安全监督模式",
+            ],
+            controls_summary=[
+                {
+                    "id": "pre_power_safety",
+                    "label": "Pre-power safety checklist",
+                    "label_zh": "上电前安全检查",
+                    "description": "Verify ports, calibration, and camera streams before energizing physical actuators.",
+                    "description_zh": "在给实体电机上力前逐项确认串口、标定文件与相机视频流。",
+                    "scope": "safety",
+                },
+                {
+                    "id": "estop",
+                    "label": "Instant E-STOP & torque hold",
+                    "label_zh": "即时急停与安全保持",
+                    "description": "Cancel active runs and disarm immediately while keeping physical supervision intact.",
+                    "description_zh": "随时一键中断运行并撤防，保持现场监督安全边界。",
+                    "scope": "safety",
+                },
             ],
             supports={b.name: "" for b in real_bodies},
         )

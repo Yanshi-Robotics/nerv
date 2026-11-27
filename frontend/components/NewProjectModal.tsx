@@ -15,11 +15,14 @@ import {
   type Project,
 } from "@/lib/projects";
 import { useI18n } from "@/lib/i18n";
+import { hasConfigurableProperties, resolveActiveConfiguration } from "@/lib/world-config";
 import NavigationIcon from "./NavigationIcon";
+import WorldProperties from "./WorldProperties";
 
 export type NewProjectPreset = {
   robot?: string;
   world?: string;
+  world_configuration?: Record<string, unknown>;
 };
 
 function defaultExecutionForBody(body: BodySpec | undefined, mode: "sim" | "real"): string {
@@ -70,6 +73,7 @@ export default function NewProjectModal({
 
   const [robot, setRobot] = useState("");
   const [world, setWorld] = useState("");
+  const [worldConfig, setWorldConfig] = useState<Record<string, unknown>>({});
   const [name, setName] = useState("");
   const [nameDirty, setNameDirty] = useState(false);
   const [notes, setNotes] = useState("");
@@ -137,6 +141,22 @@ export default function NewProjectModal({
   const selectedBody = bodies.find((b) => b.name === robot);
   const selectedWorld = compatibleWorlds.find((w) => w.name === world);
   const mode: "sim" | "real" = selectedWorld?.kind === "real" ? "real" : "sim";
+  const selectedWorldSchema = selectedWorld?.configuration?.schema;
+  const worldIsConfigurable = mode === "sim" && hasConfigurableProperties(selectedWorldSchema);
+
+  // Sync initial world_configuration whenever the modal opens or selected world changes.
+  useEffect(() => {
+    if (!open || !selectedWorld || mode !== "sim" || !hasConfigurableProperties(selectedWorldSchema)) {
+      setWorldConfig({});
+      return;
+    }
+    const seed =
+      preset?.world === selectedWorld.name && preset?.world_configuration
+        ? preset.world_configuration
+        : {};
+    setWorldConfig(resolveActiveConfiguration(selectedWorldSchema, seed));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, selectedWorld?.name, preset?.world, preset?.world_configuration]);
 
   useEffect(() => {
     if (!open || nameDirty) return;
@@ -176,6 +196,10 @@ export default function NewProjectModal({
           : chosenScheme.template
         : defaultExecutionForBody(selectedBody, mode);
 
+      const activeWorldConfig = worldIsConfigurable
+        ? resolveActiveConfiguration(selectedWorldSchema, worldConfig)
+        : {};
+
       const created =
         savedProject ??
         (await projectRequest<Project>("projects", "POST", {
@@ -184,6 +208,9 @@ export default function NewProjectModal({
           robot,
           world: mode === "sim" ? selectedWorld.name : "",
           execution,
+          ...(mode === "sim" && Object.keys(activeWorldConfig).length > 0
+            ? { world_configuration: activeWorldConfig }
+            : {}),
           ...(notes.trim() ? { notes: notes.trim() } : {}),
           ...(chosenScheme ? { scheme: chosenScheme.id, scheme_revision: chosenScheme.revision } : {}),
         }));
@@ -377,6 +404,22 @@ export default function NewProjectModal({
                     </button>
                   );
                 })}
+              </div>
+            )}
+
+            {worldIsConfigurable && selectedWorldSchema && (
+              <div className="rounded-xl border border-neutral-800 bg-neutral-950/40 p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <strong className="text-xs font-semibold">{t("Initial scene setup")}</strong>
+                  <span className="text-[11px] text-neutral-400">
+                    {t("Can also be changed anytime inside Workbench → World Controls.")}
+                  </span>
+                </div>
+                <WorldProperties
+                  schema={selectedWorldSchema}
+                  values={worldConfig}
+                  onChange={setWorldConfig}
+                />
               </div>
             )}
           </section>

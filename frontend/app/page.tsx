@@ -377,11 +377,14 @@ export default function ConsoleApp() {
               />
             )}
 
-            {topSection === "worlds" && (
+            {(topSection === "worlds" || topSection.startsWith("worlds/")) && (
               <WorldsPage
                 registry={registry}
                 projects={projects}
                 worldInstances={worldInstances}
+                selectedWorldName={
+                  topSection.startsWith("worlds/") ? topSection.slice(7) : ""
+                }
                 onNewProject={openNewProjectModal}
                 onOpenProject={openProject}
                 onSelectRobot={(bodyName) => {

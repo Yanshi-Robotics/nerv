@@ -119,13 +119,13 @@ def test_all_bodies_and_worlds_have_bilingual_metadata_and_g1_profile_sha_intact
     assert hashlib.sha256(encoded).hexdigest() == expected_sha
 
     summary_worlds = {w["name"]: w for w in reg.summary()["worlds"]}
+    for retired in ("so101-hanoi-five", "so101-pick-place", "so101-sort-snacks"):
+        assert retired not in summary_worlds
     for scene_name, expected_single, expected_max, expected_multi in (
         ("city-sandbox", False, 1, False),
         ("apt", False, 4, True),
         ("house", False, 4, True),
-        ("so101-hanoi-five", True, 1, False),
-        ("so101-pick-place", True, 1, False),
-        ("so101-sort-snacks", True, 1, False),
+        ("tabletop-workbench", True, 1, False),
     ):
         w = summary_worlds[scene_name]
         assert w["single_node"] is expected_single
@@ -134,6 +134,8 @@ def test_all_bodies_and_worlds_have_bilingual_metadata_and_g1_profile_sha_intact
         assert w["cover"] == f"/worlds/{scene_name}/cover.webp"
         assert w["description"] and w["description_zh"]
         assert w["highlights"] and w["highlights_zh"]
+        assert w["controls_summary"]
+    assert summary_worlds["real-world"]["controls_summary"]
 
 
 # ---------------------------------------------------------------------------
@@ -166,9 +168,9 @@ def test_pure_python_spawns_work_with_mujoco_blocked_and_rank_unoccupied(tmp_pat
             city_presets = city_resp.json()["presets"]
             assert city_presets[0]["spawn"]["pos"] == [0.6, -1.5, 0.0]
 
-            hanoi_resp = client.get("/api/worlds/so101-hanoi-five/spawns", params={"robot": "arm-lerobot-so101"})
-            assert hanoi_resp.status_code == 200
-            assert hanoi_resp.json()["presets"][0]["spawn"]["pos"] == [0.0, 0.0, 0.0]
+            tabletop_resp = client.get("/api/worlds/tabletop-workbench/spawns", params={"robot": "arm-lerobot-so101"})
+            assert tabletop_resp.status_code == 200
+            assert tabletop_resp.json()["presets"][0]["spawn"]["pos"] == [0.0, 0.0, 0.0]
 
             # Occupy the first preset on a world instance and confirm ranking puts unoccupied first.
             projects, _ = services(hub)
@@ -556,8 +558,8 @@ def test_launch_single_node_reconfigure_lock_safe_remove_and_delete(tmp_path, mo
                     "name": "SO101 Pick",
                     "mode": "sim",
                     "robot": "arm-lerobot-so101",
-                    "world": "so101-pick-place",
-                    "world_configuration": {"snack": "soft_snack"},
+                    "world": "tabletop-workbench",
+                    "world_configuration": {"preset": "pick-place", "snack": "soft_snack"},
                 },
             ).json()
             launched = client.post(f"/api/projects/{p['id']}/launch")
@@ -569,30 +571,32 @@ def test_launch_single_node_reconfigure_lock_safe_remove_and_delete(tmp_path, mo
             # Used ensure_single_managed_world, NOT ensure_shared_world!
             assert len(calls["single_world"]) == 1
             assert len(calls["shared_world"]) == 0
-            assert calls["single_world"][0][3] == {"snack": "soft_snack"}
+            assert calls["single_world"][0][3] == {"preset": "pick-place", "snack": "soft_snack"}
             assert f"shared_world:{wid}" in hub.launcher.nodes
             assert f"world:{wid}/{rid}" in hub.launcher.nodes
             assert hub.launcher.nodes[f"world:{wid}/{rid}"].meta.get("single_node_alias") is True
 
-            # Invalid reconfiguration is rejected BEFORE stopping active run.
-            bad_rec = client.post(
-                f"/api/world-instances/{wid}/reconfigure",
-                json={"world_configuration": {"snack": "invalid_item"}},
-            )
-            assert bad_rec.status_code == 409
-            assert client.get(f"/api/projects/{p['id']}").json()["active_run"]["id"] == data["run"]["id"]
+            # Invalid reconfiguration (bad value or x-when violation) is rejected BEFORE stopping active run.
+            for bad_cfg in ({"snack": "invalid_item"}, {"preset": "hanoi-five", "snack": "cloth"}):
+                bad_rec = client.post(
+                    f"/api/world-instances/{wid}/reconfigure",
+                    json={"world_configuration": bad_cfg},
+                )
+                assert bad_rec.status_code == 409
+                assert client.get(f"/api/projects/{p['id']}").json()["active_run"]["id"] == data["run"]["id"]
 
             # Valid reconfiguration stops old run/world, updates config, restarts single_node, attaches standby run.
             rebuilt = client.post(
                 f"/api/world-instances/{wid}/reconfigure",
-                json={"world_configuration": {"snack": "cloth"}},
+                json={"world_configuration": {"preset": "pick-place", "snack": "cloth"}},
             )
             assert rebuilt.status_code == 200, rebuilt.text
             rebuilt_data = rebuilt.json()
-            assert rebuilt_data["project"]["world_configuration"] == {"snack": "cloth"}
+            expected_cfg = {"preset": "pick-place", "snack": "cloth", "table_size": "compact"}
+            assert rebuilt_data["project"]["world_configuration"] == expected_cfg
             assert rebuilt_data["run"]["id"] != data["run"]["id"]
             assert rebuilt_data["session"]["armed"] is False
-            assert calls["single_world"][-1][3] == {"snack": "cloth"}
+            assert calls["single_world"][-1][3] == expected_cfg
 
             # Verify world_controls.invoke(..., "rebuild", ...) releases projects._lock & hub._node_lock
             # before entering worlds.rebuild_single_world (Lock DAG verification!).
@@ -631,7 +635,9 @@ def test_launch_single_node_reconfigure_lock_safe_remove_and_delete(tmp_path, mo
             )
             assert wc_res["ok"] is True
             assert observed_lock_state == {"projects_lock_free": True, "node_lock_free": True}
-            assert calls["single_world"][-1][3] == {"snack": "cookie_box"}
+            assert calls["single_world"][-1][3] == {
+                "preset": "pick-place", "snack": "cookie_box", "table_size": "compact"
+            }
 
             # Cannot delete active project or active world (409).
             assert client.delete(f"/api/projects/{p['id']}").status_code == 409
@@ -949,7 +955,7 @@ def test_launcher_ensure_single_managed_world_registers_owner_and_alias(tmp_path
     monkeypatch.setattr(paths, "NERV_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(paths, "CACHE_DIR", str(tmp_path / "cache"))
     hub = Nerv(store=SessionStore(str(tmp_path / "sessions")))
-    world_spec = hub.registry.world("so101-pick-place")
+    world_spec = hub.registry.world("tabletop-workbench")
     body_spec = hub.registry.body("arm-lerobot-so101")
     spawned = []
 
@@ -972,12 +978,15 @@ def test_launcher_ensure_single_managed_world_registers_owner_and_alias(tmp_path
     )
     assert owner.name == "shared_world:world_abc"
     assert owner.meta["single_node"] is True
-    assert owner.meta["scene"] == "so101-pick-place"
+    assert owner.meta["scene"] == "tabletop-workbench"
     assert owner.meta["robot_instance_id"] == "robot_xyz"
-    assert spawned[0][3][:6] == ["-m", "nerv.world", "--world", "so101-pick-place", "--body", "arm-lerobot-so101"]
+    assert spawned[0][3][:6] == ["-m", "nerv.world", "--world", "tabletop-workbench", "--body", "arm-lerobot-so101"]
     assert "--instance-config" in spawned[0][3]
     cfg_path = Path(spawned[0][3][spawned[0][3].index("--instance-config") + 1])
-    assert json.loads(cfg_path.read_text()) == {"values": {"snack": "cloth"}}
+    assert json.loads(cfg_path.read_text()) == {
+        "values": {"preset": "pick-place", "snack": "cloth", "table_size": "compact"},
+        "body": "arm-lerobot-so101",
+    }
 
     alias = hub.launcher.nodes["world:world_abc/robot_xyz"]
     assert alias.proc is None and alias.attached is True
@@ -997,7 +1006,7 @@ def test_cli_projects_and_worlds_local_and_host_paths(tmp_path, monkeypatch, cap
     home = tmp_path / "home"
     monkeypatch.setattr(paths, "NERV_HOME", str(home))
     store = ProjectStore(home / "projects")
-    p = store.create({"name": "CLI Project", "mode": "sim", "robot": "arm-lerobot-so101", "world": "so101-hanoi-five"})
+    p = store.create({"name": "CLI Project", "mode": "sim", "robot": "arm-lerobot-so101", "world": "tabletop-workbench"})
     worlds_dir = home / "world-instances"
     worlds_dir.mkdir(parents=True, exist_ok=True)
     w_rec = {"world_instance_id": "world_cli1", "world": "apt", "status": "stopped", "roster": []}
@@ -1052,10 +1061,16 @@ def test_edge_cases_hanoi_restart_capacity_origin_and_stopped_world_cleanup(tmp_
             issues = [i["code"] for i in client.get(f"/api/projects/{sim_real['id']}").json()["readiness"]["issues"]]
             assert "world_mode_mismatch" in issues and "world_missing" not in issues
 
-            # Launch so101-hanoi-five (single_node), stop world, then re-launch cleanly!
+            # Launch tabletop-workbench with hanoi-five preset (single_node), stop world, then re-launch cleanly!
             hanoi = client.post(
                 "/api/projects",
-                json={"name": "Hanoi", "mode": "sim", "robot": "arm-lerobot-so101", "world": "so101-hanoi-five"},
+                json={
+                    "name": "Hanoi",
+                    "mode": "sim",
+                    "robot": "arm-lerobot-so101",
+                    "world": "tabletop-workbench",
+                    "world_configuration": {"preset": "hanoi-five"},
+                },
             ).json()
             r1 = client.post(f"/api/projects/{hanoi['id']}/launch")
             assert r1.status_code == 200, r1.text
@@ -1197,7 +1212,7 @@ def test_reconfigure_after_stop_run_and_toctou_epoch_guard(tmp_path, monkeypatch
             projects, _ = services(hub)
             p = client.post(
                 "/api/projects",
-                json={"name": "Pick Stopped", "mode": "sim", "robot": "arm-lerobot-so101", "world": "so101-pick-place"},
+                json={"name": "Pick Stopped", "mode": "sim", "robot": "arm-lerobot-so101", "world": "tabletop-workbench"},
             ).json()
             d1 = client.post(f"/api/projects/{p['id']}/launch").json()
             wid = d1["world_instance"]["world_instance_id"]
@@ -1207,10 +1222,12 @@ def test_reconfigure_after_stop_run_and_toctou_epoch_guard(tmp_path, monkeypatch
             assert client.post(f"/api/projects/{p['id']}/runs/{run_id}/stop").status_code == 200
             r1 = client.post(
                 f"/api/world-instances/{wid}/reconfigure",
-                json={"world_configuration": {"snack": "cloth"}},
+                json={"world_configuration": {"preset": "pick-place", "snack": "cloth"}},
             )
             assert r1.status_code == 200, r1.text
-            assert r1.json()["project"]["world_configuration"] == {"snack": "cloth"}
+            assert r1.json()["project"]["world_configuration"] == {
+                "preset": "pick-place", "snack": "cloth", "table_size": "compact"
+            }
 
             # Simulate health state unknown before reconfigure -> must still succeed!
             wrec = projects.worlds.get(wid)
@@ -1218,10 +1235,12 @@ def test_reconfigure_after_stop_run_and_toctou_epoch_guard(tmp_path, monkeypatch
             projects.worlds.save(wrec)
             r2 = client.post(
                 f"/api/world-instances/{wid}/reconfigure",
-                json={"world_configuration": {"snack": "drink_can"}},
+                json={"world_configuration": {"preset": "pick-place", "snack": "drink_can"}},
             )
             assert r2.status_code == 200, r2.text
-            assert r2.json()["project"]["world_configuration"] == {"snack": "drink_can"}
+            assert r2.json()["project"]["world_configuration"] == {
+                "preset": "pick-place", "snack": "drink_can", "table_size": "compact"
+            }
 
             # Direct TOCTOU guards on rebuild_single_world: stale expected_epoch or cancelled current() fail closed.
             with pytest.raises(ValueError, match="changed"):
@@ -1268,7 +1287,7 @@ def test_concurrent_reconfigure_and_health_check_no_deadlock(tmp_path, monkeypat
             projects, _ = services(hub)
             p = client.post(
                 "/api/projects",
-                json={"name": "Concurrent SO101", "mode": "sim", "robot": "arm-lerobot-so101", "world": "so101-pick-place"},
+                json={"name": "Concurrent SO101", "mode": "sim", "robot": "arm-lerobot-so101", "world": "tabletop-workbench"},
             ).json()
             wid = client.post(f"/api/projects/{p['id']}/launch").json()["world_instance"]["world_instance_id"]
             errors = []
@@ -1303,7 +1322,7 @@ def test_concurrent_reconfigure_and_health_check_no_deadlock(tmp_path, monkeypat
 
 
 def test_live_single_node_launch_reconfigure_and_clean_teardown(tmp_path, monkeypatch):
-    """Real multiprocess E2E: spawns actual mujoco_node.py + BuiltinRuntime (ArmBody) for so101-pick-place."""
+    """Real multiprocess E2E: spawns actual mujoco_node.py + BuiltinRuntime (ArmBody) for tabletop-workbench."""
     monkeypatch.setattr(paths, "NERV_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(paths, "CACHE_DIR", str(tmp_path / "cache"))
     hub = Nerv(store=SessionStore(str(tmp_path / "sessions")))
@@ -1317,8 +1336,8 @@ def test_live_single_node_launch_reconfigure_and_clean_teardown(tmp_path, monkey
                     "name": "Live E2E SO101",
                     "mode": "sim",
                     "robot": "arm-lerobot-so101",
-                    "world": "so101-pick-place",
-                    "world_configuration": {"snack": "soft_snack"},
+                    "world": "tabletop-workbench",
+                    "world_configuration": {"preset": "pick-place", "snack": "soft_snack"},
                 },
             ).json()
             launched = client.post(f"/api/projects/{p['id']}/launch")
@@ -1336,28 +1355,70 @@ def test_live_single_node_launch_reconfigure_and_clean_teardown(tmp_path, monkey
 
             caps = hub.world_controls.capabilities(sid1)
             cmd_names = [c["name"] for c in caps["commands"]]
-            assert "reset" in cmd_names and "rebuild" in cmd_names
+            assert {"reset", "move_prop", "randomize_props", "rebuild"} <= set(cmd_names)
+
+            # Live Tier 1 prop move & randomize without restarting the simulation!
+            moved = hub.world_controls.invoke(
+                sid1, "move_prop", {"prop": "snack", "dx_cm": 2.0, "dy_cm": -1.0, "yaw_deg": 20.0},
+                instance_id=ep1, revision=caps["revision"],
+            )
+            assert moved["ok"] is True and moved["instance_id"] == ep1
+            rand_res = hub.world_controls.invoke(
+                sid1, "randomize_props", {"radius_cm": 3.0, "seed": 11},
+                instance_id=ep1, revision=moved["revision"],
+            )
+            assert rand_res["ok"] is True and "snack" in rand_res["props"]
+
+            # Cross-preset x-when violation rejected with HTTP 409 before stopping the running world.
+            bad = client.post(
+                f"/api/world-instances/{wid}/reconfigure",
+                json={"world_configuration": {"preset": "hanoi-five", "snack": "cloth"}},
+            )
+            assert bad.status_code == 409
 
             projects, _ = services(hub)
             assert projects.worlds.check_health(force=True) == []
             assert projects.worlds.get(wid)["health"]["state"] == "healthy"
 
+            # Reconfigure pick-place -> sort-snacks (with cloth chips + large table)
             rebuilt = client.post(
                 f"/api/world-instances/{wid}/reconfigure",
-                json={"world_configuration": {"snack": "cloth"}},
+                json={"world_configuration": {"preset": "sort-snacks", "chips": "cloth", "table_size": "large"}},
             )
             assert rebuilt.status_code == 200, rebuilt.text
             ep2 = rebuilt.json()["session"]["epoch"]
             sid2 = rebuilt.json()["session"]["id"]
             assert ep2 != ep1
-            assert rebuilt.json()["project"]["world_configuration"] == {"snack": "cloth"}
+            assert rebuilt.json()["project"]["world_configuration"] == {
+                "preset": "sort-snacks",
+                "chips": "cloth",
+                "cookies": "cookie_box",
+                "drink": "drink_can",
+                "table_size": "large",
+            }
 
+            # Reconfigure sort-snacks -> hanoi-five via WorldControls rebuild
             caps2 = hub.world_controls.capabilities(sid2)
             wc_res = hub.world_controls.invoke(
-                sid2, "rebuild", {"snack": "cookie_box"}, instance_id=ep2, revision=caps2["revision"]
+                sid2, "rebuild", {"preset": "hanoi-five"}, instance_id=ep2, revision=caps2["revision"]
             )
             assert wc_res["ok"] is True
-            assert wc_res["session"]["epoch"] != ep2
+            ep3 = wc_res["session"]["epoch"]
+            sid3 = wc_res["session"]["id"]
+            assert ep3 != ep2
+            caps3 = hub.world_controls.capabilities(sid3)
+            cmd3 = {c["name"] for c in caps3["commands"]}
+            assert "move_prop" in cmd3 and "randomize_props" not in cmd3
+
+            # Reconfigure hanoi-five -> empty
+            rebuilt_empty = client.post(
+                f"/api/world-instances/{wid}/reconfigure",
+                json={"world_configuration": {"preset": "empty"}},
+            )
+            assert rebuilt_empty.status_code == 200, rebuilt_empty.text
+            sid4 = rebuilt_empty.json()["session"]["id"]
+            cmd4 = {c["name"] for c in hub.world_controls.capabilities(sid4)["commands"]}
+            assert "move_prop" not in cmd4 and "randomize_props" not in cmd4
 
             assert client.post(f"/api/world-instances/{wid}/stop").status_code == 200
             assert not hub.launcher.nodes

@@ -604,12 +604,69 @@ html:not([data-theme="light"]) .console-brand img { filter: invert(1); }
 }
 .world-gallery-card-real { border-color: var(--state-real-border); }
 .world-gallery-cover { position: relative; aspect-ratio: 16 / 10; width: 100%; overflow: hidden; background: var(--color-neutral-900); }
-.world-gallery-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.world-gallery-cover-btn { display: block; border: 0; padding: 0; text-align: left; cursor: pointer; }
+.world-gallery-cover img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 180ms ease; }
+.world-gallery-cover-btn:hover img { transform: scale(1.02); }
 .world-gallery-badges { position: absolute; top: 12px; left: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
 .world-gallery-body { padding: 20px; display: flex; flex-direction: column; gap: 14px; flex: 1; }
 .world-highlights { list-style: disc; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--color-neutral-300); }
 .robot-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--color-neutral-700); background: var(--color-neutral-900); font-size: 12px; }
 .robot-chip-img { width: 20px; height: 20px; object-fit: contain; }
+
+/* World Detail View (#worlds/<name>) */
+.world-detail-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid var(--color-neutral-800);
+  background: var(--surface-card);
+}
+.world-detail-cover {
+  position: relative;
+  min-height: 260px;
+  aspect-ratio: 16 / 10;
+  width: 100%;
+  overflow: hidden;
+  background: var(--color-neutral-900);
+}
+.world-detail-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.world-detail-hero-body {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  justify-content: center;
+}
+.world-variant-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.world-variant-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid var(--color-neutral-800);
+  background: var(--surface-card);
+}
+.world-variant-cover {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  overflow: hidden;
+  background: var(--color-neutral-900);
+}
+.world-variant-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.world-variant-badge { position: absolute; top: 10px; left: 10px; }
+.world-variant-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
 
 /* Modals (NewProjectModal, AgentPairModal, Empty World, Add Project, 3D Map) */
 .nerv-modal-backdrop {
@@ -1541,6 +1598,8 @@ html:not([data-theme="light"]) .console-brand img { filter: invert(1); }
   .showroom-roster-item { min-width: 220px; }
   .showroom-inspector { border-left: 0; border-top: 1px solid var(--color-neutral-800); }
   .world-gallery-grid { grid-template-columns: 1fr; }
+  .world-detail-hero { grid-template-columns: 1fr; }
+  .world-variant-grid { grid-template-columns: 1fr; }
   .picker-grid-worlds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 900px) {
