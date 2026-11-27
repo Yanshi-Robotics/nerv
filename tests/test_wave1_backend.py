@@ -995,6 +995,48 @@ def test_launcher_ensure_single_managed_world_registers_owner_and_alias(tmp_path
     assert alias.meta["robot_profile"] == "arm-lerobot-so101"
 
 
+def test_launcher_free_port_recovers_time_wait_without_stealing_active_listener(tmp_path, monkeypatch):
+    import os
+    import socket
+    from nerv import config as nerv_config
+
+    if os.name != "posix":
+        pytest.skip("POSIX SO_REUSEADDR semantics only")
+
+    monkeypatch.setattr(paths, "NERV_HOME", str(tmp_path / "home"))
+    hub = Nerv(store=SessionStore(str(tmp_path / "sessions")))
+
+    # Create a real active LISTEN socket on one port and a real TIME-WAIT socket on another.
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    listen_port = listener.getsockname()[1]
+
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+    tw_port = srv.getsockname()[1]
+    cli = socket.create_connection(("127.0.0.1", tw_port))
+    acc, _ = srv.accept()
+    acc.close()
+    srv.close()
+    cli.close()
+
+    try:
+        # Pool containing only the active listener must still fail closed.
+        monkeypatch.setattr(nerv_config, "port_pool", lambda: (listen_port, listen_port))
+        with pytest.raises(RuntimeError, match="no free port"):
+            hub.launcher._free_port()
+
+        # Pool containing only the TIME-WAIT port recovers cleanly in Pass 2.
+        monkeypatch.setattr(nerv_config, "port_pool", lambda: (tw_port, tw_port))
+        assert hub.launcher._free_port() == tw_port
+    finally:
+        listener.close()
+
+
 # ---------------------------------------------------------------------------
 # 7. CLI: nerv projects list, nerv worlds list, nerv worlds stop <wid>
 # ---------------------------------------------------------------------------

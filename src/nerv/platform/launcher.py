@@ -116,15 +116,23 @@ class Launcher:
                         used.add(int(u.rsplit(":", 1)[1].rstrip("/")))
                     except ValueError:
                         pass
-        for p in range(lo, hi + 1):
-            if p in used:
-                continue
-            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-                try:
-                    s.bind((config.NODE_BIND_HOST, p))
-                except OSError:
+        # Pass 1 prefers completely idle ports (no TIME-WAIT). On POSIX, if rapid
+        # world rebuilds exhaust the 20-port pool with TIME-WAIT sockets, Pass 2
+        # probes with SO_REUSEADDR (which still rejects active LISTEN sockets on POSIX
+        # and matches how uvicorn and libzmq bind).
+        passes = (False, True) if os.name == "posix" else (False,)
+        for reuse in passes:
+            for p in range(lo, hi + 1):
+                if p in used:
                     continue
-            return p
+                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                    if reuse:
+                        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                    try:
+                        s.bind((config.NODE_BIND_HOST, p))
+                    except OSError:
+                        continue
+                return p
         raise RuntimeError(f"no free port in NERV_NODE_PORTS={config.NODE_PORTS}")
 
     # -- spawning ---------------------------------------------------------------------------
