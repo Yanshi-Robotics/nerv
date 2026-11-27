@@ -1,10 +1,16 @@
 import hashlib
 import json
+from pathlib import Path
+import sys
 import zipfile
 
 import pytest
 
-from nerv.build_assets import hydrate
+_ROOT = str(Path(__file__).resolve().parents[1])
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+
+from scripts.release.assets import hydrate
 
 
 def package(path, name='decor/mesh.obj', payload=b'mesh bytes', checksum=None):

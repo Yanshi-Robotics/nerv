@@ -137,7 +137,7 @@ export default function SettingsPage({
   session,
   bodyNode,
   version,
-  channel,
+  hostMode,
   versionError,
   navigate,
   onChanged,
@@ -147,7 +147,7 @@ export default function SettingsPage({
   session: SessionSummary | null;
   bodyNode: NodeInfo | null;
   version: string;
-  channel: string;
+  hostMode: "dev" | "release";
   versionError: boolean;
   navigate: (r: string) => void;
   onChanged: () => void;
@@ -281,14 +281,8 @@ export default function SettingsPage({
                     <strong className="text-xl">
                       {version ? `NERV ${version}` : t(versionError ? "Unable to read version." : "Loading version…")}
                     </strong>
-                    {channel && (
-                      <span
-                        className={`state-pill ${
-                          channel === "preview" ? "state-pill-warn" : "state-pill-live"
-                        }`}
-                      >
-                        {channel}
-                      </span>
+                    {hostMode === "dev" && (
+                      <span className="state-pill state-pill-warn">dev</span>
                     )}
                   </div>
                   <p className="muted text-xs mt-1">

@@ -156,7 +156,7 @@ export default function AgentPairModal({
         result.project_id ? `project_id=${result.project_id}` : "",
         result.world_instance_id ? `world_instance_id=${result.world_instance_id}` : "",
         result.template_project_id ? `template_project_id=${result.template_project_id}` : "",
-        `channel=${result.channel}`,
+        result.host_mode === "dev" ? "mode=dev" : "",
       ]
         .filter(Boolean)
         .join("\n")
@@ -327,7 +327,8 @@ export default function AgentPairModal({
               <div className="state-banner state-banner-live text-sm">
                 <strong>{t("Agent paired and ready")}</strong> ·{" "}
                 <span className="muted">
-                  {result.connection.name} ({result.channel})
+                  {result.connection.name}
+                  {result.host_mode === "dev" ? " (dev)" : ""}
                 </span>
               </div>
 
@@ -430,7 +431,7 @@ export default function AgentPairModal({
 
               <p className="muted text-xs">
                 {t(
-                  "NERV saved the local bearer credential for `nerv mcp`. Run the bridge in the same NERV channel.",
+                  "NERV saved the local bearer credential for `nerv mcp`. Run the bridge while this NERV Host is running.",
                 )}
               </p>
             </div>

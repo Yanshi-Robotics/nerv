@@ -21,16 +21,7 @@ def storage_root(data_home=None):
     explicit = os.environ.get('NERV_STORAGE_HOME')
     if explicit:
         return Path(explicit).expanduser().resolve()
-    if data.name == 'preview' and data.parent.name == 'profiles':
-        return data.parent.parent
     return data
-
-
-def channel_home(channel, root=None):
-    if channel not in ('stable', 'preview'):
-        raise ValueError('Unknown NERV channel')
-    base = Path(root) if root else storage_root()
-    return base if channel == 'stable' else base / 'profiles' / 'preview'
 
 
 def fingerprint(value):
@@ -251,8 +242,7 @@ def environments(root=None):
             if record.get('snapshot'):
                 pointers(record['snapshot'], channel, True, interrupted or pointer.name == 'update-pending.json')
 
-    for channel in ('stable', 'preview'):
-        pointers(channel_home(channel, base), channel)
+    pointers(base, 'installed')
     for extra in os.environ.get('NERV_REGISTRY_PATHS', '').split(os.pathsep):
         if extra.strip():
             registry(extra, 'external-registry')
@@ -267,8 +257,6 @@ def environments(root=None):
                 collect(value.strip(), 'build-python-dependency')
     rows = []
     receipts = set((base / 'envs').glob('*/*/nerv-install.json'))
-    # Pre-unification preview environments remain visible until explicitly migrated.
-    receipts.update((channel_home('preview', base) / 'envs').glob('*/*/nerv-install.json'))
     linked = {receipt.parent.resolve() for receipt in receipts
               if receipt.is_symlink() or receipt.parent.absolute() != receipt.parent.resolve()}
     seen_directories = set()

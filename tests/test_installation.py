@@ -77,16 +77,16 @@ def test_rollback_refuses_active_server(tmp_path, monkeypatch):
             i.rollback()
 
 
-def test_preview_rollback_refuses_shared_install_transaction(tmp_path, monkeypatch):
+def test_shared_storage_rollback_refuses_shared_install_transaction(tmp_path, monkeypatch):
     from filelock import FileLock, Timeout
-    preview = tmp_path / 'profiles/preview'
-    preview.mkdir(parents=True)
-    monkeypatch.setenv('NERV_HOME', str(preview))
-    monkeypatch.delenv('NERV_STORAGE_HOME', raising=False)
+    custom_home = tmp_path / 'custom-home'
+    custom_home.mkdir(parents=True)
+    monkeypatch.setenv('NERV_HOME', str(custom_home))
+    monkeypatch.setenv('NERV_STORAGE_HOME', str(tmp_path))
     with FileLock(tmp_path / 'installation-process.lock'):
         with pytest.raises(Timeout):
             i.rollback()
-    assert not (preview / 'installation-process.lock').exists()
+    assert not (custom_home / 'installation-process.lock').exists()
 
 
 def test_rollback_restores_release_and_keeps_user_data(tmp_path, monkeypatch):
@@ -273,13 +273,14 @@ def test_component_identity_reuses_environment_across_channels_and_release_label
     count = len(commands)
     value['version'] = 'another-ui-release'
     i.write_json(manifest, value)
-    monkeypatch.setenv('NERV_HOME', str(root / 'profiles/preview'))
+    monkeypatch.setenv('NERV_STORAGE_HOME', str(root))
+    monkeypatch.setenv('NERV_HOME', str(root / 'second-home'))
     reused = i.install('fixture', manifest=manifest)
     assert reused['python'] == original['python']
     assert len(commands) == count
     assert len(list((root / 'envs/fixture').iterdir())) == 1
     assert (root / 'runtimes/fixture.json').exists()
-    assert (root / 'profiles/preview/runtimes/fixture.json').exists()
+    assert (root / 'second-home/runtimes/fixture.json').exists()
 
 
 def test_archive_update_changes_resources_without_reinstalling_python(tmp_path, monkeypatch):

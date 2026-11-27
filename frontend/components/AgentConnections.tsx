@@ -15,11 +15,9 @@ import AgentPairModal from "./AgentPairModal";
 export default function AgentConnections({
   projects,
   registry,
-  channel = "stable",
 }: {
   projects: Project[];
   registry: Registry | null;
-  channel?: string;
 }) {
   const { t } = useI18n();
   const [items, setItems] = useState<AgentConnection[]>([]);
@@ -44,8 +42,6 @@ export default function AgentConnections({
     refresh().catch((e) => setError((e as Error).message));
   }, []);
 
-  const channelFlag = channel === "preview" ? "--channel preview " : "";
-
   function brainIdFor(item: AgentConnection, pid: string): string {
     if (bindings[`${item.id}:${pid}`]) return bindings[`${item.id}:${pid}`];
     if (bindings[pid]) return bindings[pid];
@@ -61,14 +57,14 @@ export default function AgentConnections({
 
   function mcpCommandFor(item: AgentConnection): string {
     if (item.world_grants?.length) {
-      return `nerv mcp ${channelFlag}--client ${item.id}`;
+      return `nerv mcp --client ${item.id}`;
     }
     const firstPid = item.projects[0];
     const knownBrain = firstPid ? brainIdFor(item, firstPid) : "";
     if (knownBrain) {
-      return `nerv mcp ${channelFlag}--brain ${knownBrain} --client ${item.id}`;
+      return `nerv mcp --brain ${knownBrain} --client ${item.id}`;
     }
-    return `nerv mcp ${channelFlag}--client ${item.id}`;
+    return `nerv mcp --client ${item.id}`;
   }
 
   async function copy(id: string, text: string) {

@@ -51,7 +51,6 @@ export default function WorkbenchInspector({
   control,
   pairedAgents,
   percState,
-  channel,
   modeBusy,
   onChangeControlMode,
   onHandToAgent,
@@ -79,7 +78,6 @@ export default function WorkbenchInspector({
   control: ControlState | null;
   pairedAgents: AgentConnection[];
   percState?: Record<string, unknown> | null;
-  channel: string;
   modeBusy: boolean;
   onChangeControlMode: (mode: ControlMode, agentId?: string) => Promise<void>;
   onHandToAgent: (agentId: string) => Promise<void>;
@@ -188,16 +186,15 @@ export default function WorkbenchInspector({
   );
 
   function mcpCommandFor(agent: AgentConnection): string {
-    const channelFlag = channel === "preview" ? "--channel preview " : "";
     const brainId =
       project.active_run?.brain_instance_id || project.resource?.brain_instance_id || "";
     if (agent.world_grants?.length && !agent.projects.includes(project.id)) {
-      return `nerv mcp ${channelFlag}--client ${agent.id}`;
+      return `nerv mcp --client ${agent.id}`;
     }
     if (brainId) {
-      return `nerv mcp ${channelFlag}--brain ${brainId} --client ${agent.id}`;
+      return `nerv mcp --brain ${brainId} --client ${agent.id}`;
     }
-    return `nerv mcp ${channelFlag}--client ${agent.id}`;
+    return `nerv mcp --client ${agent.id}`;
   }
 
   async function copyMcpCommand(agent: AgentConnection) {

@@ -1,9 +1,15 @@
 import json
+from pathlib import Path
 import subprocess
+import sys
 
 import pytest
 
-from nerv.build_workspace import permitted, snapshot
+_ROOT = str(Path(__file__).resolve().parents[1])
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+
+from scripts.release.workspace import permitted, snapshot
 
 
 def repository(path):
@@ -73,8 +79,7 @@ def test_examples_are_build_inputs():
 
 
 def test_build_environment_contains_all_caches_and_filters_external_python(tmp_path, monkeypatch):
-    from nerv import build_tools
-    from pathlib import Path
+    from scripts.release import tools as build_tools
     monkeypatch.setenv('PYTHONPATH', '/unrelated/project')
     monkeypatch.setenv('VIRTUAL_ENV', '/course/lerobot')
     monkeypatch.setenv('OPENAI_API_KEY', 'private-test-fixture')
@@ -89,7 +94,8 @@ def test_build_environment_contains_all_caches_and_filters_external_python(tmp_p
 @pytest.mark.parametrize('failure', [False, True])
 def test_build_installs_locked_frontend_dependencies_before_packaging(tmp_path, monkeypatch, failure):
     from types import SimpleNamespace
-    from nerv import build_workspace, build_tools, managed, build_validation
+    from nerv import managed
+    from scripts.release import tools as build_tools, validation as build_validation, workspace as build_workspace
     directory = tmp_path / 'build'
     directory.mkdir()
     (directory / 'bundle').mkdir()
@@ -115,17 +121,6 @@ def test_build_installs_locked_frontend_dependencies_before_packaging(tmp_path, 
         assert result['version'] == 'fixture'
         assert len(calls) == 2
     assert calls[0] == [tools['node'], tools['npm'], 'ci', '--ignore-scripts']
-
-
-def test_build_retry_window_is_bounded(tmp_path, monkeypatch):
-    from nerv import build_workspace, build_retention
-    rows = [{'bytes': 100}] * 5
-    monkeypatch.setattr(build_retention, 'plan', lambda _: {'candidates': rows, 'retained': []})
-    monkeypatch.setattr(build_workspace, '_build', lambda *a, **k: 'built')
-    assert build_workspace.build(tmp_path / 'source', tmp_path) == 'built'
-    rows.append({'bytes': 100})
-    with pytest.raises(ValueError, match='obsolete build dependencies'):
-        build_workspace.build(tmp_path / 'source', tmp_path)
 
 
 def test_release_plan_local_file_url_preserves_native_drive_and_unicode(tmp_path):

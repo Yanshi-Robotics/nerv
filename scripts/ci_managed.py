@@ -39,8 +39,9 @@ def main():
         subprocess.run([str(python), str(Path(__file__).resolve()), '--worker', '--root', str(root)], env=env, check=True)
         return
     os.environ.update(env)
+    sys.path.insert(0, str(source))
     sys.path.insert(0, str(source / 'src'))
-    from nerv.build_workspace import build
+    from scripts.release.workspace import build
     try:
         result = build(source, root, validate=True, smoke=True)
     except BaseException:

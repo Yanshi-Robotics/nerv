@@ -6,9 +6,9 @@ import json
 from pathlib import Path
 import zipfile
 
-from .asset_store import relative
-from .install_downloads import download_all
-from .install_system import DEFAULTS
+from nerv.asset_store import relative
+from nerv.install_downloads import download_all
+from nerv.install_system import DEFAULTS
 
 
 def hydrate(archive, destination):

@@ -194,7 +194,7 @@ export type QuickPairResult = {
   world_instance_id?: string;
   template_project_id?: string;
   spawn_slots?: SpawnPose[];
-  channel: string;
+  host_mode?: "dev" | "release";
   cli_command: string;
   mcp_json: Record<string, unknown>;
   token: string;

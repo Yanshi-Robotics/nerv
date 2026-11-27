@@ -45,13 +45,13 @@ def test_new_lease_invalidates_cleanup_confirmation(tmp_path):
     assert directory.exists()
 
 
-def test_config_and_cross_channel_rollback_are_protected(tmp_path):
+def test_config_and_rollback_are_protected(tmp_path):
     device, record = environment(tmp_path, 'device')
     previous, old = environment(tmp_path, 'previous')
     config = tmp_path / 'bodies/robot/body.yaml'
     config.parent.mkdir(parents=True)
     config.write_text(json.dumps({'buses': {'real': {'python': record['python']}}}))
-    atomic_json(tmp_path / 'profiles/preview/previous.json', old)
+    atomic_json(tmp_path / 'previous.json', old)
     report = prune(tmp_path)
     assert report['candidates'] == []
     assert {r['path'] for r in report['retained']} == {str(device), str(previous)}
@@ -121,7 +121,7 @@ def test_nested_snapshot_configs_commands_and_extra_registry(tmp_path, monkeypat
     monkeypatch.setenv('NERV_REGISTRY_PATHS', str(custom))
     report = prune(tmp_path)
     assert not report['candidates']
-    assert {reason for row in report['retained'] for reason in row['reasons']} == {'stable:rollback', 'external-registry'}
+    assert {reason for row in report['retained'] for reason in row['reasons']} == {'installed:rollback', 'external-registry'}
 
 
 def test_missing_snapshot_blocks_cleanup(tmp_path):

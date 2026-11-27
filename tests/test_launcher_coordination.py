@@ -101,10 +101,10 @@ def test_dead_child_cannot_be_replaced_by_foreign_health(launchers, monkeypatch)
         launcher._wait_health(handle)
 
 
-def test_coordination_path_is_independent_of_channel_home(monkeypatch):
+def test_coordination_path_is_independent_of_nerv_home(monkeypatch):
     before = node_coordination_dir()
-    monkeypatch.setenv('NERV_HOME', '/different/channel')
-    monkeypatch.setattr(paths, 'NERV_HOME', '/another/channel')
+    monkeypatch.setenv('NERV_HOME', '/different/home')
+    monkeypatch.setattr(paths, 'NERV_HOME', '/another/home')
     assert node_coordination_dir() == before
 
 

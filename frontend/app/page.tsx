@@ -54,7 +54,7 @@ export default function ConsoleApp() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [worldInstances, setWorldInstances] = useState<WorldInstance[]>([]);
   const [version, setVersion] = useState("");
-  const [channel, setChannel] = useState("stable");
+  const [hostMode, setHostMode] = useState<"dev" | "release">("release");
   const [versionError, setVersionError] = useState(false);
   const [error, setError] = useState("");
 
@@ -133,7 +133,7 @@ export default function ConsoleApp() {
       .then((st) => {
         if (st.version) setVersion(st.version);
         else setVersionError(true);
-        if (st.channel) setChannel(st.channel);
+        if (st.mode) setHostMode(st.mode);
       })
       .catch(() => setVersionError(true));
     const timer = setInterval(refresh, POLL_NODES_MS);
@@ -237,7 +237,6 @@ export default function ConsoleApp() {
           registry={registry}
           projects={projects}
           worldInstances={worldInstances}
-          channel={channel}
           refresh={refresh}
           onConsole={() => navigate("projects")}
           onNavigate={navigate}
@@ -274,9 +273,9 @@ export default function ConsoleApp() {
             >
               <img src="/brand/nerv-mark-dark.png" alt="" />
               <span>NERV</span>
-              {channel === "preview" && (
+              {hostMode === "dev" && (
                 <span className="state-pill state-pill-warn text-[10px] tracking-normal">
-                  preview
+                  dev
                 </span>
               )}
             </button>
@@ -400,7 +399,6 @@ export default function ConsoleApp() {
               <AgentConnections
                 projects={projects}
                 registry={registry}
-                channel={channel}
               />
             )}
 
@@ -419,7 +417,7 @@ export default function ConsoleApp() {
                 session={activeSession}
                 bodyNode={activeBodyNode}
                 version={version}
-                channel={channel}
+                hostMode={hostMode}
                 versionError={versionError}
                 navigate={navigate}
                 onChanged={refresh}

@@ -56,7 +56,6 @@ export default function Workbench({
   registry,
   projects,
   worldInstances,
-  channel,
   refresh,
   onConsole,
   onNavigate,
@@ -71,7 +70,6 @@ export default function Workbench({
   registry: Registry | null;
   projects: Project[];
   worldInstances: WorldInstance[];
-  channel: string;
   refresh: () => void;
   onConsole: () => void;
   onNavigate: (route: string) => void;
@@ -1043,7 +1041,6 @@ export default function Workbench({
             control={control}
             pairedAgents={pairedAgents}
             percState={perc?.state}
-            channel={channel}
             modeBusy={modeBusy}
             onChangeControlMode={handleChangeControlMode}
             onHandToAgent={handleHandToAgent}

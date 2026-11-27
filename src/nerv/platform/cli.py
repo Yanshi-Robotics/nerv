@@ -36,11 +36,15 @@ def cmd_registry(a) -> int:
 
 
 def cmd_doctor(a) -> int:
+    from pathlib import Path
     from .registry import Registry
     print(f"nerv {__version__}")
     print(f"data root      {paths.DATA_ROOT}")
     print(f".env           {paths.ENV_FILE} {'(present)' if os.path.isfile(paths.ENV_FILE) else '(missing)'}")
     print(f"node ports     {config.NODE_PORTS}")
+    legacy_preview = Path.home() / ".nerv" / "profiles" / "preview"
+    if legacy_preview.exists():
+        print(f"legacy preview {legacy_preview} (untouched — removed in 0.9.9; review or migrate manually)")
     print("Runtime dependencies are checked in their selected interpreter with nerv-runtime check.")
     reg = Registry()
     for w in reg.worlds.values():
@@ -55,7 +59,7 @@ def cmd_doctor(a) -> int:
 
 def cmd_mcp(a) -> int:
     from .mcp_host import main
-    return main(a.channel, a.client, a.brain)
+    return main(client_id=a.client, brain_id=a.brain, root=a.home, channel=a.channel)
 
 
 def cmd_serve(a) -> int:
@@ -142,12 +146,11 @@ def cmd_session(a) -> int:
     return 2
 
 
-def _cli_home(channel: str | None = None):
+def _cli_home(home: str | None = None):
     from pathlib import Path
-    if not channel:
-        return Path(paths.NERV_HOME)
-    from ..managed import channel_home, storage_root
-    return channel_home(channel, storage_root(paths.NERV_HOME))
+    if home:
+        return Path(home).expanduser().resolve()
+    return Path(paths.NERV_HOME)
 
 
 def _running_host_url(home) -> str | None:
@@ -171,7 +174,7 @@ def _running_host_url(home) -> str | None:
 def cmd_projects(a) -> int:
     import httpx
     from .projects import ProjectStore
-    home = _cli_home(getattr(a, "channel", None))
+    home = _cli_home(getattr(a, "home", None))
     if a.action == "list":
         host_url = _running_host_url(home)
         if host_url:
@@ -191,7 +194,7 @@ def cmd_projects(a) -> int:
 def cmd_worlds(a) -> int:
     import httpx
     from .projects import _id
-    home = _cli_home(getattr(a, "channel", None))
+    home = _cli_home(getattr(a, "home", None))
     worlds_dir = home / "world-instances"
     if a.action == "list":
         host_url = _running_host_url(home)
@@ -372,72 +375,6 @@ def cmd_environments(a):
         return 1
 
 
-def cmd_preview(a):
-    from pathlib import Path
-    import subprocess
-    from ..managed import channel_home, storage_root
-    root = storage_root()
-    home = channel_home('preview', root)
-    if a.arguments and a.arguments[0] == 'builds':
-        parser = argparse.ArgumentParser(prog='nerv preview builds')
-        parser.add_argument('--confirmation', help='compact the exact reviewed build plan')
-        args = parser.parse_args(a.arguments[1:])
-        from ..build_retention import compact
-        try:
-            print(json.dumps(compact(root, args.confirmation), indent=2))
-            return 0
-        except (ValueError, OSError) as error:
-            print(str(error), file=sys.stderr)
-            return 1
-    if a.arguments and a.arguments[0] == 'build':
-        parser = argparse.ArgumentParser(prog='nerv preview build')
-        parser.add_argument('--source', required=True)
-        args = parser.parse_args(a.arguments[1:])
-        from ..build_workspace import build
-        try:
-            result = build(args.source, root)
-            print(json.dumps({key: result[key] for key in ('state', 'version', 'bundle', 'source_fingerprint')}, indent=2))
-            return 0
-        except (ValueError, OSError, subprocess.SubprocessError) as error:
-            print(str(error), file=sys.stderr)
-            return 1
-    rest = list(a.arguments)
-    if not rest:
-        rest = ['serve', '--port', '8100']
-    if rest[0] == 'update' and '--manifest' not in rest:
-        if '--bundle' not in rest:
-            print('No public preview feed is configured. Use nerv preview update --bundle DIRECTORY.', file=sys.stderr)
-            return 1
-        index = rest.index('--bundle')
-        if len(rest) <= index + 1:
-            return 2
-        rest = [*rest[:index], '--manifest', str(Path(rest[index + 1]).absolute() / 'release.json'), *rest[index + 2:]]
-    if rest[0] not in ('serve', 'update', 'rollback'):
-        print('Unknown preview operation.', file=sys.stderr)
-        return 2
-    if (home / 'update-pending.json').exists() and rest[0] != 'rollback':
-        print('A preview update was interrupted. Run nerv preview rollback.', file=sys.stderr)
-        return 1
-    record = home / 'active.json'
-    if record.is_file():
-        python = Path(json.loads(record.read_text())['python']).absolute()
-    elif rest[0] in ('update', 'rollback'):
-        # The installed host can initialize an empty preview data directory.
-        python = Path(sys.executable).absolute()
-    else:
-        print('Install a preview bundle with nerv preview update --bundle DIRECTORY.', file=sys.stderr)
-        return 1
-    if not python.is_file() or not python.parent.parent.resolve().is_relative_to(root):
-        print('Preview operations require an installed, managed NERV interpreter.', file=sys.stderr)
-        return 1
-    home.mkdir(parents=True, exist_ok=True)
-    env = {k: v for k, v in os.environ.items() if k not in ('PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV')}
-    env.update(NERV_HOME=str(home), NERV_STORAGE_HOME=str(root), NERV_CHANNEL='preview')
-    from ..managed import run
-    return run(root, [python.parent.parent], [str(python), '-I', '-m', 'nerv.platform.cli', *rest],
-               env=env, cwd=home).returncode
-
-
 def cmd_install_system(args):
     from .. import installation, install_system
     from .module_jobs import system_description
@@ -490,7 +427,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--version", action="version", version=f"nerv {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("mcp", help="connect a paired external Agent to the running Host")
-    p.add_argument("--channel", choices=["stable", "preview"], default="stable")
+    p.add_argument("--channel", default=None, help=argparse.SUPPRESS)
+    p.add_argument("--home", default=None, help="override NERV_HOME data directory")
     p.add_argument("--client", help="paired Agent connection ID from NERV Settings")
     p.add_argument("--brain", help="operator-bound Brain instance ID")
     p.set_defaults(fn=cmd_mcp)
@@ -506,9 +444,6 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument('--id')
     p.add_argument('--confirmation', help='apply the exact reviewed prune plan fingerprint')
     p.set_defaults(fn=cmd_environments)
-    p = sub.add_parser('preview', help='use the isolated preview channel')
-    p.add_argument('arguments', nargs=argparse.REMAINDER)
-    p.set_defaults(fn=cmd_preview)
 
     from .. import installation
     p = sub.add_parser("update", help="check or install the next official release after exiting NERV")
@@ -560,12 +495,12 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(fn=cmd_session)
     p = sub.add_parser("projects", help="list operator projects")
     p.add_argument("action", choices=["list"])
-    p.add_argument("--channel", choices=["stable", "preview"], default=None)
+    p.add_argument("--home", default=None, help="override NERV_HOME data directory")
     p.set_defaults(fn=cmd_projects)
     p = sub.add_parser("worlds", help="list or stop simulation world instances")
     p.add_argument("action", choices=["list", "stop"])
     p.add_argument("wid", nargs="?", default=None)
-    p.add_argument("--channel", choices=["stable", "preview"], default=None)
+    p.add_argument("--home", default=None, help="override NERV_HOME data directory")
     p.set_defaults(fn=cmd_worlds)
     arguments = sys.argv[1:] if argv is None else argv
     a = ap.parse_args(arguments or ["serve"])

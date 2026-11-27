@@ -178,20 +178,21 @@ def test_cli_serve_updates_cors_and_port_before_server_load(monkeypatch):
         assert origin in os.environ['NERV_CORS_ORIGINS'].split(',')
 
 
-def test_api_status_reports_stable_and_preview_channels(tmp_path, monkeypatch):
+def test_api_status_reports_release_and_dev_modes(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
-    from nerv import paths
-    from nerv.managed import channel_home
     from nerv.platform import server
     client = TestClient(server.app)
-    monkeypatch.setattr(paths, 'NERV_HOME', str(tmp_path))
-    monkeypatch.setenv('NERV_STORAGE_HOME', str(tmp_path))
-    monkeypatch.delenv('NERV_CHANNEL', raising=False)
-    assert client.get('/api/status').json()['channel'] == 'stable'
-    preview_dir = channel_home('preview', tmp_path)
-    preview_dir.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setattr(paths, 'NERV_HOME', str(preview_dir))
-    assert client.get('/api/status').json()['channel'] == 'preview'
-    monkeypatch.delenv('NERV_STORAGE_HOME', raising=False)
-    monkeypatch.setattr(paths, 'NERV_HOME', '~/.nerv/profiles/preview')
-    assert client.get('/api/status').json()['channel'] == 'preview'
+    monkeypatch.delenv('NERV_DEV_MODE', raising=False)
+    assert client.get('/api/status').json()['mode'] == 'release'
+    monkeypatch.setenv('NERV_DEV_MODE', '1')
+    assert client.get('/api/status').json()['mode'] == 'dev'
+
+
+def test_cli_preview_subcommand_removed_and_mcp_channel_compat(capsys):
+    with pytest.raises(SystemExit) as exc:
+        cli.main(['preview'])
+    assert exc.value.code == 2
+    assert capsys.readouterr().err
+    rc = cli.main(['mcp', '--channel', 'preview'])
+    assert rc == 1
+    assert 'preview channel was removed' in capsys.readouterr().err
