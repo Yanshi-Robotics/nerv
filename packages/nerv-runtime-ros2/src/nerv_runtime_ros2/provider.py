@@ -61,7 +61,7 @@ CONFIGURATION_SCHEMA = {
 
 
 class Ros2Provider:
-    """Metadata-only provider; defers importing rclpy/mujoco until runtime preparation."""
+    """Metadata-only provider; defers importing rclpy until runtime preparation."""
 
     def describe(self) -> RuntimeManifest:
         package_dir = Path(__file__).parent

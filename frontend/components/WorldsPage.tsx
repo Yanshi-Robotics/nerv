@@ -79,7 +79,7 @@ export default function WorldsPage({
   useEffect(() => {
     moduleCatalog()
       .then((cat) => {
-        const sim = (cat.modules || []).find((m: { id: string; installed: boolean }) => m.id === "so101-sim");
+        const sim = (cat.modules || []).find((m: { id: string; installed: boolean }) => m.id === "sim-mujoco");
         setSimInstalled(sim ? Boolean(sim.installed) : null);
         // Hydrate any in-flight official motion policy installs if returning to WorldsPage.
         const activePolicyJobs: Record<string, { id: string; state: string; detail?: string }> = {};
@@ -586,7 +586,7 @@ export default function WorldsPage({
               disabled={busyKey === "install-sim"}
               onClick={() =>
                 runAction("install-sim", async () => {
-                  await installModule("so101-sim");
+                  await installModule("sim-mujoco");
                   setStatusNote(t("Simulation Engine installation started."));
                   onNavigate("library/components");
                 })

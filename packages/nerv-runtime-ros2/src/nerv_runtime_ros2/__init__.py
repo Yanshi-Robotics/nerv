@@ -1,7 +1,7 @@
-"""Metadata-only ROS 2 runtime provider package for NERV.
+"""Metadata-only pure-Python ROS 2 runtime provider package for NERV.
 
-Native ROS 2 (`rclpy`) and simulation (`mujoco`) dependencies load lazily on
-preparation or world-bridge startup, never during provider discovery.
+Native ROS 2 (`rclpy`) dependencies load lazily during runtime preparation, never
+during provider discovery. MuJoCo simulation bridging lives in ``nerv-bridge-mujoco-ros2``.
 """
 from __future__ import annotations
 

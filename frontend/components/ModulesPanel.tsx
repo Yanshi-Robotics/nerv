@@ -15,6 +15,10 @@ import { useI18n } from "@/lib/i18n";
 type Module = {
   id: string;
   label: string;
+  label_zh?: string;
+  category?: string;
+  provides?: string[];
+  system_requires?: string[];
   installed: boolean;
   needs_repair?: boolean;
   download_bytes: number | null;
@@ -99,7 +103,17 @@ export default function ModulesPanel({
   }
 
   const displayLabel = (m: Module) =>
-    m.id === "so101-sim" ? t("Simulation Engine") : m.label;
+    m.id === "sim-mujoco" ? t("MuJoCo Simulation Engine") : m.label;
+
+  const describeModule = (m: Module) => {
+    if (m.id === "sim-mujoco") {
+      return t("MuJoCo physics and rendering engine shared by simulation worlds. Install scenes from Scene Assets; policies remain separate.");
+    }
+    if (m.id === "driver-ros2") {
+      return t("Pure-Python ROS 2 Jazzy robot driver for mobile and aerial robots (Linux x86_64; requires local ROS 2 Jazzy).");
+    }
+    return t("LeRobot 0.6.1 and Feetech driver. Connecting the arm is a separate step.");
+  };
 
   const modules = data.modules.filter((m) => !only || m.id === only);
   const jobs = data.jobs.filter((j) => {
@@ -131,12 +145,17 @@ export default function ModulesPanel({
           {t(m.needs_repair ? "Needs repair" : m.installed ? "Installed" : "Not installed")}
         </span>
       </div>
-      <p className="muted">
-        {m.id === "so101-sim"
-          ? t("MuJoCo physics and rendering engine shared by simulation worlds. Install scenes from Scene Assets; policies remain separate.")
-          : t("LeRobot 0.6.1 and Feetech driver. Connecting the arm is a separate step.")}
-      </p>
-      {m.id === "so101-sim" && (
+      <p className="muted">{describeModule(m)}</p>
+      {m.provides && m.provides.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {m.provides.map((cap) => (
+            <span key={cap} className="state-pill state-pill-neutral text-[11px] font-mono">
+              {cap}
+            </span>
+          ))}
+        </div>
+      )}
+      {m.id === "sim-mujoco" && (
         <a className="text-xs underline" href="#library/assets">
           {t("Scene assets")}
         </a>

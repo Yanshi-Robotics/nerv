@@ -69,7 +69,12 @@ def catalog():
     manifest, _ = installation.read_manifest()
     plans = {key: install_plan.describe(installation.home(), manifest, key, system_facts())
              for key in manifest['products']} if manifest.get('download_plans') else {}
-    return {"modules": [{**plans.get(key, {}), "id": key, "label": product["label"], "installed": key in installed,
+    return {"modules": [{**plans.get(key, {}), "id": key, "label": product["label"],
+                         "label_zh": product.get("label_zh", ""),
+                         "category": product.get("category", "driver"),
+                         "provides": list(product.get("provides", [])),
+                         "system_requires": list(product.get("system_requires", [])),
+                         "installed": key in installed,
                          "needs_repair": _needs_repair(key, installed),
                          "installation_root": str((managed.storage_root(installation.home()) / "envs" / key).resolve()),
                          "installation_path": str(Path(installed[key]["python"]).parent.parent) if key in installed else None,

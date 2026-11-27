@@ -24,7 +24,13 @@ npm_command = ([os.environ['NERV_BUILD_NODE'], os.environ['NERV_BUILD_NPM']]
                if os.environ.get('NERV_BUILD_NODE') and os.environ.get('NERV_BUILD_NPM') else [npm])
 subprocess.run([*npm_command, "--prefix", "frontend", "run", "build"], cwd=root,
                env={**os.environ, "NERV_STATIC_EXPORT": "1", "NEXT_PUBLIC_API": ""}, check=True)
-for package in ("packages/nerv-runtime-sdk", "packages/nerv-runtime-lerobot", "packages/nerv-runtime-ros2", "."):
+for package in (
+    "packages/nerv-runtime-sdk",
+    "packages/nerv-runtime-lerobot",
+    "packages/nerv-runtime-ros2",
+    "packages/nerv-bridge-mujoco-ros2",
+    ".",
+):
     subprocess.run([sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation",
                     "--wheel-dir", str(output / "wheels"), package], cwd=root, check=True)
 # The pinned Feetech release is source-only on PyPI. Ship its pure Python wheel

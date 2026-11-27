@@ -13,7 +13,7 @@ e.g. LeKiwi on Raspberry Pi 5).
   `ManagedExecutions`, monotonic external supervision receipts (`observe` -> `supervise`),
   lossless `rgb8` PNG camera observations, 12-sector LiDAR clearance summaries (zero world-frame truth),
   directional LiDAR obstacle braking, and measured quiet-window `stop_confirmed` on `hold()` / `cancel_current()`.
-- `nerv_runtime_ros2.world_bridge` (`nerv-world-ros2`): standalone or NERV SharedWorld-managed
+- `nerv_bridge_mujoco_ros2.world_bridge` (`nerv-world-ros2`, packaged in `sim-mujoco`): standalone or NERV SharedWorld-managed
   MuJoCo physics and sensor bridge with 3-wheel holonomic kinematics, 12-arg `mujoco.mj_multiRay`
   planar LiDAR (`lidar.py`), dynamic traffic lights and regulatory road signs (`traffic_light.py`),
   and wheel-encoder odometry (`kinematics.py`).

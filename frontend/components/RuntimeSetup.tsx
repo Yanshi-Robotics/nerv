@@ -303,7 +303,7 @@ function SetupWizard({registry, onChanged, onCreated, runtime, initialStep, choo
               <option value={SO101_ACT_RUNTIME}>SO-101 / LeRobot</option>
               <option value={SO101_SMOLVLA_RUNTIME}>SO-101 / LeRobot + SmolVLA</option>
             </select>
-            <span className="muted text-sm">{t("Saving the robot configuration binds this runtime to this profile. Use a separate preview profile to keep the existing robot binding.")}</span>
+            <span className="muted text-sm">{t("Saving the robot configuration binds this runtime to this profile. Re-run setup to switch drivers later.")}</span>
           </label>
         )}
         {step === 1 && (

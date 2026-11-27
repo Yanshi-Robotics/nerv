@@ -126,7 +126,7 @@ def resolve(output, manifest, product, target, backend, python):
     lockname = Path(spec['lock']).stem
     stem = f'{lockname}-{target}-{backend}'
     constraints = (ROOT / 'release/constraints' / f'{lockname}.txt').read_text()
-    if spec.get('provider') == 'lerobot0.6.1':
+    if spec.get('torch_backends') or spec.get('provider') == 'lerobot0.6.1':
         if lockname == 'real-smolvla':
             constraints = (ROOT / 'release/constraints/real.txt').read_text() + '\n' + constraints
         # CUDA dependencies are a backend property, not a Linux property.
@@ -138,9 +138,9 @@ def resolve(output, manifest, product, target, backend, python):
                '--python-version', '3.12', '--python-platform', TARGETS[target], '--only-binary', ':all:',
                '--constraint', str(constraint_path), '--find-links', str(output), '--no-header',
                '--output-file', str(pylock)]
-    if spec.get('provider') == 'lerobot0.6.1' and not target.startswith('macos'):
+    if (spec.get('torch_backends') or spec.get('provider') == 'lerobot0.6.1') and not target.startswith('macos'):
         command += ['--torch-backend', backend]
-    env = {**os.environ, 'UV_CACHE_DIR': str(output / 'uv-cache'), 'UV_CONCURRENT_DOWNLOADS': '4', 'UV_CREDENTIALS_DIR': str(output / 'uv-credentials')}
+    env = {**os.environ, 'UV_CACHE_DIR': os.environ.get('UV_CACHE_DIR', str(output / 'uv-cache')), 'UV_CONCURRENT_DOWNLOADS': '4', 'UV_CREDENTIALS_DIR': str(output / 'uv-credentials')}
     if target.startswith('macos'):
         env['MACOSX_DEPLOYMENT_TARGET'] = MACOS_MIN
     with (output / f'{stem}.resolve.log').open('w') as log:
@@ -178,13 +178,19 @@ def build(output, target_filter=None):
     manifest = json.loads(manifest_path.read_text())
     python = python_artifacts(output)
     plans = manifest.setdefault('download_plans', {})
-    for product in manifest['products']:
+    for product, spec in manifest['products'].items():
         plans.setdefault(product, {})
+        allowed_targets = set(spec.get('targets') or TARGETS)
+        has_gpu = bool(spec.get('torch_backends') or spec.get('provider') == 'lerobot0.6.1')
         for target in TARGETS:
             if target_filter and target not in target_filter:
                 continue
-            for backend in (('cpu', 'cu130') if product.startswith('lerobot') and not target.startswith('macos') else ('cpu',)):
+            for backend in (('cpu', 'cu130') if has_gpu and not target.startswith('macos') else ('cpu',)):
                 key = target + '/' + backend
+                if target not in allowed_targets:
+                    plans[product][key] = {'available': False, 'target': target, 'backend': backend,
+                        'reason': f'{spec.get("label", product)} is only available on {", ".join(sorted(allowed_targets))}.'}
+                    continue
                 try:
                     plans[product][key] = resolve(output, manifest, product, target, backend, python[target])
                     print(f'{product} {key}: resolved', flush=True)
@@ -193,7 +199,7 @@ def build(output, target_filter=None):
                         'reason': 'No validated binary dependency plan for this platform. See release build diagnostics.'}
                     print(f'{product} {key}: unavailable ({type(error).__name__})', flush=True)
                 else:
-                    if product == 'so101-sim':
+                    if spec.get('qualified_sim'):
                         verify_qualified_artifacts(plans[product][key], qualification)
                 manifest_path.write_text(json.dumps(manifest, indent=2))
     return manifest

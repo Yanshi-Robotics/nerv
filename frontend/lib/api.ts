@@ -118,6 +118,8 @@ export type WorldSpec = {
   supports_multi_robot?: boolean;
   explore?: string;
   explore_ready?: boolean;
+  scene_profile?: string;
+  required_capabilities?: string[];
   command?: string[];
   assets_root: string;
   supports: Record<string, string>;
@@ -730,8 +732,10 @@ export const selectControlScheme = (sid: string, scheme: ControlScheme) =>
 export const getRobotTask = (sid: string): Promise<RobotSnapshot> =>
   domainRequest(`/api/sessions/${encodeURIComponent(sid)}/robot-tasks`);
 
-export const SO101_ACT_RUNTIME = "lerobot0.6.1";
-export const SO101_SMOLVLA_RUNTIME = "lerobot0.6.1-smolvla";
+export const SIM_MUJOCO_RUNTIME = "sim-mujoco";
+export const ROS2_DRIVER_RUNTIME = "driver-ros2";
+export const SO101_ACT_RUNTIME = "driver-lerobot";
+export const SO101_SMOLVLA_RUNTIME = "driver-lerobot-smolvla";
 
 export const setupDevice = (
   operation: string,

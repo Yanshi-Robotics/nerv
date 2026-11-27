@@ -54,7 +54,7 @@ export default function LibraryPage({
       {active === "components" && (
         <ModulesPanel
           onChanged={onChanged}
-          onOpen={(id) => navigate(id === "so101-sim" ? "worlds" : "robots")}
+          onOpen={(id) => navigate(id === "sim-mujoco" ? "worlds" : "robots")}
         />
       )}
     </div>

@@ -365,14 +365,10 @@ def _host_provider_installation(product: str, bound_python: str | None = None) -
 
 
 def _setup_installation(product, bound_python=None):
-    from .runtime_management import installed_products
+    from .runtime_management import installed_products, resolve_provider
     from .module_jobs import _needs_repair
     available = installed_products()
-    if bound_python is None:
-        value = available.get(product)
-    else:
-        value = next((item for item in available.values() if item["python"] == bound_python
-                      and product in (item["provider"], item["product"])), None)
+    value = resolve_provider(product, bound_python=bound_python, available=available)
     if _needs_repair(value["product"] if value else product, available):
         raise HTTPException(409, "Repair the selected runtime before setup")
     if not value:
@@ -505,6 +501,32 @@ def adapter_setup(provider: str, operation: str, payload: dict):
             raise HTTPException(400, str(error))
 
 
+def _motion_policy_python(target_robot: str, family: str | None = None) -> str:
+    """Resolve the simulation/ONNX interpreter for checking or installing motion policies."""
+    from .runtime_management import resolve_capability
+    matching_bodies = [
+        body for body in nerv.registry.bodies.values()
+        if body.policy_robot == target_robot
+        and (family is None or body.family == family)
+        and "sim" in body.buses
+        and body.buses["sim"].enabled
+    ]
+    if not matching_bodies:
+        raise ValueError("Install a compatible simulation component before checking this policy")
+    explicit_py = {body.buses["sim"].python for body in matching_bodies if body.buses["sim"].python}
+    if len(explicit_py) == 1:
+        return explicit_py.pop()
+    if len(explicit_py) > 1:
+        raise ValueError("Install a compatible simulation component before checking this policy")
+    cap = resolve_capability("policy:onnx-motion")
+    if cap is not None:
+        return cap["python"]
+    import importlib.util
+    if importlib.util.find_spec("onnxruntime") is not None:
+        return sys.executable
+    raise ValueError("Install a compatible simulation component before checking this policy")
+
+
 @app.post("/api/motion-policies/install-official")
 def motion_policy_install_official(payload: dict):
     from .. import installation, policy_catalog
@@ -528,27 +550,7 @@ def motion_policy_install_official(payload: dict):
             )
             if entry is None:
                 raise HTTPException(404, f"Official motion policy not found: {payload['id']}")
-            target_robot = entry.get("robot", "")
-            explicit_py = {
-                body.buses["sim"].python
-                for body in nerv.registry.bodies.values()
-                if body.policy_robot == target_robot
-                and "sim" in body.buses
-                and body.buses["sim"].enabled
-                and body.buses["sim"].python
-            }
-            if len(explicit_py) == 1:
-                check_python = explicit_py.pop()
-            elif not explicit_py and any(
-                body.policy_robot == target_robot
-                and "sim" in body.buses
-                and body.buses["sim"].enabled
-                and not body.buses["sim"].python
-                for body in nerv.registry.bodies.values()
-            ):
-                check_python = sys.executable
-            else:
-                raise ValueError("Install a compatible simulation component before installing this policy")
+            check_python = _motion_policy_python(entry.get("robot", ""))
             return start_official_motion_policy(
                 entry,
                 check_python=check_python,
@@ -577,12 +579,7 @@ def motion_policy_operation(operation: str, payload: dict):
             python = ''
             if operation == 'check':
                 record = inspect(paths.NERV_HOME, payload['id'], payload.get('revision'))
-                choices = {body.buses['sim'].python for body in nerv.registry.bodies.values()
-                           if body.policy_robot == record['robot'] and body.family == record['family']
-                           and 'sim' in body.buses and body.buses['sim'].enabled and body.buses['sim'].python}
-                if len(choices) != 1:
-                    raise ValueError('Install a compatible simulation component before checking this policy')
-                python = choices.pop()
+                python = _motion_policy_python(record['robot'], record['family'])
             result = manage(paths.NERV_HOME, operation, payload, python)
             if operation in ('import', 'check', 'select'):
                 from .registry import Registry

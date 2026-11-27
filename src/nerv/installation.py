@@ -286,6 +286,37 @@ def install(product="host", *, manifest=None, cancelled=lambda: False, progress=
         run([uv, "pip", "check", "--python", python], env, cancelled, progress)
         record = {"provider": spec.get("provider", product), "python": python, "label": spec["label"],
                   "version": value["version"], "product": product, 'environment_id': identity}
+        if spec.get("provides"):
+            record["provides"] = list(spec["provides"])
+        if product == "host" and value.get("web_assets"):
+            web_info = value["web_assets"]
+            web_archive = web_info["archive"]
+            web_sha = web_info["sha256"]
+            web_target = cache / web_archive
+            web_local = source / web_archive
+            if web_local.exists():
+                if web_local.resolve() != web_target.resolve():
+                    shutil.copyfile(web_local, web_target)
+            elif not web_target.exists() or hashlib.sha256(web_target.read_bytes()).hexdigest() != web_sha:
+                web_url = web_info.get("url") or (value["base_url"].rstrip("/") + "/" + web_archive)
+                if not web_url.startswith("https://github.com/Yanshi-Robotics/nerv/releases/"):
+                    raise ValueError("Web asset download must use the official release origin")
+                temporary = web_target.with_suffix(web_target.suffix + ".partial")
+                fetch(web_url, temporary, cancelled, progress)
+                os.replace(temporary, web_target)
+            if hashlib.sha256(web_target.read_bytes()).hexdigest() != web_sha:
+                raise ValueError(f"Release web asset checksum mismatch: {web_archive}")
+            web_dir = storage / "resources" / "web" / web_sha
+            if not (web_dir / "index.html").is_file():
+                web_dir.parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.TemporaryDirectory(dir=web_dir.parent, prefix=".unpack-web-") as temporary:
+                    extracted = Path(temporary) / "web"
+                    unpack(web_target, extracted)
+                    if not (extracted / "index.html").is_file():
+                        raise ValueError("Web asset archive is missing index.html")
+                    if not web_dir.exists():
+                        os.replace(extracted, web_dir)
+            record["web_root"] = str(web_dir)
         if selected_plan:
             record['platform'] = {k: selected_plan[k] for k in ('target', 'backend', 'libc_min', 'macos_min', 'minimum_driver_major', 'minimum_compute_capability') if k in selected_plan}
             record['runtime_facts'] = install_plan.runtime_check(python, record)
