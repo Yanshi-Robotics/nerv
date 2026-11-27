@@ -663,6 +663,32 @@ def runtime_status(sid: str):
 
 
 # ---- registry ------------------------------------------------------------------------------
+def _official_policy_ids() -> list[str]:
+    from .. import installation, policy_catalog
+    candidates: list[dict] = []
+    try:
+        manifest, _ = installation.read_manifest()
+        candidates.append(manifest)
+    except (OSError, ValueError):
+        pass
+    catalog_file = Path(paths.REGISTRY_ROOT) / "release" / "policy-catalog.json"
+    if catalog_file.is_file():
+        try:
+            candidates.append({"policy_catalog": json.loads(catalog_file.read_text(encoding="utf-8"))})
+        except (OSError, ValueError):
+            pass
+    ids: list[str] = []
+    for doc in candidates:
+        try:
+            for item in policy_catalog.entries(doc):
+                pid = item.get("id")
+                if pid and pid not in ids:
+                    ids.append(pid)
+        except ValueError:
+            continue
+    return ids
+
+
 @app.get("/api/registry")
 def registry() -> dict:
     if not nerv._bound_runtime:
@@ -672,6 +698,7 @@ def registry() -> dict:
     out = nerv.registry.summary()
     out["brains"] = list_brains()
     out["default_brain"] = _default_brain()
+    out["official_policies"] = _official_policy_ids()
     return out
 
 

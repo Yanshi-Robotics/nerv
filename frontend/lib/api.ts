@@ -76,6 +76,7 @@ export type BodySpec = {
   version: string;
   policy_robot?: string;
   policy_error?: string;
+  managed_policy_id?: string;
   tagline?: string;
   tagline_zh?: string;
   description?: string;
@@ -147,6 +148,7 @@ export type Registry = {
   agent_tools: ToolSpec[];
   matrix: MatrixCell[];
   asset_errors?: Record<string, string>;
+  official_policies?: string[];
 };
 
 export async function getRegistry(): Promise<Registry> {

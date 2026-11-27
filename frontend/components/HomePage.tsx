@@ -6,6 +6,7 @@ import {
   type Registry,
   type SessionSummary,
 } from "@/lib/api";
+import { robotShortName, worldShortName } from "@/lib/catalog";
 import {
   isUserProject,
   launchProject,
@@ -101,44 +102,36 @@ export default function HomePage({
       {/* Hero */}
       <section className="home-hero">
         <div className="home-hero-copy">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="state-pill state-pill-sim">NERV Brain Core</span>
-            <span className="state-pill state-pill-real">{t("Real World + Simulation")}</span>
-          </div>
           <h1>{t("One console for real robots, simulated worlds, and external agents.")}</h1>
           <p className="muted max-w-2xl">
             {t(
               "Pair any registered robot with Real World or a live physics scene, supervise sensors and guardrails, and connect external MCP agents with zero vendor lock-in.",
             )}
           </p>
-          <div className="flex flex-wrap gap-3 pt-2">
+          <div className="flex flex-wrap items-center gap-2.5 pt-2">
             <button
               className="nerv-control nerv-primary action"
               onClick={() => onNewProject()}
             >
-              <NavigationIcon name="plus" />
               {t("New project")}
             </button>
             <button
               className="nerv-control action"
               onClick={() => onNavigate("robots")}
             >
-              <NavigationIcon name="robot" />
               {t("Open 3D Showroom")}
             </button>
             <button
               className="nerv-control action"
               onClick={() => onNavigate("worlds")}
             >
-              <NavigationIcon name="world" />
               {t("Explore Worlds")}
             </button>
             <button
               className="nerv-control action"
-              onClick={() => onNavigate("agents")}
+              onClick={() => onNavigate("orchestrator")}
             >
-              <NavigationIcon name="agents" />
-              {t("Pair Agent")}
+              {t("Open Orchestrator")}
             </button>
           </div>
         </div>
@@ -358,7 +351,14 @@ export default function HomePage({
               </p>
             </div>
             <div className="project-cards-grid mt-4">
-              {starterPresets.map((preset) => (
+              {starterPresets.map((preset) => {
+                const body = registry?.bodies.find((b) => b.name === preset.robot);
+                const world = registry?.worlds.find((w) => w.name === preset.world);
+                const displayTitle =
+                  body && world
+                    ? `${robotShortName(body, lang)} · ${worldShortName(world, lang)}`
+                    : preset.title;
+                return (
                 <button
                   key={`${preset.robot}:${preset.world}`}
                   type="button"
@@ -367,7 +367,7 @@ export default function HomePage({
                 >
                   <div className="visual-project-banner">
                     {preset.cover ? (
-                      <img src={preset.cover} alt={preset.title} />
+                      <img src={preset.cover} alt={displayTitle} />
                     ) : (
                       <div className="visual-project-banner-fallback">
                         <NavigationIcon name="world" />
@@ -388,20 +388,21 @@ export default function HomePage({
                     )}
                   </div>
                   <div className="visual-project-body">
-                    <strong className="text-sm">{preset.title}</strong>
+                    <strong className="text-sm">{displayTitle}</strong>
                     <span className="mt-2 inline-flex items-center gap-1 text-xs text-neutral-400">
                       <NavigationIcon name="plus" className="h-3.5 w-3.5" />
                       {t("Create from starter")}
                     </span>
                   </div>
                 </button>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
       </section>
 
-      {/* 4 Interactive NERV Feature Cards */}
+      {/* 4 Clean Typographic NERV Capability Cards */}
       <section className="space-y-4">
         <h2 className="section-title">{t("Platform capabilities")}</h2>
         <div className="feature-cards-grid">
@@ -410,9 +411,6 @@ export default function HomePage({
             className="feature-card"
             onClick={() => onNavigate("worlds")}
           >
-            <span className="feature-icon feature-icon-real">
-              <NavigationIcon name="world" />
-            </span>
             <h3>{t("Unified Real & Sim Worlds")}</h3>
             <p className="muted">
               {t(
@@ -427,9 +425,6 @@ export default function HomePage({
             className="feature-card"
             onClick={() => onNavigate("robots")}
           >
-            <span className="feature-icon feature-icon-sim">
-              <NavigationIcon name="robot" />
-            </span>
             <h3>{t("3D Robot Hangar")}</h3>
             <p className="muted">
               {t(
@@ -444,9 +439,6 @@ export default function HomePage({
             className="feature-card"
             onClick={() => onNavigate("orchestrator")}
           >
-            <span className="feature-icon feature-icon-agent">
-              <NavigationIcon name="orchestrator" />
-            </span>
             <h3>{t("MCP Agent Orchestration")}</h3>
             <p className="muted">
               {t(
@@ -461,9 +453,6 @@ export default function HomePage({
             className="feature-card"
             onClick={() => onNavigate("settings/guardrails")}
           >
-            <span className="feature-icon feature-icon-live">
-              <NavigationIcon name="check" />
-            </span>
             <h3>{t("Safe Supervised Workbench")}</h3>
             <p className="muted">
               {t(

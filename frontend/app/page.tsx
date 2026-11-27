@@ -22,7 +22,7 @@ import {
 } from "@/lib/projects";
 import { useOperatorSupervision } from "@/lib/useOperatorSupervision";
 import { useI18n } from "@/lib/i18n";
-import NavigationIcon, { type NavigationIconName } from "@/components/NavigationIcon";
+import NavigationIcon from "@/components/NavigationIcon";
 import GlobalTaskBar from "@/components/GlobalTaskBar";
 import HomePage from "@/components/HomePage";
 import ProjectsPage from "@/components/ProjectsPage";
@@ -35,14 +35,14 @@ import SettingsPage from "@/components/SettingsPage";
 import Workbench from "@/components/Workbench";
 import NewProjectModal, { type NewProjectPreset } from "@/components/NewProjectModal";
 
-const PRIMARY_TABS: readonly { id: string; match: string; label: string; icon: NavigationIconName }[] = [
-  { id: "home", match: "home", label: "Home", icon: "home" },
-  { id: "projects", match: "projects", label: "Projects", icon: "console" },
-  { id: "robots", match: "robots", label: "Robots", icon: "robot" },
-  { id: "worlds", match: "worlds", label: "Worlds", icon: "world" },
-  { id: "orchestrator", match: "orchestrator", label: "Orchestrator", icon: "orchestrator" },
-  { id: "agents", match: "agents", label: "Agents", icon: "agents" },
-  { id: "library/policies", match: "library", label: "Library", icon: "library" },
+const PRIMARY_TABS: readonly { id: string; match: string; label: string }[] = [
+  { id: "home", match: "home", label: "Home" },
+  { id: "projects", match: "projects", label: "Projects" },
+  { id: "robots", match: "robots", label: "Robots" },
+  { id: "worlds", match: "worlds", label: "Worlds" },
+  { id: "orchestrator", match: "orchestrator", label: "Orchestrator" },
+  { id: "agents", match: "agents", label: "Agents" },
+  { id: "library/policies", match: "library", label: "Library" },
 ];
 
 export default function ConsoleApp() {
@@ -269,16 +269,14 @@ export default function ConsoleApp() {
         >
           <header className="console-header">
             <button
-              className="nerv-control console-brand"
+              className="console-brand"
               onClick={() => navigate("home")}
               aria-label="NERV"
             >
               <img src="/brand/nerv-mark-dark.png" alt="" />
               <span>NERV</span>
               {hostMode === "dev" && (
-                <span className="state-pill state-pill-warn text-[10px] tracking-normal">
-                  dev
-                </span>
+                <span className="console-dev-badge">dev</span>
               )}
             </button>
 
@@ -289,12 +287,11 @@ export default function ConsoleApp() {
                 return (
                   <button
                     key={tab.id}
-                    className="nerv-control console-nav-btn"
+                    className="console-nav-btn"
                     aria-current={isCurrent ? "page" : undefined}
                     onClick={() => navigate(tab.id)}
                   >
-                    <NavigationIcon name={tab.icon} className="h-4 w-4" />
-                    <span>{t(tab.label)}</span>
+                    {t(tab.label)}
                   </button>
                 );
               })}
