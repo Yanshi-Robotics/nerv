@@ -21,15 +21,18 @@ import {
   type WorldInstance,
 } from "@/lib/projects";
 import { useI18n } from "@/lib/i18n";
+import { extractPrimaryVariants } from "@/lib/world-config";
 import NavigationIcon from "./NavigationIcon";
 import type { NewProjectPreset } from "./NewProjectModal";
 import AgentPairModal from "./AgentPairModal";
+import WorldDetailView from "./WorldDetailView";
 import WorldExplore from "./world-explore/WorldExplore";
 
 export default function WorldsPage({
   registry,
   projects,
   worldInstances,
+  selectedWorldName,
   onNewProject,
   onOpenProject,
   onSelectRobot,
@@ -39,6 +42,7 @@ export default function WorldsPage({
   registry: Registry | null;
   projects: Project[];
   worldInstances: WorldInstance[];
+  selectedWorldName?: string;
   onNewProject: (preset?: NewProjectPreset) => void;
   onOpenProject: (id: string) => void;
   onSelectRobot: (bodyName: string) => void;
@@ -279,6 +283,67 @@ export default function WorldsPage({
           !addTargetWorld.roster.some((r) => r.project_id === p.id),
       )
     : [];
+
+  const selectedWorld = useMemo(
+    () =>
+      selectedWorldName
+        ? orderedWorlds.find((w) => w.name === selectedWorldName) || null
+        : null,
+    [orderedWorlds, selectedWorldName],
+  );
+
+  const exploreModal = exploreWorld ? (
+    <div
+      className="nerv-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t("3D Map")}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setExploreWorld(null);
+      }}
+    >
+      <div className="nerv-modal nerv-modal-fullscreen">
+        <header className="nerv-modal-header">
+          <h2>
+            {localizedField(lang, exploreWorld.label, exploreWorld.label_zh)} · {t("3D Map")}
+          </h2>
+          <button
+            className="nerv-control icon-button"
+            onClick={() => setExploreWorld(null)}
+            aria-label={t("Close")}
+          >
+            <NavigationIcon name="close" />
+          </button>
+        </header>
+        <div className="flex-1 min-h-0 overflow-hidden">
+          <WorldExplore worlds={[exploreWorld]} defaultWorld={exploreWorld.name} />
+        </div>
+      </div>
+    </div>
+  ) : null;
+
+  if (selectedWorld) {
+    return (
+      <>
+        <WorldDetailView
+          world={selectedWorld}
+          registry={registry}
+          projects={projects}
+          worldInstances={worldInstances}
+          policyJobs={policyJobs}
+          error={error}
+          statusNote={statusNote}
+          onBack={() => onNavigate("worlds")}
+          onNewProject={onNewProject}
+          onOpenProject={onOpenProject}
+          onSelectRobot={onSelectRobot}
+          onOpenExplore={setExploreWorld}
+          onInstallPolicy={handleInstallPolicy}
+        />
+        {exploreModal}
+      </>
+    );
+  }
 
   return (
     <div className="console-page space-y-10">
@@ -555,13 +620,20 @@ export default function WorldsPage({
                 ""
               : "";
             const inlineJob = missingPolicyId ? policyJobs[missingPolicyId] : undefined;
+            const variants = extractPrimaryVariants(w.configuration?.schema);
+            const openDetail = () => onNavigate(`worlds/${encodeURIComponent(w.name)}`);
 
             return (
               <article
                 key={w.name}
                 className={`world-gallery-card ${isReal ? "world-gallery-card-real" : ""}`}
               >
-                <div className="world-gallery-cover">
+                <button
+                  type="button"
+                  className="world-gallery-cover world-gallery-cover-btn"
+                  onClick={openDetail}
+                  aria-label={t("View details")}
+                >
                   {w.cover ? (
                     <img
                       src={w.cover}
@@ -586,13 +658,24 @@ export default function WorldsPage({
                           : t("Single robot")}
                       </span>
                     )}
+                    {variants && variants.choices.length > 0 && (
+                      <span className="state-pill state-pill-agent">
+                        {t("{count} setups", { count: variants.choices.length })}
+                      </span>
+                    )}
                   </div>
-                </div>
+                </button>
 
                 <div className="world-gallery-body">
                   <div>
                     <h3 className="text-lg font-semibold">
-                      {localizedField(lang, w.label, w.label_zh) || w.name}
+                      <button
+                        type="button"
+                        className="text-left hover:underline cursor-pointer"
+                        onClick={openDetail}
+                      >
+                        {localizedField(lang, w.label, w.label_zh) || w.name}
+                      </button>
                     </h3>
                     <p className="muted mt-1.5 text-sm">
                       {localizedField(lang, w.description, w.description_zh)}
@@ -676,6 +759,13 @@ export default function WorldsPage({
                       }
                     >
                       {isReal ? t("New Real World Project") : t("New Project in This World")}
+                    </button>
+                    <button
+                      type="button"
+                      className="nerv-control action action-sm"
+                      onClick={openDetail}
+                    >
+                      {t("View details")}
                     </button>
                     {w.explore_ready === true && (
                       <button
@@ -935,35 +1025,7 @@ export default function WorldsPage({
       />
 
       {/* 3D Map Explore Modal (strictly when explore_ready === true) */}
-      {exploreWorld && (
-        <div
-          className="nerv-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t("3D Map")}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setExploreWorld(null);
-          }}
-        >
-          <div className="nerv-modal nerv-modal-fullscreen">
-            <header className="nerv-modal-header">
-              <h2>
-                {localizedField(lang, exploreWorld.label, exploreWorld.label_zh)} · {t("3D Map")}
-              </h2>
-              <button
-                className="nerv-control icon-button"
-                onClick={() => setExploreWorld(null)}
-                aria-label={t("Close")}
-              >
-                <NavigationIcon name="close" />
-              </button>
-            </header>
-            <div className="flex-1 min-h-0 overflow-hidden">
-              <WorldExplore worlds={[exploreWorld]} defaultWorld={exploreWorld.name} />
-            </div>
-          </div>
-        </div>
-      )}
+      {exploreModal}
     </div>
   );
 }

@@ -90,6 +90,15 @@ export type BodySpec = {
   dir: string;
 };
 
+export type WorldControlSummary = {
+  id?: string;
+  label: string;
+  label_zh?: string;
+  description?: string;
+  description_zh?: string;
+  scope?: "live" | "rebuild" | "safety";
+};
+
 export type WorldSpec = {
   configuration?: { schema: PropertySchema };
   name: string;
@@ -100,6 +109,7 @@ export type WorldSpec = {
   description_zh?: string;
   highlights?: string[];
   highlights_zh?: string[];
+  controls_summary?: WorldControlSummary[];
   cover?: string;
   engine: string;
   max_robots?: number;
@@ -567,21 +577,28 @@ export const runtimeOperation = (session: string, operation: string, payload = {
 export const runtimeStatus = (session: string) =>
   modelRequest(`sessions/${encodeURIComponent(session)}/runtime`);
 
+export type PropertyChoice = {
+  const: string;
+  title: string;
+  title_locales?: Record<string, string>;
+  description_locales?: Record<string, string>;
+  description?: string;
+  preview_image?: string;
+};
 export type PropertyField = {
   type: string;
   title?: string;
+  title_locales?: Record<string, string>;
   description?: string;
+  description_locales?: Record<string, string>;
+  category?: string;
+  apply?: string;
   default?: unknown;
   minimum?: number;
   maximum?: number;
   enum?: string[];
-  oneOf?: {
-    const: string;
-    title: string;
-    title_locales?: Record<string, string>;
-    description_locales?: Record<string, string>;
-    description?: string;
-  }[];
+  oneOf?: PropertyChoice[];
+  "x-when"?: Record<string, string | string[]>;
 };
 export type PropertySchema = { properties?: Record<string, PropertyField> };
 export type DroneAeroState = {
@@ -600,6 +617,7 @@ export type WorldDescriptor = {
   state: {
     configuration?: Record<string, unknown>;
     drone_aero?: DroneAeroState;
+    props?: Record<string, { kind: string; pos_m?: number[] }>;
   };
   commands: { name: string; description: string; parameters: PropertySchema; effect: string }[];
 };

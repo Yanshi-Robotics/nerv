@@ -376,7 +376,7 @@ class Launcher:
             return self._spawn(key, "world", exe, args, url, extra_env=extra_env, bus_url=bus,
                                resource_paths=[world.assets_root] if world.asset else [],
                                interpreter_check=check_py)
-        request.write_text(json.dumps({"values": values}))
+        request.write_text(json.dumps({"values": values, "body": body.name}))
         py = self._python(world_py)
         return self._spawn(key, "world", py,
                            ["-m", "nerv.world", "--world", world.name, "--body", body.name,
@@ -482,7 +482,7 @@ class Launcher:
         directory = Path(paths.CACHE_DIR) / "single-worlds" / wid
         directory.mkdir(parents=True, exist_ok=True)
         request = directory / "configuration.json"
-        request.write_text(json.dumps({"values": values}))
+        request.write_text(json.dumps({"values": values, "body": body.name}))
         url = f"http://{config.NODE_BIND_HOST}:{http_port}"
         bus = f"tcp://{config.NODE_BIND_HOST}:{bus_port}"
         extra_env = _expand_env_map(world.env)

@@ -9,7 +9,8 @@ def test_source_installed_and_external_registries_use_one_asset_path(tmp_path, m
 
     monkeypatch.setattr(paths, 'NERV_HOME', str(tmp_path / 'home'))
     registry = Registry(roots=[paths.REPO_ROOT])
-    assert {'apt', 'house', 'so101-pick-place', 'so101-sort-snacks', 'so101-hanoi-five'} <= set(registry.worlds)
+    assert {'apt', 'house', 'city-sandbox', 'tabletop-workbench'} <= set(registry.worlds)
+    assert not {'so101-pick-place', 'so101-sort-snacks', 'so101-hanoi-five'} & set(registry.worlds)
     for world in registry.worlds.values():
         assert Path(world.dir).is_relative_to(Path(paths.REPO_ROOT) / 'nerv-assets')
         assert Path(world.assets_root) == Path(paths.REPO_ROOT) / 'nerv-assets'

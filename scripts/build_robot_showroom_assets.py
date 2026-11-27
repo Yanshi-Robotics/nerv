@@ -44,7 +44,11 @@ def _default_mujoco_python() -> Path:
     if env_py:
         return Path(env_py)
     nerv_home = Path(os.environ.get("NERV_HOME") or (Path.home() / ".nerv"))
-    for pattern in ("builds/*/validation/bin/python", "runtimes/so101-sim/*/bin/python"):
+    for pattern in (
+        "envs/so101-sim/*/bin/python",
+        "builds/*/validation/bin/python",
+        "runtimes/so101-sim/*/bin/python",
+    ):
         for candidate in sorted(nerv_home.glob(pattern), reverse=True):
             if candidate.is_file():
                 return candidate
@@ -322,42 +326,10 @@ MUJOCO_WORLD_CONFIGS: dict[str, dict] = {
         "azimuth": 146.0,
         "elevation": -12.0,
     },
-    "so101-hanoi-five": {
-        "xml": "build/so101-hanoi-five.xml",
-        "width": 960,
-        "height": 600,
-        "initial_joints": {
-            "shoulder_pan": -0.25,
-            "shoulder_lift": -0.75,
-            "elbow_flex": 1.05,
-            "wrist_flex": 0.85,
-            "wrist_roll": 0.0,
-            "gripper": 0.45,
-        },
-        "lookat": [0.22, -0.02, 0.77],
-        "distance": 0.68,
-        "azimuth": -128.0,
-        "elevation": -32.0,
-    },
-    "so101-pick-place": {
-        "xml": "build/so101-pick-place.xml",
-        "width": 960,
-        "height": 600,
-        "initial_joints": {
-            "shoulder_pan": -0.15,
-            "shoulder_lift": -0.75,
-            "elbow_flex": 1.02,
-            "wrist_flex": 0.85,
-            "wrist_roll": 0.0,
-            "gripper": 0.50,
-        },
-        "lookat": [0.22, 0.0, 0.76],
-        "distance": 0.66,
-        "azimuth": -48.0,
-        "elevation": -33.0,
-    },
-    "so101-sort-snacks": {
-        "xml": "build/so101-sort-snacks.xml",
+    "tabletop-workbench": {
+        "builder": "tabletop_workbench",
+        "build_config": {"preset": "sort-snacks", "table_size": "compact"},
+        "body": "arm-lerobot-so101",
         "width": 960,
         "height": 600,
         "initial_joints": {
@@ -372,6 +344,60 @@ MUJOCO_WORLD_CONFIGS: dict[str, dict] = {
         "distance": 0.70,
         "azimuth": -46.0,
         "elevation": -33.0,
+        "variants": {
+            "preset-pick-place.webp": {
+                "build_config": {"preset": "pick-place", "table_size": "compact"},
+                "width": 720,
+                "height": 405,
+                "lookat": [0.22, 0.0, 0.76],
+                "distance": 0.66,
+                "azimuth": -48.0,
+                "elevation": -33.0,
+            },
+            "preset-sort-snacks.webp": {
+                "build_config": {"preset": "sort-snacks", "table_size": "compact"},
+                "width": 720,
+                "height": 405,
+                "lookat": [0.23, 0.0, 0.76],
+                "distance": 0.70,
+                "azimuth": -46.0,
+                "elevation": -33.0,
+            },
+            "preset-hanoi-five.webp": {
+                "build_config": {"preset": "hanoi-five", "table_size": "compact"},
+                "width": 720,
+                "height": 405,
+                "initial_joints": {
+                    "shoulder_pan": -0.25,
+                    "shoulder_lift": -0.75,
+                    "elbow_flex": 1.05,
+                    "wrist_flex": 0.85,
+                    "wrist_roll": 0.0,
+                    "gripper": 0.45,
+                },
+                "lookat": [0.22, -0.02, 0.77],
+                "distance": 0.68,
+                "azimuth": -128.0,
+                "elevation": -32.0,
+            },
+            "preset-empty.webp": {
+                "build_config": {"preset": "empty", "table_size": "compact"},
+                "width": 720,
+                "height": 405,
+                "initial_joints": {
+                    "shoulder_pan": 0.0,
+                    "shoulder_lift": -0.85,
+                    "elbow_flex": 0.90,
+                    "wrist_flex": 0.95,
+                    "wrist_roll": 0.0,
+                    "gripper": 0.40,
+                },
+                "lookat": [0.20, 0.0, 0.77],
+                "distance": 0.74,
+                "azimuth": -50.0,
+                "elevation": -30.0,
+            },
+        },
     },
 }
 
@@ -1199,28 +1225,22 @@ def _blender_render_real_world_cover() -> None:
 # ---------------------------------------------------------------------------
 
 
-def _mujoco_render_world(world_key: str) -> None:
+def _render_single_mujoco_shot(xml_path: Path, shot_cfg: dict, out_webp: Path) -> None:
     import mujoco
     from PIL import Image
-
-    cfg = MUJOCO_WORLD_CONFIGS[world_key]
-    xml_path = ASSETS_ROOT / cfg["xml"]
-    out_dir = PUBLIC_WORLDS / world_key
-    out_dir.mkdir(parents=True, exist_ok=True)
-    out_webp = out_dir / "cover.webp"
 
     model = mujoco.MjModel.from_xml_path(str(xml_path))
     data = mujoco.MjData(model)
 
     # Apply stand keyframe when present (e.g. G1 in apt/house)
-    if cfg.get("keyframe"):
-        kid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_KEY, cfg["keyframe"])
+    if shot_cfg.get("keyframe"):
+        kid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_KEY, shot_cfg["keyframe"])
         if kid >= 0:
             mujoco.mj_resetDataKeyframe(model, data, kid)
 
     # Reposition floating-base robot cleanly into scenic room coordinates if specified
-    if cfg.get("robot_xy_yaw"):
-        rx, ry, yaw = cfg["robot_xy_yaw"]
+    if shot_cfg.get("robot_xy_yaw"):
+        rx, ry, yaw = shot_cfg["robot_xy_yaw"]
         data.qpos[0] = rx
         data.qpos[1] = ry
         half = yaw * 0.5
@@ -1229,9 +1249,9 @@ def _mujoco_render_world(world_key: str) -> None:
         data.qpos[5] = 0.0
         data.qpos[6] = math.sin(half)
 
-    # Apply initial arm joints for SO-101 workbenches
-    if cfg.get("initial_joints"):
-        for jname, val in cfg["initial_joints"].items():
+    # Apply initial arm joints for tabletop workbenches
+    if shot_cfg.get("initial_joints"):
+        for jname, val in shot_cfg["initial_joints"].items():
             jid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, jname)
             if jid >= 0:
                 qadr = model.jnt_qposadr[jid]
@@ -1242,16 +1262,16 @@ def _mujoco_render_world(world_key: str) -> None:
 
     mujoco.mj_forward(model, data)
 
-    width = int(cfg["width"])
-    height = int(cfg["height"])
+    width = int(shot_cfg["width"])
+    height = int(shot_cfg["height"])
     renderer = mujoco.Renderer(model, height=height, width=width)
     try:
         cam = mujoco.MjvCamera()
         cam.type = mujoco.mjtCamera.mjCAMERA_FREE
-        cam.lookat[:] = cfg["lookat"]
-        cam.distance = float(cfg["distance"])
-        cam.azimuth = float(cfg["azimuth"])
-        cam.elevation = float(cfg["elevation"])
+        cam.lookat[:] = shot_cfg["lookat"]
+        cam.distance = float(shot_cfg["distance"])
+        cam.azimuth = float(shot_cfg["azimuth"])
+        cam.elevation = float(shot_cfg["elevation"])
 
         opt = mujoco.MjvOption()
         opt.geomgroup[0] = 1
@@ -1267,7 +1287,47 @@ def _mujoco_render_world(world_key: str) -> None:
         renderer.close()
 
     Image.fromarray(rgb).save(out_webp, format="WEBP", quality=88, method=6)
-    print(f"[OK] {world_key}: cover.webp={out_webp.stat().st_size / 1024:.1f} KB")
+    print(f"[OK] {out_webp.parent.name}/{out_webp.name}={out_webp.stat().st_size / 1024:.1f} KB")
+
+
+def _mujoco_render_world(world_key: str) -> None:
+    src_root = str(REPO_ROOT / "src")
+    if src_root not in sys.path:
+        sys.path.insert(0, src_root)
+    from nerv.world.rendering import configure_software_egl
+
+    configure_software_egl()
+
+    cfg = MUJOCO_WORLD_CONFIGS[world_key]
+    out_dir = PUBLIC_WORLDS / world_key
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    if cfg.get("builder") == "tabletop_workbench":
+        assets_str = str(ASSETS_ROOT)
+        if assets_str not in sys.path:
+            sys.path.insert(0, assets_str)
+        from scenes.tabletop_workbench.generate import build
+
+        with tempfile.TemporaryDirectory(prefix="nerv-cover-") as td:
+            tmp_dir = Path(td)
+            shots = [("cover.webp", cfg)]
+            for filename, vcfg in (cfg.get("variants") or {}).items():
+                merged = {**cfg, **vcfg}
+                shots.append((filename, merged))
+            for idx, (filename, shot_cfg) in enumerate(shots):
+                xml_path = tmp_dir / f"shot_{idx}.xml"
+                bcfg = shot_cfg.get("build_config") or {}
+                build(
+                    bcfg.get("preset", "pick-place"),
+                    xml_path,
+                    body=shot_cfg.get("body"),
+                    table_size=bcfg.get("table_size"),
+                )
+                _render_single_mujoco_shot(xml_path, shot_cfg, out_dir / filename)
+        return
+
+    xml_path = ASSETS_ROOT / cfg["xml"]
+    _render_single_mujoco_shot(xml_path, cfg, out_dir / "cover.webp")
 
 
 # ---------------------------------------------------------------------------

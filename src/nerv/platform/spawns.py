@@ -198,8 +198,9 @@ def resolve_spawns(
     elif isinstance(spawn_cfg.get("by_body"), dict) and robot and isinstance(spawn_cfg["by_body"].get(robot), dict):
         body_spawn = spawn_cfg["by_body"][robot]
         pose_keys = {k: body_spawn[k] for k in ("pos", "yaw_rad", "yaw", "x", "y", "z") if k in body_spawn}
-        pose = normalize_spawn_pose(pose_keys, default_z=start_height)
-        _add("default", "Default start", pose["x"], pose["y"], pose["z"], pose["yaw"])
+        if pose_keys:
+            pose = normalize_spawn_pose(pose_keys, default_z=start_height)
+            _add("default", "Default start", pose["x"], pose["y"], pose["z"], pose["yaw"])
     elif "pos" in spawn_cfg:
         pose_keys = {k: spawn_cfg[k] for k in ("pos", "yaw_rad", "yaw") if k in spawn_cfg}
         pose = normalize_spawn_pose(pose_keys, default_z=start_height)

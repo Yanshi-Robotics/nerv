@@ -1,6 +1,7 @@
 "use client";
 import { useI18n } from "@/lib/i18n";
 import type { PropertySchema } from "@/lib/api";
+import { isPropertyVisible, resolveActiveConfiguration } from "@/lib/world-config";
 
 export default function WorldProperties({
   schema,
@@ -12,10 +13,27 @@ export default function WorldProperties({
   onChange: (values: Record<string, unknown>) => void;
 }) {
   const { t, lang } = useI18n();
+  const visibleEntries = Object.entries(schema.properties ?? {}).filter(([, field]) =>
+    isPropertyVisible(field, values, schema),
+  );
+
+  function updateField(key: string, nextVal: unknown) {
+    const next = { ...values };
+    if (nextVal === undefined) {
+      delete next[key];
+    } else {
+      next[key] = nextVal;
+    }
+    onChange(resolveActiveConfiguration(schema, next));
+  }
+
   return (
     <div className="space-y-2.5">
-      {Object.entries(schema.properties ?? {}).map(([key, field]) => {
-        const value = values[key] ?? field.default ?? "";
+      {visibleEntries.map(([key, field]) => {
+        const value = values[key] !== undefined ? values[key] : field.default;
+        const label = field.title_locales?.[lang] || t(field.title || key);
+        const fieldDesc =
+          field.description_locales?.[lang] || (field.description ? t(field.description) : "");
         const choices =
           field.oneOf ??
           field.enum?.map((item) => ({
@@ -31,16 +49,14 @@ export default function WorldProperties({
 
         return (
           <label className="block text-xs space-y-1" key={key}>
-            <span className="block font-medium text-neutral-300">
-              {t(field.title || key)}
-            </span>
+            <span className="block font-medium text-neutral-300">{label}</span>
             {choices ? (
               <>
                 <select
-                  aria-label={field.title || key}
+                  aria-label={label}
                   className="nerv-input !min-h-0 !py-1.5 text-xs"
-                  value={String(value)}
-                  onChange={(e) => onChange({ ...values, [key]: e.target.value })}
+                  value={value === undefined || value === null ? "" : String(value)}
+                  onChange={(e) => updateField(key, e.target.value)}
                 >
                   <option value="" disabled>
                     {t("Choose a value")}
@@ -60,30 +76,39 @@ export default function WorldProperties({
                 <input
                   type="checkbox"
                   checked={Boolean(value)}
-                  onChange={(e) => onChange({ ...values, [key]: e.target.checked })}
+                  onChange={(e) => updateField(key, e.target.checked)}
                 />
-                {field.description && (
-                  <span className="text-[11px] text-neutral-400">{t(field.description)}</span>
-                )}
+                {fieldDesc && <span className="text-[11px] text-neutral-400">{fieldDesc}</span>}
               </span>
             ) : (
-              <input
-                type={field.type === "number" || field.type === "integer" ? "number" : "text"}
-                min={field.minimum}
-                max={field.maximum}
-                step={field.type === "integer" ? 1 : field.type === "number" ? "any" : undefined}
-                value={String(value)}
-                onChange={(e) =>
-                  onChange({
-                    ...values,
-                    [key]:
-                      field.type === "number" || field.type === "integer"
-                        ? Number(e.target.value)
-                        : e.target.value,
-                  })
-                }
-                className="nerv-input !min-h-0 !py-1.5 text-xs"
-              />
+              <>
+                <input
+                  type={field.type === "number" || field.type === "integer" ? "number" : "text"}
+                  min={field.minimum}
+                  max={field.maximum}
+                  step={field.type === "integer" ? 1 : field.type === "number" ? "any" : undefined}
+                  value={value === undefined || value === null ? "" : String(value)}
+                  onChange={(e) => {
+                    if (field.type === "number" || field.type === "integer") {
+                      if (e.target.value.trim() === "") {
+                        updateField(key, undefined);
+                      } else {
+                        const parsed = Number(e.target.value);
+                        updateField(
+                          key,
+                          field.type === "integer" ? Math.trunc(parsed) : parsed,
+                        );
+                      }
+                    } else {
+                      updateField(key, e.target.value);
+                    }
+                  }}
+                  className="nerv-input !min-h-0 !py-1.5 text-xs"
+                />
+                {fieldDesc && (
+                  <span className="block text-[11px] text-neutral-400">{fieldDesc}</span>
+                )}
+              </>
             )}
           </label>
         );
