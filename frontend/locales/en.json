@@ -1362,6 +1362,8 @@
     "Camera": "Camera",
     "360° LiDAR": "360° LiDAR",
     "6-Axis IMU": "6-Axis IMU",
+    "Downward ToF": "Downward ToF",
+    "Optical Flow": "Optical Flow",
     "No robots registered": "No robots registered",
     "Install a runtime component or check your NERV registry.": "Install a runtime component or check your NERV registry.",
     "Robot roster": "Robot roster",

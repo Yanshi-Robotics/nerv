@@ -108,8 +108,15 @@ class Registry:
                 except (OSError, ValueError, KeyError) as error:
                     skill.policy = ''
                     spec.policy_error = f'Import and check policy {key}: {error}'
+        from ...world_packs import load_world_pack_specs
+        pack_worlds, pack_errors = load_world_pack_specs(paths.NERV_HOME)
+        for pack_name, pack_spec in pack_worlds.items():
+            # Source checkout / explicit roots take precedence over installed packs of the same name.
+            if pack_name not in self.worlds:
+                self.worlds[pack_name] = pack_spec
         from ...asset_runtime import worlds
         installed, self.asset_errors = worlds(paths.NERV_HOME, self.bodies)
+        self.asset_errors = [*pack_errors, *self.asset_errors]
         self.worlds.update(installed)
 
     def _scan(self, d: str, fname: str, model, out: dict, base: str | None = None) -> None:

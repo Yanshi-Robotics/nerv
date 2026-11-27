@@ -1,0 +1,30 @@
+{
+  "schema": 2,
+  "id": "tabletop-workbench",
+  "version": "1.0.0",
+  "scene_profile": "tabletop-workbench",
+  "required_capabilities": ["sim:mujoco"],
+  "supports": {
+    "arm-lerobot-so101": "build/tabletop-workbench-so101.xml"
+  },
+  "builder_override": {
+    "module": "nerv.world.plugins.tabletop_workbench",
+    "function": "build_configured"
+  },
+  "data_files": [
+    {"src": "scenes/tabletop_workbench/config.json"},
+    {"src": "scenes/tabletop_workbench/objects.json"},
+    {"src": "robots/so101/**"}
+  ],
+  "media": [
+    "frontend/public/worlds/tabletop-workbench/cover.webp",
+    "frontend/public/worlds/tabletop-workbench/preset-pick-place.webp",
+    "frontend/public/worlds/tabletop-workbench/preset-sort-snacks.webp",
+    "frontend/public/worlds/tabletop-workbench/preset-hanoi-five.webp",
+    "frontend/public/worlds/tabletop-workbench/preset-empty.webp"
+  ],
+  "licenses": [
+    {"license": "MIT", "notice": "LICENSE"},
+    {"license": "Apache-2.0", "notice": "robots/so101/LICENSE"}
+  ]
+}

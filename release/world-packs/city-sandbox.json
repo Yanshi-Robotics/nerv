@@ -1,0 +1,24 @@
+{
+  "schema": 2,
+  "id": "city-sandbox",
+  "version": "1.0.0",
+  "scene_profile": "city-sandbox",
+  "required_capabilities": ["sim:mujoco", "sim:mujoco-ros2-bridge", "bus:ros2"],
+  "supports": {
+    "mobile-lekiwi": "build/city-sandbox-lekiwi.xml",
+    "mobile-manipulator-lekiwi": "build/city-sandbox-lekiwi-full.xml",
+    "drone-kite1": "build/city-sandbox-kite1.xml"
+  },
+  "data_files": [
+    {"src": "build/city-sandbox-lekiwi.json"},
+    {"src": "build/city-sandbox-lekiwi-full.json"},
+    {"src": "build/city-sandbox-kite1.json"}
+  ],
+  "media": [
+    "frontend/public/worlds/city-sandbox/cover.webp"
+  ],
+  "licenses": [
+    {"license": "MIT", "notice": "LICENSE"},
+    {"license": "Apache-2.0", "notice": "robots/lekiwi/LICENSE"}
+  ]
+}

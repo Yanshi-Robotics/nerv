@@ -61,28 +61,32 @@ def build_instance(world, request_path, *, body_name: str = ""):
         if values:
             raise ValueError("This world has no configuration builder")
         return None, {"configuration": values}
-    # Installed world registrations are trusted executable plugins, never model-supplied paths.
+    # Built-in plugins live inside nerv.world.plugins (zero code loaded from World Packs).
+    # Checkout-local builders may still live under world.assets_root.
     root = Path(world.assets_root).resolve()
-    if str(root) not in sys.path:
+    module_name = builder["module"]
+    if not module_name.startswith("nerv.") and str(root) not in sys.path:
         sys.path.insert(0, str(root))
     output = Path(request_path).parent / "scene.xml"
-    function = getattr(importlib.import_module(builder["module"]), builder["function"])
+    function = getattr(importlib.import_module(module_name), builder["function"])
     kwargs = dict(builder.get("arguments", {}))
     sig = inspect.signature(function)
-    accepts_body = "body" in sig.parameters or any(
-        p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
-    )
-    if resolved_body and accepts_body:
+    has_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
+    if resolved_body and ("body" in sig.parameters or has_var_kw):
         kwargs["body"] = resolved_body
+    if "assets_root" in sig.parameters or has_var_kw:
+        kwargs["assets_root"] = str(root)
     meta = function(output=output, values=values, **kwargs)
     digest = hashlib.sha256(output.read_bytes()).hexdigest()
+    source_sha = {}
+    for name in builder.get("source_files", []):
+        candidate = root / name
+        if candidate.is_file():
+            source_sha[name] = hashlib.sha256(candidate.read_bytes()).hexdigest()
     receipt = {
         "configuration": values,
         "arena_sha256": digest,
-        "source_sha256": {
-            name: hashlib.sha256((root / name).read_bytes()).hexdigest()
-            for name in builder.get("source_files", [])
-        },
+        "source_sha256": source_sha,
         "descriptor_sha256": hashlib.sha256(
             json.dumps(world.configuration, sort_keys=True).encode()
         ).hexdigest(),

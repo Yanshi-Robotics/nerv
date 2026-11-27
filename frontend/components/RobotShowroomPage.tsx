@@ -16,6 +16,8 @@ function sensorBadgeLabel(sensorName: string, t: (k: string) => string): string 
   if (sensorName.startsWith("camera:")) return `${t("Camera")} · ${sensorName.slice(7)}`;
   if (sensorName.startsWith("lidar:")) return t("360° LiDAR");
   if (sensorName.startsWith("imu:")) return t("6-Axis IMU");
+  if (sensorName.startsWith("range:")) return t("Downward ToF");
+  if (sensorName.startsWith("flow:")) return t("Optical Flow");
   return sensorName;
 }
 

@@ -699,6 +699,19 @@ def world_explore_asset(world: str, filename: str):
         raise HTTPException(409, str(error))
 
 
+@app.get("/api/worlds/{world}/media/{filename:path}")
+def world_media_asset(world: str, filename: str):
+    from ..world_packs import resolve_media_file
+    try:
+        spec = nerv.registry.world(world)
+        path, media_type = resolve_media_file(spec, filename)
+        return FileResponse(path, media_type=media_type, headers={"Cache-Control": "public, max-age=3600"})
+    except (KeyError, FileNotFoundError) as error:
+        raise HTTPException(404, str(error))
+    except ValueError as error:
+        raise HTTPException(400, str(error))
+
+
 # ---- nodes (control plane) ----------------------------------------------------------------
 @app.get("/api/nodes")
 def nodes() -> list:
