@@ -71,7 +71,7 @@ class Settings(BaseSettings):
     signal_poll_interval_s: float = Field(0.25, validation_alias="NERV_SIGNAL_POLL_INTERVAL_S", gt=0)
 
     # ---- HTTP ----
-    cors_origins: str = Field("http://localhost:8100", validation_alias="NERV_CORS_ORIGINS")
+    cors_origins: str = Field("http://localhost:8100,http://127.0.0.1:8100", validation_alias="NERV_CORS_ORIGINS")
     serve_host: str = Field("127.0.0.1", validation_alias="NERV_SERVE_HOST")
     serve_port: int = Field(8170, validation_alias="NERV_SERVE_PORT")
     serve_shutdown_timeout_s: float = Field(10, gt=0, validation_alias="NERV_SERVE_SHUTDOWN_TIMEOUT_S",

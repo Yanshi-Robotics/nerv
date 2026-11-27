@@ -11,11 +11,13 @@ def violations(root):
             names[:] = []
             continue
         names[:] = [name for name in names if name not in ('.git', 'docs')]
+        if 'MUJOCO_LOG.TXT' in files:
+            found.append(str((Path(directory) / 'MUJOCO_LOG.TXT').relative_to(root)))
         for name in list(names):
             path = Path(directory) / name
             # nerv-assets/build contains indexed generated scene sources, not Python output.
             relative = path.relative_to(root)
-            if (name in ('node_modules', '__pycache__', '.pytest_cache', '.next', '.cache')
+            if (name in ('node_modules', '__pycache__', '.pytest_cache', '.ruff_cache', '.next', '.cache')
                     or name == '.venv' or name.startswith('.venv-') or name.endswith('.egg-info')
                     or relative.as_posix() in ('build', 'dist', 'frontend/out')):
                 found.append(str(relative))

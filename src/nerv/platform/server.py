@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import base64
+from contextlib import asynccontextmanager
+import inspect
 import json
 import os
 import re
@@ -18,6 +20,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, Response, StreamingResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.routing import Match, Mount
 
 from .. import __version__, config, paths
 from . import trust
@@ -34,7 +37,52 @@ def list_brains():
 nerv = Nerv()
 
 _shutdown_requested = threading.Event()
-app = FastAPI(title="NERV", version=__version__)
+
+
+def _shutdown() -> None:
+    from .setup_preview import preview
+    preview.close()
+    from .setup_checks import checks
+    checks.close()
+    nerv.shutdown()
+
+
+@asynccontextmanager
+async def _lifespan(fastapi_app: FastAPI):
+    dev_receipt = None
+    if (os.environ.get("NERV_DEV_MODE") == "1"
+            and config.SERVE_PORT > 0
+            and not getattr(fastapi_app.state, "agent_host_instance", None)):
+        from .mcp_host import publish_host
+        Path(paths.NERV_HOME).mkdir(parents=True, exist_ok=True)
+        dev_receipt = publish_host(paths.NERV_HOME, config.SERVE_HOST, config.SERVE_PORT)
+        if dev_receipt:
+            fastapi_app.state.agent_host_instance = dev_receipt["instance_id"]
+    for handler in list(fastapi_app.router.on_startup):
+        outcome = handler()
+        if inspect.isawaitable(outcome):
+            await outcome
+    try:
+        yield
+    finally:
+        for handler in list(fastapi_app.router.on_shutdown):
+            outcome = handler()
+            if inspect.isawaitable(outcome):
+                await outcome
+        _shutdown()
+        if dev_receipt:
+            receipt_path = Path(paths.NERV_HOME) / "agent-host.json"
+            if receipt_path.exists():
+                try:
+                    current = json.loads(receipt_path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    current = {}
+                if current.get("instance_id") == dev_receipt["instance_id"]:
+                    from ..install_system import atomic_json
+                    atomic_json(receipt_path, {**current, "stopped": True})
+
+
+app = FastAPI(title="NERV", version=__version__, lifespan=_lifespan)
 app.include_router(storage_router)
 app.include_router(project_router(lambda: nerv))
 app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"])
@@ -71,15 +119,6 @@ def request_shutdown():
     nerv.request_shutdown()
     from .module_jobs import shutdown as stop_installers
     stop_installers()
-
-
-@app.on_event("shutdown")
-def _shutdown() -> None:
-    from .setup_preview import preview
-    preview.close()
-    from .setup_checks import checks
-    checks.close()
-    nerv.shutdown()
 
 
 class TaskOperationIn(BaseModel):
@@ -1182,7 +1221,6 @@ def session_logs(session: str = "", limit: int = 300) -> dict:
 
 
 # ---- static web app (frontend/out) -------------------------------------------------------
-from starlette.routing import Match, Mount
 
 
 class _WebMount(Mount):
