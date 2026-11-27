@@ -9,7 +9,7 @@ _ROOT = str(Path(__file__).resolve().parents[1])
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from scripts.release.workspace import permitted, snapshot
+from scripts.release.workspace import permitted, snapshot  # noqa: E402
 
 
 def repository(path):
@@ -155,7 +155,7 @@ def test_python_release_artifacts_are_pinned_without_network(tmp_path, monkeypat
         module.python_artifacts(tmp_path)
 
 
-def test_bootstrap_seeds_use_pinned_inputs_and_repeatable_bundle(tmp_path, monkeypatch):
+def test_bootstrap_seeds_use_pinned_inputs_and_repeatable_manifest(tmp_path, monkeypatch):
     import hashlib
     import importlib
     from pathlib import Path
@@ -163,17 +163,22 @@ def test_bootstrap_seeds_use_pinned_inputs_and_repeatable_bundle(tmp_path, monke
     root = Path(__file__).parents[1]
     monkeypatch.syspath_prepend(str(root / 'scripts'))
     builder = importlib.import_module('build_bootstrap_seeds')
+    bundler = importlib.import_module('bundle_release')
     monkeypatch.setattr(urllib.request, 'urlopen', lambda *a, **k: pytest.fail('No API discovery'))
     python = json.loads((root / 'release/python-artifacts.json').read_text())['targets']
     targets = json.loads((root / 'release/uv-artifacts.json').read_text())['targets']
-    manifest = {'version': 'fixture', 'files': {}, 'download_plans': {'host': {
+    assert 'macos-x86_64' not in python and 'macos-x86_64' not in targets
+    manifest = {'schema': 2, 'version': '0.9.9', 'config_schema': 2, 'files': {}, 'download_plans': {'host': {
         target + '/cpu': {'available': True, 'artifacts': [python[target]]} for target in targets}}}
-    (tmp_path / 'release.json').write_text(json.dumps(manifest))
+    (tmp_path / 'manifest-v2.json').write_text(json.dumps(manifest))
     builder.build(tmp_path)
-    first = hashlib.sha256((tmp_path / 'nerv-fixture-bundle.zip').read_bytes()).hexdigest()
+    first_manifest = hashlib.sha256((tmp_path / 'manifest-v2.json').read_bytes()).hexdigest()
+    first_pyz = hashlib.sha256(bundler.build_installer_zipapp(root, tmp_path / 'nerv-installer.pyz').read_bytes()).hexdigest()
     builder.build(tmp_path)
-    assert hashlib.sha256((tmp_path / 'nerv-fixture-bundle.zip').read_bytes()).hexdigest() == first
-    result = json.loads((tmp_path / 'release.json').read_text())
+    assert hashlib.sha256((tmp_path / 'manifest-v2.json').read_bytes()).hexdigest() == first_manifest
+    assert hashlib.sha256(bundler.build_installer_zipapp(root, tmp_path / 'nerv-installer.pyz').read_bytes()).hexdigest() == first_pyz
+    assert not (tmp_path / 'nerv-0.9.9-bundle.zip').exists()
+    result = json.loads((tmp_path / 'manifest-v2.json').read_text())
     assert set(result['bootstrap_targets']) == set(targets)
     for target in targets:
         assert targets[target] in result['bootstrap_targets'][target]['artifacts']

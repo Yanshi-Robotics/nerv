@@ -1,24 +1,22 @@
 # NERV
 
-[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)](../../pyproject.toml) [![Status](https://img.shields.io/badge/0.9.1-development_release-2b7a78)](../../CHANGELOG.md) [![License](https://img.shields.io/badge/License-MIT-blue)](../../LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.12-3776AB)](../../pyproject.toml) [![Status](https://img.shields.io/badge/0.9.9-release_candidate-2b7a78)](../../CHANGELOG.md) [![License](https://img.shields.io/badge/License-MIT-blue)](../../LICENSE)
 
 [English](../../README.md) · [简体中文](README.md)
 
-**NERV 是供外部 Agent 使用的机器人平台，连接本地执行、真实设备与虚拟世界。** 你可以继续使用熟悉的 Agent，由 NERV 提供观测、有限动作、策略执行、人工控制和运行记录。
+**NERV 是模型无关的机器人平台，为外部 Agent 与多机群控编排器连接真实设备与虚拟世界。** 你可以继续使用熟悉的 Agent 或独立群控编排器；NERV 提供传感器观测、有界技能、策略执行、操作员安全控制、一次性观测回执、即时急停与完整运行记录。
 
-**Brain Core 随 NERV 安装，不包含 AI Agent、模型 Provider 或对话循环。** 外部 Agent 管理解、规划、模型调用和上下文；Brain Core 管身份、观测、授权、任务与回执；Runtime 管驱动、ACT／步态推理、控制循环与本地停止。World、Robot 和规范 Brain 持续存在，与 Run 和 Agent 连接分别管理生命周期。
+**Brain Core 随 NERV 安装，不包含 AI Agent、模型 Provider 或对话循环。** 外部 Agent（如 Claude Code、Codex、自定义 Python MCP 客户端，或独立配套群控宿主 `nerv-harness`）负责理解、规划、模型调用与上下文；Brain Core 管理持久 World、Robot 和规范 Brain 身份、约 35 秒观测回执、授权与任务；模块化能力运行时（`sim-mujoco`、`driver-ros2`、`driver-lerobot`、`driver-lerobot-smolvla`）负责硬件驱动、ACT／步态推理、控制循环与本地停止。
 
-**当前成果：同一本地候选 25 通过三轮全新双 Agent G1 客厅会合；每轮两台 G1 均在同一个共享 apt World 中运行。** 冻结的 Linux CPU 配置上，6 次机器人任务均通过固定评分与独立只读复核，正式导航中无虚报成功、跌倒或机器人间碰撞。该候选还通过 975 项 CPU 检查、两项退役 Provider 跳过，以及隔离离线安装／升级／回滚。这是限定组合的仿真资格，不代表普遍可靠性或真机验收。
-
-**0.9.1 现已作为开发发行版公开发布（对应候选 25 构建 `01e434d2`／源码 `3a642360`）。此前两项原生 UI 检查已通过独立复核：** 在机器人已停止的状态下，实际验证了 End run 与共享 World 停止的原生取消／确认交互。结束 A 后实体与 World 保留，B 随后实际前进 0.471 米并确认停止；共享 World 的两个停止入口均已核验，World 停止后的迟到动作因 Run 已结束而拒绝。本次关闭了限定范围的 UI 证据缺口，不扩大为运动中的急停制动资格；产品代码与前端未改。沿用 0.9.1 版本号，但这是架构与兼容性升级，详见[当前验收与限制](brain-core-091.md#当前本地验收)。
+**0.9.9 模块化架构候选版（本地待发布）：** 正式退役 `nerv preview`／`NERV_CHANNEL` 与旧 npm 壳，统一为洁净的 `~/.nerv` 单主目录发布与零仓库污染本地开发服务器（`python3 -B scripts/dev.py`）。将仿真与硬件驱动拆分为正交能力运行时，内置全部 6 款 3D 机器人（含木鸢一号 `drone-kite1` 四旋翼无人机）与 5 张纯数据 World Packs v2 清晰地图，新增顶级 **Orchestrator（编排）** 页面（`#orchestrator`），并将安装器升级为标准库 zipapp **`nerv-installer.pyz`** + `manifest-v2.json`（`config_schema: 2`）。已发布 **0.9.1** 候选 25 Linux CPU 客厅会合基线的 13 个 SHA-256 锁定宇树 G1 文件（`mujoco==3.12.0`、`numpy==2.5.2`、`onnxruntime==1.31.0`）保持原封不动；详见[0.9.1 验收历史](brain-core-091.md#当前本地验收)与 [CHANGELOG.md](../../CHANGELOG.md)。
 
 <div align="center"><img src="../../assets/readme/images/dual-agent-091.jpg" alt="候选25正式CPU仿真验收的原始头部相机选帧，两台G1在客厅中分别看到对方" width="960"></div>
 
-正式 CPU 仿真验收的原始相机选帧，经排版用于展示。两路视图分别采集，不是同步双目；全身到达和稳定停止由独立物理证据核验，单张画面不等于评分。
+0.9.1 正式 CPU 仿真验收的原始相机选帧，经排版用于展示。两路视图分别采集，不是同步双目；全身到达和稳定停止由独立物理证据核验，单张画面不等于评分。
 
 [接入 Agent](mcp.md) · [架构](architecture.md) · [SO-101 设置](so101-setup.md) · [资产](../../guides/assets.md) · [路线图](ROADMAP.md) · [开发历史](brain-core-091.md#开发历史)
 
-下方命令安装公开的 **0.9.1** 开发发行版（已验证范围限定于冻结 Linux CPU 仿真；SO-101 真机验收与多品牌客户端完整兼容矩阵仍未完成；Go2 缺少完整、可核验的部署契约，暂不能开放运动）。
+下方命令安装最新公开的 GitHub 发行版（在 **0.9.9** 正式发布前仍为 **0.9.1**；真机硬件验收、Windows／macOS 实机验证及 Go2 运动部署契约仍为独立待验证门禁）。
 
 <div align="center"><img src="../../assets/readme/diagrams/zh/platform-091.svg" alt="外部Agent通过NERV Brain Core管理身份和授权，由Runtime控制设备与共享仿真" width="960"></div>
 
@@ -38,30 +36,33 @@ Windows PowerShell（实验性支持）：
 irm https://github.com/Yanshi-Robotics/nerv/releases/latest/download/install.ps1 | iex
 ```
 
-打开新终端，运行 `nerv`。正式渠道默认打开 [http://127.0.0.1:8170](http://127.0.0.1:8170)。启动不会连接电机、授权运动或恢复中断的任务。没有桌面的终端可使用 `nerv serve --no-browser`；Ctrl+C 请求正常退出。
+打开新终端，运行 `nerv`，默认打开 [http://127.0.0.1:8170](http://127.0.0.1:8170)。启动不会连接电机、授权运动或恢复中断的任务。没有桌面的终端可使用 `nerv serve --no-browser`；Ctrl+C 请求正常退出。
 
-显式安装的预览版通过 `nerv preview` 启动，使用独立渠道数据。候选安装与源码开发见[贡献说明](../../CONTRIBUTING.md)。预览版不是另一份源码仓库，推送代码也不会自动切换本地安装。
+从 **0.9.1** 升级至 **0.9.9** 只需执行一次 `install.sh`（或 `install.ps1`），安装器会自动迁移旧运行时名称（`so101-sim → sim-mujoco`、`lerobot0.6.1 → driver-lerobot`）并保留凭据与完整 `nerv rollback` 回滚能力；自 `0.9.9` 起后续升级均直接使用 `nerv update`。源码开发通过 `python3 -B scripts/dev.py` 运行于隔离目录 `~/.nerv/dev/`，不触碰已安装的 `~/.nerv`；详见[贡献说明](../../CONTRIBUTING.md)。
 
 ## 创建项目并连接 Agent
 
-1. 打开控制台，安装仿真引擎和 World，或从“机器人”注册标准 SO-101。
-2. 新建 Sim 或 Real Project，选择机器人、世界和执行结构。创建项目无需 NERV 聊天密钥；项目保存在 `.nerv` 当前渠道下。
-3. 打开“设置 → Agent 连接”，填写客户端名称、选择允许访问的项目，并指定仅观测或允许任务／动作请求。
-4. 在 MCP 客户端中设置桥接命令，填入配对后的客户端 ID。预览候选版使用：
+1. 打开控制台，在 **资源库 → 组件** 中按需安装模块化能力运行时（`sim-mujoco`、`driver-ros2`、`driver-lerobot`）与世界包，或在 **机器人** 中登记真机设备。
+2. 新建 Sim 或 Real Project，选择机器人、地图和执行结构，无需 NERV 聊天密钥。
+3. 打开 **编排（Orchestrator）**（`#orchestrator`）或 **智能体（Agents）**（`#agents`），选择模式 A（单机项目接入）、模式 B（多机共享世界动态分配）或自定义 Python MCP SDK 客户端，一键复制零占位符配置。
+4. 在 MCP 客户端中配置本地 stdio 桥接命令：
 
    ```bash
-   nerv mcp --channel preview --client CLIENT_ID
+   # 模式 A（绑定到单个项目大脑）
+   nerv mcp --brain BRAIN_ID --client CLIENT_ID
+   # 模式 B（未绑定第一阶段发现模式，用于多机共享世界动态分配）
+   nerv mcp --client CLIENT_ID
    ```
 
-5. 仿真先创建并明确启动空 World，再向 Agent 授予兼容模板与实例配额。未绑定桥接器发现授权并申请机器人，之后附着 Brain、启动 Run。检查选定的控制方案，再单独授权动作，或使用操作者明确授予的仿真控制预授权。
+5. 多机仿真时先创建并启动空共享世界，再向已配对编排器授予兼容模板、配额与无碰撞出生点。未绑定桥接器依次调用 `platform_describe → robot_allocate → operation_get → brain_attach` 后启动 Run，并由操作者核对控制方案与授权运动。
 
-桥接器连接已经运行的 Host，不另起一套机器人服务，也不自动准备硬件。[MCP 指南](mcp.md) 介绍配置、观测确认、请求 ID 和撤销方式。Codex、DeepSeek Harness、Claude Code 是计划接入的客户端；列出名称不代表所有客户端及版本均已通过验收。
+桥接器连接已经运行的 Host（连接本地 `scripts/dev.py` 开发实例时附加 `--home ~/.nerv/dev/home`），不另起机器人服务，也不自动给硬件上电。[MCP 指南](mcp.md)与控制台内置的 **编排（Orchestrator）** 页详细说明了两阶段工具契约（5 个发现工具 + 16 个现役绑定工具）、35 秒观测回执、请求 ID 与撤销方式。`nerv-harness` 等多机群控宿主维护在独立仓库，仅通过标准 stdio MCP 接入。
 
 没有 Agent 或模型密钥，操作者仍可安装资源、配置设备、查看观测，以及使用允许的固定策略和人工控制。NERV 不再运行内部视觉决策服务。
 
 ## 在世界中工作
 
-控制台集中展示**项目、机器人、世界、策略、资产和设置**。机器人详情保留 SO-101 档案及本地三维预览。关联项目分别标注真实或仿真工作区；可用的机器人资产不会被当成已注册真机。
+控制台集中展示**首页、项目、机器人、世界、编排、智能体、资源库和设置**。**机器人** 3D 展厅呈现全部 6 款机器人（`arm-lerobot-so101`、`mobile-lekiwi`、`mobile-manipulator-lekiwi`、`humanoid-unitree-g1`、`quadruped-unitree-go2`、`drone-kite1`）的 Draco `.glb` 模型、传感器规格与兼容地图；**世界** 画廊提供 5 张清晰地图：`real-world` 以及 4 个纯数据 World Packs v2（`tabletop-workbench`、`city-sandbox`、`apt`、`house`）。
 
 进入项目后，主相机或仿真场景占据主要展示区域。左侧窄工具条提供观测、执行、设备和人工控制。监视框可切换为主画面、调整大小、停靠或收起，布局随项目保存。界面的相机显示方式不改变交给 Agent 的原始图像。
 
@@ -103,28 +104,28 @@ G1 观测区分点射线与全身制动通行空间，提供本机关节／IMU �
 
 | 路线 | 候选版范围 | 验收边界 |
 |---|---|---|
-| SO-101 Real | 分步引导、已有标定检查、双相机、ACT 与有限动作 | 真实连接和动作由操作者完成；未认证抓取可靠性 |
-| SO-101 Sim | 统一可配置 `tabletop-workbench` 工作台场景（四种布置、可替换刚体/柔性物品、仿真内实时微调）、相机观测与有限控制器 | 不假定真机 ACT 导出可以直接用于仿真 |
-| G1 Sim | 受管理场景与运动策略路径 | 候选 25 经真实 MCP 完成三轮 apt 客厅会合，6 次机器人任务成功；位移精度仍有限，资格仅适用于冻结的 Linux CPU 配置 |
-| Go2 Sim | 适配器与能力声明开发 | 完整部署契约缺失，运动被阻止；不宣称已具备公开运动能力 |
-| Sim2Real／Real2Sim 等组合 | 预留能力类型 | 本版不开放运行 |
-| Codex／DeepSeek Harness／Claude Code | 面向这些客户端提供本地 stdio MCP 桥接 | 具体客户端及版本的完整流程验收仍待完成 |
+| SO-101 真机与仿真 | 分步真机引导（`driver-lerobot`）、统一可配置 `tabletop-workbench`（`sim-mujoco`，四种布置、刚柔物品与实时微调） | 真机连接与动作由操作者执行；不假定真机 ACT 导出可直接用于仿真 |
+| LeKiwi 与 XLeRobot 仿真 | `city-sandbox` 移动底盘与移动机械臂（`sim-mujoco` + `driver-ros2`），雷达／相机遥测与有界控制 | CPU 仿真检查已覆盖；真机验证仍由操作者独立完成 |
+| 木鸢一号无人机（`drone-kite1`） | 3D CAD 展厅建模与旋翼动画、底置 ToF 与底置光流传感器声明、`city-sandbox` 双停机坪空域（`sim-mujoco` + `driver-ros2`） | 仅仿真路径；真机飞控接入尚未验收 |
+| G1 仿真 | 受管 `apt` 与 `house` 场景及 ONNX 步态／转向策略（`sim-mujoco`，保留 13 个 SHA-256 锁定文件） | 0.9.1 候选 25 在冻结 Linux CPU 配置下通过 3 轮 `apt` 客厅会合；真机 G1 不在本版范围 |
+| Go2 仿真 | 适配器与 3D 展厅档案 | 完整部署契约缺失，运动被阻止；不宣称已具备公开运动能力 |
+| 外部 MCP 编排器 | 标准 stdio MCP（`nerv mcp`），适配 Claude Code、Codex、Python MCP SDK 与独立群控宿主（`nerv-harness`） | 各客户端版本端到端验收独立评估；真机运行须经操作员批准 |
 
-标准 SO-101 引导依次检查电脑、安装运行组件、识别 follower、核对已有电机与标定条件、确认相机并保存配置。电机配置和新标定继续在外部完成。缺少标定文件表示没有找到文件，不意味着设备从未标定。连接可能给电机上力，请按 [SO-101 指南](standard-so101.md) 操作。
+标准 SO-101 引导依次检查电脑、安装 `driver-lerobot`、识别 follower、核对已有电机与标定条件、确认相机并保存配置。电机配置和新标定继续在外部完成。缺少标定文件表示没有找到文件，不意味着设备从未标定。连接可能给电机上力，请按 [SO-101 指南](standard-so101.md) 操作。
 
-Linux、Windows、WSL 与 macOS 使用各自的依赖方案。Windows／WSL 硬件透传和 macOS 相机支持仍属实验性；当前锁定的 macOS Intel Host 组合没有兼容安装包。[安装指南](github-install.md) 与[验收说明](../../guides/release-acceptance.md) 分别说明平台包、仿真、策略推理和真机证据。
+Linux（`linux-x86_64`）、Windows（`windows-x86_64`）与 Apple Silicon macOS（`macos-aarch64`）使用各自的依赖方案（不再支持 Intel macOS `macos-x86_64`）。Windows／WSL 硬件透传和 macOS 相机支持仍属实验性。[安装指南](github-install.md) 与[验收说明](../../guides/release-acceptance.md) 分别说明平台包、仿真、策略推理和真机证据。
 
-SO-101 可接入经过递交评价的 SmolVLA 包。操作者在工具箱的机器人控制中核对语音原文和派发指令，确认后执行。离线模型、评价记录及接入步骤见[语音递交指南](../../guides/voice-handover.md)。
+SO-101 可接入经过递交评价的 SmolVLA 包（`driver-lerobot-smolvla`）。操作者在工具箱的机器人控制中核对语音原文和派发指令，确认后执行。离线模型、评价记录及接入步骤见[语音递交指南](../../guides/voice-handover.md)。
 
 ## 资产、策略与托管环境
 
-NERV 的 Python 环境、工具、缓存和已安装资源统一保存在 `NERV_HOME`，默认是 `~/.nerv`。Host、LeRobot、仿真和构建工具按依赖兼容性隔离，正式与预览渠道分别保存数据。安装和更新不会修改课程环境或系统 Python；USB 设备与 GPU 仍是共享硬件，需要明确占用关系。详见[环境管理](../../guides/environments.md)。
+NERV 的 Python 环境、解耦前端静态包（`resources/web/<sha>`）、世界包（`resources/worlds/` + `world-packs/`）、工具与缓存统一保存在 `NERV_HOME`（默认 `~/.nerv`；本地源码开发隔离在 `~/.nerv/dev/`）。Host、`sim-mujoco`、`driver-ros2`、`driver-lerobot` 与 `driver-lerobot-smolvla` 按依赖兼容性隔离。安装和更新不会修改课程环境或系统 Python；USB 设备与 GPU 仍是共享硬件，需要明确占用关系。详见[环境管理](../../guides/environments.md)。
 
-仿真引擎与场景包可以分别更新。资产库支持官方版本、纯数据 MJCF 导入、个人副本、检查、保存版本和导出；官方更新不会覆盖个人修改。公寓、住宅和机器人资产继续属于 NERV 的仿真方向，其源码由 [nerv-assets](https://github.com/Yanshi-Robotics/nerv-assets) 管理。操作见[资产流程](../../guides/assets.md)。
+仿真引擎与纯数据 World Packs v2 独立更新。资产库支持官方世界包、纯数据 MJCF 导入、个人副本、检查、保存版本和导出；官方更新不会覆盖个人修改。公寓、住宅、桌面工作台、城市沙盒与机器人资产源码均由 [nerv-assets](https://github.com/Yanshi-Robotics/nerv-assets) 管理。操作见[资产流程](../../guides/assets.md)。
 
 策略可来自本地导出或固定的 Hugging Face 修订。ACT 保留原生处理器与统计量，ONNX 运动策略需要明确的部署契约。某个模型在组织中公开，不代表它自动兼容或受推荐。来源不明的历史权重不纳入新的官方分发。详见[运动策略](../../guides/motion-policies.md)和[发布规则](../../guides/policy-publishing.md)。
 
-下载使用文件校验、持久记录和有上限的重试／续传，环境经暂存安装和检查后才启用。[可恢复安装](recoverable-installation.md) 介绍进度与限制。使用 `nerv update --check` 检查公开更新；执行 `nerv update` 或 `nerv rollback` 前先停止任务并退出 NERV。预览渠道有独立的更新和回滚命令。
+下载使用文件校验、持久记录和有上限的重试／续传，环境经 `nerv-installer.pyz` 暂存校验后再原子启用。[可恢复安装](recoverable-installation.md) 介绍进度与限制。使用 `nerv update --check` 检查公开更新；执行 `nerv update` 或 `nerv rollback` 前先停止任务并退出 NERV。
 
 ## 部署方向
 

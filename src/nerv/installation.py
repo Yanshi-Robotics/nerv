@@ -41,11 +41,13 @@ INSTALL_NETWORK_ENV = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "SS
                        "UV_CONCURRENT_DOWNLOADS", "UV_HTTP_CONNECT_TIMEOUT", "UV_HTTP_TIMEOUT",
                        "UV_HTTP_RETRIES", "UV_OFFLINE", "UV_NO_INDEX")
 POLL_S = 0.2
-CONFIG_SCHEMA = 1  # Current on-disk configuration format; unknown formats fail before activation.
+CONFIG_SCHEMA = 2  # Current on-disk configuration format; unknown formats fail before activation.
 # Credentials stay in place across a downgrade. Versioned settings and history
 # restore together; newer copies remain in the snapshot's recovery archive.
-RESTORE_PATHS = ("active.json", "previous.json", "release.json", "runtimes", "bodies",
-                 "devices", "schemes", "artifacts", "vlm.json", "config-schema.json")
+LEGACY_RESTORE_PATHS_V1 = ("active.json", "previous.json", "release.json", "runtimes", "bodies",
+                           "devices", "schemes", "artifacts", "vlm.json", "config-schema.json")
+RESTORE_PATHS = (*LEGACY_RESTORE_PATHS_V1, "manifest-v2.json", "world-packs",
+                 "world-instances", "robot-instances", "agent-connections", "bootstrap")
 HISTORY_PATHS = ("memory/sessions", "projects")
 
 
@@ -83,8 +85,14 @@ def fetch(url, target, cancelled=lambda: False, progress=lambda **_: None):
 
 
 def manifest_path():
-    for path in (home() / "release.json", Path(__file__).with_name("release.json"),
-                 Path(__file__).resolve().parents[2] / "temp/release/release.json"):
+    for path in (
+        home() / "manifest-v2.json",
+        home() / "release.json",
+        Path(__file__).with_name("manifest-v2.json"),
+        Path(__file__).with_name("release.json"),
+        Path(__file__).resolve().parents[2] / "temp/release/manifest-v2.json",
+        Path(__file__).resolve().parents[2] / "temp/release/release.json",
+    ):
         if path.exists():
             return path
     raise ValueError("No release bundle is installed. Build or install an official release first.")
@@ -93,9 +101,18 @@ def manifest_path():
 def read_manifest(path=None):
     path = Path(path or manifest_path())
     value = json.loads(path.read_text(encoding="utf-8"))
-    if value.get("schema") != 1 or not value.get("version") or "host" not in value.get("products", {}):
+    schema = value.get("schema")
+    if schema == 2 and "products" not in value and isinstance(value.get("components"), dict):
+        value["products"] = value["components"]
+    if schema not in (1, 2) or not value.get("version") or "host" not in value.get("products", {}):
         raise ValueError("Unsupported release manifest")
     return value, path.parent
+
+
+def _write_active_manifest(root, value):
+    if value.get("schema") == 2:
+        write_json(root / "manifest-v2.json", value)
+    write_json(root / "release.json", value)
 
 
 def uv_executable():
@@ -217,7 +234,8 @@ def install(product="host", *, manifest=None, cancelled=lambda: False, progress=
                     _rebind({product: json.loads(pointer.read_text())}, {product: record})
                 write_json(pointer, record)
                 if product == 'host':
-                    write_json(root / 'release.json', value)
+                    _write_active_manifest(root, value)
+                    write_json(root / 'config-schema.json', {'schema': value.get('config_schema', CONFIG_SCHEMA)})
             progress(phase='complete', state='complete', reused=True, installation_path=str(stage))
             return record
         if stage.exists() and not reused:
@@ -369,7 +387,8 @@ def install(product="host", *, manifest=None, cancelled=lambda: False, progress=
             if active.exists():
                 write_json(root / "previous.json", json.loads(active.read_text(encoding="utf-8")))
             write_json(active, record)
-            write_json(root / "release.json", value)
+            _write_active_manifest(root, value)
+            write_json(root / "config-schema.json", {"schema": value.get("config_schema", CONFIG_SCHEMA)})
         else:
             old = root / "runtimes" / f"{product}.json"
             if old.exists():
@@ -515,7 +534,7 @@ def _restore(snapshot, *, interrupted=True):
     root = home()
     snapshot = _resolve_recovery_snapshot(root, snapshot)
     metadata = json.loads((snapshot / "snapshot.json").read_text(encoding="utf-8"))
-    if metadata.get("paths") != list(RESTORE_PATHS):
+    if metadata.get("paths") not in (list(RESTORE_PATHS), list(LEGACY_RESTORE_PATHS_V1)):
         raise ValueError("Unsupported recovery snapshot")
     if "history" not in metadata:
         metadata = _legacy_history_snapshot(root, snapshot, metadata)
@@ -526,7 +545,8 @@ def _restore(snapshot, *, interrupted=True):
     # references. Never overwrite a student's later work without a recoverable copy.
     saved = snapshot / ("replaced-" + uuid.uuid4().hex[:8])
     saved.mkdir(mode=0o700)
-    for name in (*RESTORE_PATHS, *(HISTORY_PATHS if history else ())):
+    tracked_paths = list(dict.fromkeys((*RESTORE_PATHS, *metadata["paths"])))
+    for name in (*tracked_paths, *(HISTORY_PATHS if history else ())):
         target, source = root / name, snapshot / name
         if target.exists():
             (saved / name).parent.mkdir(parents=True, exist_ok=True)
@@ -537,6 +557,7 @@ def _restore(snapshot, *, interrupted=True):
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copytree(source, target)
         elif source.is_file():
+            target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
     return str(saved)
 
@@ -557,11 +578,14 @@ def _verify_record(record):
     probe([str(python), "-m", module, "--version" if module.endswith("cli") else "discover"], check=True, timeout=60)
 
 
-def _rebind(previous, records):
+def _rebind(previous, records, *, target_map=None):
     # Only exact executable references change; no string replacement inside paths
     # or user-authored text. No robot or camera is opened during this migration.
-    replacements = {old["python"]: records[product]["python"] for product, old in previous.items()
-                    if product in records}
+    replacements = {}
+    for product, old in previous.items():
+        mapped = (target_map or {}).get(product, product)
+        if mapped in records and old.get("python"):
+            replacements[old["python"]] = records[mapped]["python"]
     import yaml
     for path in (home() / "bodies").glob("*/body.yaml"):
         value = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -572,6 +596,56 @@ def _rebind(previous, records):
                 changed = True
         if changed:
             write_json(path, value)
+
+
+def _stage_bootstrap_updates(root, value, source):
+    """Stage verified bootstrap installer and launcher files before atomic activation."""
+    files_meta = value.get("files") or {}
+    storage = managed.storage_root(root)
+    cache = storage / ".cache/releases" / value["version"]
+    staged = {}
+    for name in ("nerv-installer.pyz", "launch.py"):
+        meta = files_meta.get(name)
+        if not isinstance(meta, dict) or not meta.get("sha256"):
+            continue
+        expected = meta["sha256"]
+        candidate = None
+        for probe in (source / name, cache / name):
+            if probe.is_file():
+                candidate = probe
+                break
+        if candidate is None and value.get("base_url"):
+            url = value["base_url"].rstrip("/") + "/" + name
+            if url.startswith("https://github.com/Yanshi-Robotics/nerv/releases/"):
+                cache.mkdir(parents=True, exist_ok=True)
+                target = cache / name
+                tmp = target.with_suffix(target.suffix + ".partial")
+                fetch(url, tmp)
+                os.replace(tmp, target)
+                candidate = target
+        if candidate is None:
+            continue
+        if hashlib.sha256(candidate.read_bytes()).hexdigest() != expected:
+            raise ValueError(f"Release bootstrap checksum mismatch: {name}")
+        staged[name] = candidate
+    return staged
+
+
+def _commit_bootstrap_updates(root, staged):
+    if not staged:
+        return
+    bootstrap_dir = root / "bootstrap"
+    bootstrap_dir.mkdir(parents=True, exist_ok=True)
+    for name, src in staged.items():
+        dest = bootstrap_dir / name
+        fd, tmp = tempfile.mkstemp(dir=bootstrap_dir, prefix=f".{name}-", suffix=".tmp")
+        os.close(fd)
+        try:
+            shutil.copyfile(src, tmp)
+            os.replace(tmp, dest)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
 
 
 def update(check=False, *, manifest=None, legacy_python=None):
@@ -593,13 +667,16 @@ def _update(check=False, *, manifest=None, lock=None, legacy_python=None):
     if (root / "update-pending.json").exists():
         raise ValueError("An interrupted update needs recovery. Exit NERV and run nerv rollback.")
     if manifest is None:
-        cache = root / ".cache/releases"
+        cache = managed.storage_root(root) / ".cache/releases"
         cache.mkdir(parents=True, exist_ok=True)
         target = cache / ("latest-" + uuid.uuid4().hex + ".json")
-        fetch(RELEASE_BASE + "/release.json", target)
+        try:
+            fetch(RELEASE_BASE + "/manifest-v2.json", target)
+        except Exception:
+            fetch(RELEASE_BASE + "/release.json", target)
     else:
         target = Path(manifest)
-    value, _ = read_manifest(target)
+    value, source = read_manifest(target)
     current = json.loads((root / "active.json").read_text()) if (root / "active.json").exists() else {}
     if not current and legacy_python:
         version = subprocess.check_output([legacy_python, "-m", "nerv.platform.cli", "--version"], text=True).strip()
@@ -612,13 +689,24 @@ def _update(check=False, *, manifest=None, lock=None, legacy_python=None):
     if current.get("version") == value["version"] and manifest is None and not legacy_python:
         return {"version": value["version"], "updated": False, "message": "NERV is already up to date."}
     schema_file = root / "config-schema.json"
-    schema = json.loads(schema_file.read_text()).get("schema") if schema_file.exists() else CONFIG_SCHEMA
-    if schema != CONFIG_SCHEMA or value.get("config_schema", CONFIG_SCHEMA) != CONFIG_SCHEMA:
+    current_schema = json.loads(schema_file.read_text()).get("schema") if schema_file.exists() else 1
+    target_schema = value.get("config_schema", CONFIG_SCHEMA)
+    if current_schema not in (1, 2) or target_schema not in (1, 2) or target_schema < current_schema:
         raise ValueError("This configuration format needs a supported migration before updating")
     previous = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in (root / "runtimes").glob("*.json")}
-    missing = set(previous) - set(value["products"])
+    migrations = value.get("component_migrations") or {}
+    target_map = {}
+    missing = set()
+    for name in previous:
+        if name in value["products"]:
+            target_map[name] = name
+        elif name in migrations and migrations[name] in value["products"]:
+            target_map[name] = migrations[name]
+        else:
+            missing.add(name)
     if missing:
         raise ValueError("Release does not include installed components: " + ", ".join(sorted(missing)))
+    target_products = sorted(set(target_map.values()))
     snapshot = _snapshot()
     if legacy_python and not (root / "active.json").exists():
         # Retain the source-installed host as a usable rollback target.
@@ -626,26 +714,38 @@ def _update(check=False, *, manifest=None, lock=None, legacy_python=None):
     pending = root / "update-pending.json"
     write_json(pending, {"snapshot": str(snapshot), "phase": "staging"})
     try:
+        staged_bootstrap = _stage_bootstrap_updates(root, value, source)
         records = {}
-        for product in [*sorted(previous), "host"]:
+        for product in [*target_products, "host"]:
             plan = None
-            profile = previous.get(product, {}).get('platform')
+            prev_match = previous.get(product) or next(
+                (previous[old] for old, mapped in target_map.items() if mapped == product),
+                {},
+            )
+            profile = prev_match.get('platform')
             if profile and value.get('download_plans'):
                 prefs = {**install_system.settings(root), 'target': profile['target'], 'compute': profile['backend']}
                 plan = install_plan.select(value, product, prefs, install_system.detect())
             records[product] = install(product, manifest=target, activate=False, _lock=lock, plan_snapshot=plan)
         write_json(pending, {"snapshot": str(snapshot), "phase": "activating"})
-        _rebind(previous, records)
+        _rebind(previous, records, target_map=target_map)
         for product, record in records.items():
             if product != "host":
                 write_json(root / "runtimes" / f"{product}.json", record)
-        write_json(root / "config-schema.json", {"schema": CONFIG_SCHEMA})
+        for old_name, mapped in target_map.items():
+            if old_name != mapped:
+                (root / "runtimes" / f"{old_name}.json").unlink(missing_ok=True)
+        _commit_bootstrap_updates(root, staged_bootstrap)
+        write_json(root / "config-schema.json", {"schema": target_schema})
         if current:
             write_json(root / "previous.json", {**current, "snapshot": str(snapshot)})
-        write_json(root / "release.json", value)
+        _write_active_manifest(root, value)
         write_json(root / "active.json", records["host"])
         pending.unlink()
-        return {**records["host"], "updated_components": sorted(previous), "snapshot": str(snapshot)}
+        migrated = {k: v for k, v in target_map.items() if k != v}
+        return {**records["host"], "updated_components": target_products,
+                **({"migrated_components": migrated} if migrated else {}),
+                "snapshot": str(snapshot)}
     except BaseException:
         _restore(snapshot)
         pending.unlink(missing_ok=True)

@@ -769,7 +769,6 @@ def _render_robot_poster_blender(
 
 def _blender_build_robot(robot_key: str) -> None:
     import bpy
-    from mathutils import Vector
 
     cfg = ROBOT_CONFIGS[robot_key]
     mjcf_path = ASSETS_ROOT / cfg["mjcf"]

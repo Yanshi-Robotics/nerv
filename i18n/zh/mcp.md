@@ -2,28 +2,28 @@
 
 [English](../../guides/mcp.md) · [NERV](README.md)
 
-0.9.1 候选版通过本地 stdio MCP 桥接器连接已经运行的 Host。桥接器使用配对凭据，仅允许访问指定项目，不另起 Host、不连接电机、不安装资源，也不读取模型密钥。
+0.9.9 Host 通过本地 stdio MCP 桥接器连接已经运行的 Host。桥接器使用配对凭据，仅允许访问指定项目或授权的共享仿真世界，不另起 Host、不连接电机、不安装资源，也不读取模型密钥。
 
 ## 配对客户端
 
-1. 启动要使用的 NERV 渠道并创建 Project。公开安装器不会安装尚未发布的候选版；需要先通过开发流程取得候选包。
-2. 打开“设置 → Agent 连接”，填写客户端名称，选择项目和仅观测／控制请求权限。
-3. 创建连接，复制客户端 ID。NERV 在当前渠道中私密保存桥接凭据。可选的一次性 token 显示供需要它的接入程序使用；不要把 token 写进源码、Issue 或共享 MCP 配置。
+1. 启动 NERV（正式安装版运行 `nerv`，本地源码开发运行 `python3 -B scripts/dev.py`）并创建 Project（或模式 B 动态多机共享世界）。
+2. 打开 **编排（Orchestrator）**（`#orchestrator`）或 **智能体（Agents）**（`#agents`），点击 **一键配对智能体**（或 **授予动态世界权限**），填写客户端名称、选择项目或世界配额，并指定仅观测／控制权限。
+3. 创建连接，复制零占位符配置。NERV 将桥接凭据私密保存在 `$NERV_HOME/agent-connections/clients/`。可选的一次性 token 显示供需要它的接入程序使用；不要把 token 写进源码、Issue 或共享 MCP 配置。
 4. 在客户端的 stdio MCP 配置中使用命令 `nerv` 和以下参数：
 
 ```json
 {
   "command": "nerv",
-  "args": ["mcp", "--channel", "preview", "--brain", "BRAIN_ID", "--client", "CLIENT_ID"]
+  "args": ["mcp", "--brain", "BRAIN_ID", "--client", "CLIENT_ID"]
 }
 ```
 
-将 `CLIENT_ID` 替换为配对 ID。只有正式 Host 已包含这些接口时，才使用 `stable`。这段 JSON 是启动器对象，外围配置格式由客户端决定。如果桌面客户端找不到 `nerv`，填写已安装启动器的绝对路径；不要在命令行中传 token。
+将 `CLIENT_ID` 与 `BRAIN_ID` 替换为配对 ID（第一阶段共享世界发现模式省略 `--brain`；连接本地 `scripts/dev.py` 开发实例时附加 `"--home", "~/.nerv/dev/home"`）。旧 `--channel` 参数已在 0.9.9 退役（`--channel stable` 保留静默兼容）。如果桌面客户端找不到 `nerv`，填写已安装启动器的绝对路径；不要在命令行中传 token。
 
 对应的终端命令是：
 
 ```bash
-nerv mcp --channel preview --brain BRAIN_ID --client CLIENT_ID
+nerv mcp --brain BRAIN_ID --client CLIENT_ID
 ```
 
 该进程等待 stdio 中的 MCP 协议消息，不提供聊天终端。错误输出到 stderr。NERV 重启后，需要重新连接桥接器，读取当前项目与任务状态，获得新观测后再继续。
@@ -94,7 +94,7 @@ G1 观测还提供本机传感器契约。`state.proprioception` 包含具名关
 
 ## 0.9.1 资源发现与 Brain 绑定
 
-操作者在控制台创建空 World，再在 Agent 连接中授权模板、出生位置、配额及可选的控制权限。Agent 使用 `nerv mcp --channel preview --client CLIENT_ID` 进入未绑定入口，通过 `platform_describe`、`robot_allocate`、`operation_get`、`brain_attach`、`robot_remove` 发现和申请实例。重复申请必须复用相同请求 ID；结果未知时先查询，不能创建第二个申请来掩盖未知状态。
+操作者在控制台创建空 World，再在 **智能体** 或 **编排** 页中授权模板、出生位置、配额及可选的控制权限。Agent 使用 `nerv mcp --client CLIENT_ID` 进入未绑定入口，通过 `platform_describe`、`robot_allocate`、`operation_get`、`brain_attach`、`robot_remove` 发现和申请实例。重复申请必须复用相同请求 ID；结果未知时先查询，不能创建第二个申请来掩盖未知状态。
 
 `brain_attach` 会通知工具清单改变并固定该连接的 Brain 范围。已有 Brain 仍可直接用 `--brain BRAIN_ID` 连接。绑定后提供 `brain_get`、`control_acquire` 和 `control_release`。先启动引用已分配 Robot 的 Run，获取观测，在预授权范围内申请控制，再取得并确认新观测，才可开始任务。申请控制不等于确认图像。`task_update` 继续返回退役响应。
 

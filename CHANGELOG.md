@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.9.9] — Release-ready modular architecture (local candidate, not yet published)
+
+### Architecture and modular runtimes
+
+- Retire `nerv preview`, dual-channel (`NERV_CHANNEL` / `profiles/preview`) plumbing, and the legacy npm launcher shim. Local development now runs completely outside the source checkout via `python3 -B scripts/dev.py` (`~/.nerv/dev/{venv,home,frontend}` with FastAPI `--reload` and shadow Next.js 16 Turbopack HMR, keeping `scripts/check_source_clean.py` clean).
+- Replace the monolithic `so101-sim` simulation bundle with declarative capability runtimes (`release/components.json`): `host`, `sim-mujoco`, `driver-ros2`, `driver-lerobot`, and `driver-lerobot-smolvla`.
+- Split MuJoCo-ROS 2 simulation bridge code (`world_bridge.py`, `traffic_light.py`, `lidar_sim.py`, `kinematics.py`) into standalone `packages/nerv-bridge-mujoco-ros2/`, leaving `packages/nerv-runtime-ros2/` pure Python with `filelock>=3.16` and offline `install_check.py`.
+- Package all six robot `bodies/*/body.yaml` descriptors in the Host wheel (stripping checkout-local file skills) and decouple the static frontend into content-addressed `nerv-web-0.9.9.zip` (`resources/web/<sha>`) so UI updates reuse Python environments.
+- Prune 19 retired LLM SDK dependencies from `release/constraints/host.txt` and add `release/constraints/ros2.txt`, while preserving the 13 SHA-256 locked G1 qualification files (`mujoco==3.12.0`, `numpy==2.5.2`, `onnxruntime==1.31.0`).
+
+### Worlds, robots, and Orchestrator console
+
+- Introduce pure-data **World Packs v2** (`src/nerv/world_packs.py`, `release/world-packs/*.json`, `scripts/package_scene.py --format world-pack`) with zero-code archive enforcement, SHA-256 verification, content-addressed storage under `~/.nerv/resources/worlds/<id>/<sha>/`, activation under `$NERV_HOME/world-packs/`, and media serving via `GET /api/worlds/{world}/media/{filename:path}`.
+- Move the `tabletop-workbench` procedural builder into built-in `nerv.world.plugins.tabletop_workbench` and retire redundant per-preset SO-101 asset recipes (`so101-hanoi-five`, `so101-pick-place`, `so101-sort-snacks`), leaving five clean maps (`real-world`, `tabletop-workbench`, `city-sandbox`, `apt`, `house`).
+- Polish all six 3D showroom robots (SO-101, LeKiwi, XLeRobot, Unitree G1, Unitree Go2, and Kite 1 quadcopter): add MIT `LICENSE` for Kite 1 CAD assets and `Downward ToF` / `Optical Flow` sensor badges.
+- Add top-level **`Orchestrator`** console tab (`#orchestrator`) with live readiness KPIs, 3-layer architecture overview, interactive 3-pattern playbook (Mode A single-robot attach, Mode B shared-world swarm, Mode C Python MCP SDK), exact 2-phase MCP tool contract reference (5 discovery + 16 active bound tools), and six production orchestration patterns; decouple generic Mode B UI copy from hardcoded `nerv-harness` and remove internal `Alice-Snack-Bar` copy.
+
+### Modern installer, upgrade path, and verification boundaries
+
+- Replace base64-concatenated `bootstrap.py` with stdlib zipapp **`nerv-installer.pyz`**, fix Windows `launch.py` synchronous execution and `CTRL_C` handling, add atomic `bootstrap/` swap/rollback to `install.sh` / `install.ps1`, drop unsupported `macos-x86_64`, and fix `install_plan.describe()` / `_update()` storage-root cache resolution.
+- Advance `CONFIG_SCHEMA` to `2` with versioned `RESTORE_PATHS` (including Brain Core state, `world-packs`, and `bootstrap/`), automatic legacy component migration (`so101-sim -> sim-mujoco`, `lerobot0.6.1 -> driver-lerobot`, `lerobot0.6.1-smolvla -> driver-lerobot-smolvla`), dual `manifest-v2.json` + `0.9.1`-compatible `release.json` emission, and full rollback recovery.
+- **Upgrade note from 0.9.1:** Existing `0.9.1` installations see `0.9.9` via `nerv update --check` and perform a one-time upgrade through `install.sh` / `install.ps1` (preserving credentials and rollback recovery); all subsequent `0.9.9+` upgrades use `nerv update`.
+- **Verification scope:** Automated CPU software/simulation suites, isolated `0.9.1 -> 0.9.9 -> rollback -> 0.9.9 -> 0.9.10` recovery tests, frontend unit/type/locale/static-build checks, and `scripts/dev.py --smoke-check` pass locally. Physical robot hardware trials, Windows/macOS live runners, Go2 motion deployment, and public GitHub release publishing remain separate unverified gates.
+
 ## [0.9.2] — Unreleased local convergence candidate
 
 - Converge the 0.9.0 optional `lerobot0.6.1-smolvla` spoken handover workflow, legacy runtime discovery protection, `handover-v3` three-snack partition validation, and private archive backup routing onto the 0.9.1 Brain Core / Runtime SDK 0.8.3 / LeRobot 0.8.4 baseline.

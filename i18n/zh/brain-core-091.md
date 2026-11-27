@@ -36,11 +36,11 @@
 
 外部 Agent 负责目标理解、视觉判断、规划、模型调用和对话上下文。Brain Core 随 NERV 安装，负责身份绑定、观测回执、任务、授权和执行记录。Runtime 负责驱动、ACT／步态推理、高频控制与本地停止。Brain Core 不包含 AI Agent，也不独立安装。
 
-当前实现位于 `nerv.brain_core`。历史 `nerv.brain`、`nerv.harness`、`nerv.vlm` 源码保留用于恢复，但 wheel 与 npm 包排除其实现。旧聊天、模型、模型密钥写接口返回退役响应；内部上下文压缩写入也已停用。历史记录可读，升级不调用模型、不搬运模型密钥。资源下载凭据另行管理。
+当前实现位于 `nerv.brain_core`。旧内部 `nerv.brain`、`nerv.vlm` 模块已排除在发行版 wheel 之外（外部多机群控宿主如独立仓库 `nerv-harness` 仅通过标准 stdio MCP 接入）。旧聊天、模型、模型密钥写接口返回退役响应；内部上下文压缩写入也已停用。历史记录可读，升级不调用模型、不搬运模型密钥。资源下载凭据另行管理。
 
 ## 持久资源与通信
 
-每个 Project 仍对应一台受控机器人。World、Robot 与规范 Brain 独立于 Run 保存；操作者可先创建空世界并授予实例申请权限。未绑定 MCP 提供资源发现和幂等申请；绑定后的 `nerv mcp --channel CHANNEL --brain BRAIN_ID --client CLIENT_ID` 仅操作一个 Brain。`brain_get` 返回资源与控制状态；回执保留原始执行身份，不用新授权重标旧回执。
+每个 Project 仍对应一台受控机器人。World、Robot 与规范 Brain 独立于 Run 保存；操作者可先创建空世界并授予实例申请权限。未绑定 MCP 提供资源发现和幂等申请；绑定后的 `nerv mcp --brain BRAIN_ID --client CLIENT_ID` 仅操作一个 Brain（0.9.9 起已退役 `--channel` 参数）。`brain_get` 返回资源与控制状态；回执保留原始执行身份，不用新授权重标旧回执。
 
 World 启动是明确的操作者资源操作。实例申请在消耗配额前拒绝未启动或不可用的 World，不隐式启动仿真。Run 要求已有 World 和 Runtime 就绪，场景、机器人配置与连接代次匹配；启动只发布执行记录及当前 World 成员中的 Run 引用，结束不销毁这些资源。通过 Run 重建 World 的旧入口退役，改用 World 生命周期操作。预留 Brain 在明确绑定前可以没有 World；旧独立 Run 保留历史，但不能恢复原来的隐式资源创建路径。
 

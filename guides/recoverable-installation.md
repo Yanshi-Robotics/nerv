@@ -17,8 +17,8 @@ The command line reads the same settings:
 ```bash
 nerv system
 nerv system --compute cpu
-nerv runtime plan lerobot0.6.1
-nerv runtime install lerobot0.6.1
+nerv runtime plan driver-lerobot
+nerv runtime install driver-lerobot
 ```
 
 The Shell installer accepts `--target linux-x86_64 --compute cpu` (or a compatible macOS target). PowerShell accepts `-Target windows-x86_64 -Compute cpu`. Both inspect the running process before accepting an override. Host installation always uses CPU dependencies.

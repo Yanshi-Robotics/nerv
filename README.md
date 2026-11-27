@@ -1,24 +1,22 @@
 # NERV
 
-[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)](pyproject.toml) [![Status](https://img.shields.io/badge/0.9.1-development_release-2b7a78)](CHANGELOG.md) [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.12-3776AB)](pyproject.toml) [![Status](https://img.shields.io/badge/0.9.9-release_candidate-2b7a78)](CHANGELOG.md) [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
 [English](README.md) · [简体中文](i18n/zh/README.md)
 
-**NERV is a robot platform for external Agents, connecting local execution to real devices and simulated worlds.** Bring an Agent that you already use; NERV provides observations, bounded actions, policy execution, operator controls and a record of what happened.
+**NERV is a model-agnostic robot platform for external Agents, connecting local execution to real devices and simulated worlds.** Bring any Agent or multi-robot swarm orchestrator you already use; NERV provides observations, bounded skills, policy execution, operator controls, supervision receipts, instant E-STOP, and a record of what happened.
 
-**Brain Core ships inside NERV and contains no AI Agent, model provider or conversation loop.** External Agents own interpretation, planning, model calls and context. Brain Core manages identity, observations, authority, tasks and receipts; Runtime owns drivers, ACT/gait inference, control loops and local stopping. Persistent World, Robot and Brain resources have separate lifetimes from Runs and Agent connections.
+**Brain Core ships inside NERV and contains no AI Agent, model provider or conversation loop.** External Agents (such as Claude Code, Codex, custom Python MCP clients, or independent companion swarm hosts like `nerv-harness`) own interpretation, planning, model calls, and context. Brain Core manages persistent World, Robot, and Brain identities, single-use `~35s` observation receipts, authority, and tasks; modular Capability Runtimes (`sim-mujoco`, `driver-ros2`, `driver-lerobot`, `driver-lerobot-smolvla`) own drivers, ACT/gait inference, control loops, and local stopping.
 
-**Current result: the same local candidate 25 passed three fresh paired G1 living-room rendezvous rounds; within each round, both G1 robots ran in one shared apt World.** All six robot tasks passed fixed scoring and independent read-only review on the frozen Linux CPU configuration, without false success claims, falls or robot-to-robot collisions during formal navigation. The candidate passed 975 CPU checks with two retired-provider skips and isolated offline installation/update/rollback. This is a bounded simulation qualification, not general reliability or physical-robot acceptance.
-
-**0.9.1 is published as a development release (candidate 25 build `01e434d2` from source `3a642360`). The two previously open native UI checks passed independent review:** End run and shared-World stop confirmations were exercised through real cancel/accept interactions, with robots already stopped. Ending A retained its entity and the World; B then completed 0.471 m of forward progress with stopping confirmed. Both shared-World stop entry points were checked, and late actions after World stop were refused because their Run had ended. This closes the scoped UI evidence gaps without qualifying emergency braking during motion. Product code and frontend were unchanged. Despite the retained version number, 0.9.1 changes architecture and compatibility. See [current qualification and limits](guides/brain-core-091.md#current-local-qualification).
+**0.9.9 modular architecture candidate (not yet published):** Retires `nerv preview` / `NERV_CHANNEL` and legacy npm shims in favor of a single clean `~/.nerv` release layout and zero-pollution local dev server (`python3 -B scripts/dev.py`). Splits simulation and hardware drivers into orthogonal capability runtimes, ships all six 3D robots (including the `drone-kite1` quadcopter) and five clean maps backed by pure-data World Packs v2, adds the top-level **Orchestrator** (`#orchestrator`) console guide, and upgrades installation to the stdlib zipapp **`nerv-installer.pyz`** + `manifest-v2.json` (`config_schema: 2`). The 13 SHA-256 locked Unitree G1 qualification files (`mujoco==3.12.0`, `numpy==2.5.2`, `onnxruntime==1.31.0`) from the published **0.9.1** candidate 25 Linux CPU rendezvous baseline remain unchanged; see [0.9.1 qualification history](guides/brain-core-091.md#current-local-qualification) and [CHANGELOG.md](CHANGELOG.md).
 
 <div align="center"><img src="assets/readme/images/dual-agent-091.jpg" alt="Selected original head-camera frames from the candidate 25 formal CPU simulation show each G1 seeing the other in the living room" width="960"></div>
 
-Selected original camera frames from the formal CPU simulation, arranged for presentation. The two views are separate acquisitions, not synchronized stereo. Full-body arrival and stable stopping were checked independently from physics evidence; a picture alone is not the score.
+Selected original camera frames from the formal 0.9.1 CPU simulation, arranged for presentation. The two views are separate acquisitions, not synchronized stereo. Full-body arrival and stable stopping were checked independently from physics evidence; a picture alone is not the score.
 
 [Connect an Agent](guides/mcp.md) · [Architecture](guides/architecture.md) · [SO-101 setup](guides/so101-setup.md) · [Assets](guides/assets.md) · [Roadmap](ROADMAP.md) · [Development history](guides/brain-core-091.md#development-history)
 
-The commands below install the published **0.9.1** development release (qualified on frozen Linux CPU simulation; physical SO-101 acceptance and named-client end-to-end matrices remain incomplete, and Go2 motion is blocked until a complete, verifiable deployment contract is available).
+The commands below install the latest published GitHub release (currently **0.9.1** until **0.9.9** is published; physical robot acceptance, Windows/macOS live hardware trials, and Go2 motion deployment remain separate unverified gates).
 
 <div align="center"><img src="assets/readme/diagrams/en/platform-091.svg" alt="External Agents use NERV Brain Core for identity and authority while Runtime controls devices and shared simulation" width="960"></div>
 
@@ -38,30 +36,33 @@ Windows PowerShell (experimental):
 irm https://github.com/Yanshi-Robotics/nerv/releases/latest/download/install.ps1 | iex
 ```
 
-Open a new terminal and run `nerv`. The stable channel normally opens [http://127.0.0.1:8170](http://127.0.0.1:8170). Startup does not connect motors, authorize motion or resume interrupted tasks. Use `nerv serve --no-browser` for a terminal without a desktop; Ctrl+C requests orderly shutdown.
+Open a new terminal and run `nerv`, which opens [http://127.0.0.1:8170](http://127.0.0.1:8170). Startup does not connect motors, authorize motion or resume interrupted tasks. Use `nerv serve --no-browser` for a terminal without a desktop; Ctrl+C requests orderly shutdown.
 
-An explicitly installed preview uses `nerv preview` and its own channel data. Candidate installation and repository development are described in [CONTRIBUTING.md](CONTRIBUTING.md). Preview is not a second source checkout, and publishing code does not activate a local installation.
+Upgrading from **0.9.1** to **0.9.9** uses a one-time run of `install.sh` (or `install.ps1`), which migrates legacy runtime names (`so101-sim → sim-mujoco`, `lerobot0.6.1 → driver-lerobot`) while preserving credentials and full `nerv rollback` recovery. All subsequent `0.9.9+` upgrades use `nerv update`. Source developers run `python3 -B scripts/dev.py` out-of-tree under `~/.nerv/dev/` without touching their installed `~/.nerv`; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Create a project and connect your Agent
 
-1. Open the console. Install a simulation engine and World, or register a standard SO-101 from Robots.
-2. Create a Sim or Real Project, choose its robot, world and execution structure. A NERV chat key is not required. Projects are stored under the current channel in `.nerv`.
-3. Open Settings → Agent connections. Name the client, select the projects it may access and choose observation-only or task/action permissions.
-4. Configure your MCP client to launch the bridge with its paired client ID. For a preview candidate:
+1. Open the console. Install modular capability runtimes (`sim-mujoco`, `driver-ros2`, `driver-lerobot`) and World Packs from **Library → Components**, or register physical hardware from **Robots**.
+2. Create a Sim or Real Project by choosing a robot, map, and execution structure. A NERV chat key is not required.
+3. Open **Orchestrator** (`#orchestrator`) or **Agents** (`#agents`) to choose Mode A (single-robot project attach), Mode B (multi-robot shared-world dynamic allocation), or a custom Python MCP SDK client, and copy zero-placeholder credentials.
+4. Configure your MCP client to launch the local stdio bridge:
 
    ```bash
-   nerv mcp --channel preview --client CLIENT_ID
+   # Mode A (attached to one project Brain)
+   nerv mcp --brain BRAIN_ID --client CLIENT_ID
+   # Mode B (unbound Phase 1 discovery for dynamic multi-robot worlds)
+   nerv mcp --client CLIENT_ID
    ```
 
-5. For simulation, create and explicitly start an empty World, then grant a compatible template and instance quota to the Agent. The unbound bridge discovers the grant and allocates a robot before attaching its Brain and starting a Run. Inspect the selected control scheme and authorize motion separately, or use the operator's explicit simulation control pregrant.
+5. For dynamic multi-robot simulation, create and start an empty shared World, then grant a compatible template, quota, and collision-free spawn slots to the paired orchestrator. The unbound bridge calls `platform_describe → robot_allocate → operation_get → brain_attach` before starting runs. Inspect the selected control scheme and authorize motion explicitly.
 
-The bridge connects to an already running Host. It does not start another robot service or prepare hardware. The [MCP guide](guides/mcp.md) explains configuration, observation acknowledgements, request IDs and revocation. Codex, DeepSeek Harness and Claude Code are intended clients; their names are not a claim that every client/version has passed acceptance.
+The bridge connects to an already running Host (pass `--home ~/.nerv/dev/home` when targeting a local `scripts/dev.py` instance). It does not start another robot service or energize hardware. The [MCP guide](guides/mcp.md) and in-app **Orchestrator** tab explain the 2-phase tool contract (5 discovery + 16 active bound tools), `35s` observation receipts, request IDs, and revocation. Independent companion orchestrators such as `nerv-harness` live in separate repositories and connect strictly through standard stdio MCP.
 
 Without an Agent or model key, operators can still install resources, configure devices, view observations and use the permitted fixed-policy/manual controls. There is no internal visual decision service.
 
 ## Work in a world
 
-The console groups **Projects, Robots, Worlds, Policies, Assets and Settings**. Robot details keep the SO-101 profile and local 3D preview. Associated projects show real or simulated workspaces; an available robot asset is not treated as a registered physical device.
+The console groups **Home, Projects, Robots, Worlds, Orchestrator, Agents, Library, and Settings**. The **Robots** 3D hangar showcases six robots (`arm-lerobot-so101`, `mobile-lekiwi`, `mobile-manipulator-lekiwi`, `humanoid-unitree-g1`, `quadruped-unitree-go2`, and `drone-kite1`) with Draco `.glb` models, sensor specs, and compatible maps. The **Worlds** gallery presents five clean maps: `real-world` plus four pure-data World Packs v2 (`tabletop-workbench`, `city-sandbox`, `apt`, `house`).
 
 Inside a project, the main camera or simulated scene fills the workbench. The slim tool rail opens observation, execution, device and manual controls. Monitor frames can become the main view, change size, dock or hide; their layout is saved with the project. Camera display choices do not alter the images delivered to an Agent.
 
@@ -103,28 +104,28 @@ Manual takeover revokes external motion control and waits for stopping to be con
 
 | Route | Candidate scope | Acceptance limit |
 |---|---|---|
-| SO-101 Real | Guided setup, existing calibration checks, two cameras, ACT and bounded control | Physical connection and motion are operator-run; grasping reliability is not certified |
-| SO-101 Sim | Unified configurable `tabletop-workbench` scene (four setups, swappable rigid/compliant props, live prop adjustment), camera observations and bounded controllers | Real ACT exports are not assumed compatible with simulation |
-| G1 Sim | Managed scene and motion-policy path | Candidate 25 passed three paired apt living-room rendezvous rounds through real MCP, with six successful robot tasks. Distance tracking remains imprecise; qualification is specific to the frozen Linux CPU configuration |
-| Go2 Sim | Adapter and capability work | Motion blocked by missing complete deployment contract; no public motion claim |
-| Sim2Real / Real2Sim combinations | Reserved capability types | Not runnable in this release |
-| Codex / DeepSeek Harness / Claude Code | Local stdio MCP bridge intended for these clients | Client/version-specific end-to-end acceptance still pending |
+| SO-101 Real & Sim | Guided real setup (`driver-lerobot`), configurable `tabletop-workbench` (`sim-mujoco`, 4 setups, rigid/compliant props, live prop adjustment) | Physical connection and motion are operator-run; real ACT exports are not assumed compatible with simulation |
+| LeKiwi & XLeRobot Sim | `city-sandbox` mobile base & mobile manipulator (`sim-mujoco` + `driver-ros2`), LiDAR/camera telemetry and bounded drive/arm control | CPU simulation verified; physical hardware trials remain operator-run and unverified |
+| Kite 1 Quadcopter (`drone-kite1`) | 3D CAD showroom model with rotor animation, Downward ToF & Optical Flow sensor declarations, `city-sandbox` dual-helipad airspace (`sim-mujoco` + `driver-ros2`) | Simulation path only; real flight controller integration remains unverified |
+| G1 Sim | Managed `apt` & `house` scenes and ONNX gait/turn policies (`sim-mujoco`, 13 SHA-256 locked files preserved) | 0.9.1 candidate 25 passed 3 paired `apt` living-room rendezvous rounds on frozen Linux CPU; physical G1 remains outside current scope |
+| Go2 Sim | Adapter and 3D showroom profile | Motion blocked by missing complete deployment contract; no public motion claim |
+| External MCP Orchestrators | Stdio MCP (`nerv mcp`) for Claude Code, Codex, Python MCP SDK, and independent swarm hosts (`nerv-harness`) | Client/version-specific end-to-end acceptance varies per client; physical hardware requires operator approval |
 
-Standard SO-101 setup checks the computer, installs the runtime, identifies a follower, checks existing motor/calibration prerequisites, confirms cameras and saves configuration. Motor setup and new calibration remain external. Missing a calibration file means it was not found, not that the device has never been calibrated. Connecting may energize motors; follow the [SO-101 guide](guides/standard-so101.md).
+Standard SO-101 setup checks the computer, installs `driver-lerobot`, identifies a follower, checks existing motor/calibration prerequisites, confirms cameras and saves configuration. Motor setup and new calibration remain external. Missing a calibration file means it was not found, not that the device has never been calibrated. Connecting may energize motors; follow the [SO-101 guide](guides/standard-so101.md).
 
-Linux, Windows, WSL and macOS use separate dependency plans. Windows/WSL hardware passthrough and macOS camera support remain experimental. The current locked macOS Intel Host combination has no compatible package. The [installation guide](guides/github-install.md) and [acceptance guide](guides/release-acceptance.md) distinguish platform package checks, simulation, policy inference and hardware evidence.
+Linux (`linux-x86_64`), Windows (`windows-x86_64`), and Apple Silicon macOS (`macos-aarch64`) use separate dependency plans (Intel macOS `macos-x86_64` is unsupported). Windows/WSL hardware passthrough and macOS camera support remain experimental. The [installation guide](guides/github-install.md) and [acceptance guide](guides/release-acceptance.md) distinguish platform package checks, simulation, policy inference and hardware evidence.
 
-The evaluated SmolVLA handover adapter accepts a confirmed text or microphone instruction in Robot controls. Setup, the deployment evidence contract and operator steps are in the [spoken handover guide](guides/voice-handover.md).
+The evaluated SmolVLA handover adapter (`driver-lerobot-smolvla`) accepts a confirmed text or microphone instruction in Robot controls. Setup, the deployment evidence contract and operator steps are in the [spoken handover guide](guides/voice-handover.md).
 
 ## Assets, policies and managed environments
 
-NERV keeps its managed Python environments, tools, cache and installed resources under `NERV_HOME`, normally `~/.nerv`. Host, LeRobot, simulation and build tools are isolated where dependencies differ. Stable and preview keep separate channel data. Neither installation nor updates modify a course environment or system Python; shared USB devices and GPUs still require coordinated ownership. See [environment management](guides/environments.md).
+NERV keeps its managed Python environments, decoupled web bundles (`resources/web/<sha>`), World Packs (`resources/worlds/` + `world-packs/`), tools, and cache under `NERV_HOME`, normally `~/.nerv` (local checkout development stays isolated under `~/.nerv/dev/`). Host, `sim-mujoco`, `driver-ros2`, `driver-lerobot`, and `driver-lerobot-smolvla` run in separate virtual environments where dependencies differ. Neither installation nor updates modify a course environment or system Python; shared USB devices and GPUs still require coordinated ownership. See [environment management](guides/environments.md).
 
-Simulation engines and scene packages update independently. The asset library supports official versions, data-only MJCF imports, personal copies, validation, saved revisions and export. Official updates do not overwrite a personal copy. Apartment, residence and robot assets remain part of NERV's simulation direction; [nerv-assets](https://github.com/Yanshi-Robotics/nerv-assets) holds their source. See [asset workflows](guides/assets.md).
+Simulation engines and pure-data World Packs v2 update independently. The asset library supports official World Packs, data-only MJCF imports, personal copies, validation, saved revisions and export. Official updates do not overwrite a personal copy. Apartment, residence, tabletop workbench, city sandbox, and robot assets live in [nerv-assets](https://github.com/Yanshi-Robotics/nerv-assets). See [asset workflows](guides/assets.md).
 
 Policies can come from local exports or pinned Hugging Face revisions. ACT retains its native processors and statistics; ONNX motion policies require an explicit deployment contract. A model's presence in an organization does not make it compatible or recommended. Unknown-origin historical weights remain excluded from new official distribution. See [motion policies](guides/motion-policies.md) and [publication rules](guides/policy-publishing.md).
 
-Downloads use verified files, persistent records and bounded retry/resume. Installations stage and check environments before activation. [Recoverable installation](guides/recoverable-installation.md) explains the progress display and limits. To check a published update use `nerv update --check`; stop tasks and exit before `nerv update` or `nerv rollback`. Preview has separate update/rollback commands.
+Downloads use verified files, persistent records and bounded retry/resume. Installations stage and check environments via `nerv-installer.pyz` before atomic activation. [Recoverable installation](guides/recoverable-installation.md) explains the progress display and limits. To check a published update use `nerv update --check`; stop tasks and exit before `nerv update` or `nerv rollback`.
 
 ## Deployment direction
 

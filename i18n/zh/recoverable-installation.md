@@ -17,8 +17,8 @@
 ```bash
 nerv system
 nerv system --compute cpu
-nerv runtime plan lerobot0.6.1
-nerv runtime install lerobot0.6.1
+nerv runtime plan driver-lerobot
+nerv runtime install driver-lerobot
 ```
 
 Shell 安装器接受 `--target linux-x86_64 --compute cpu`，也可选择兼容的 macOS 目标。PowerShell 接受 `-Target windows-x86_64 -Compute cpu`。两者都会核对当前进程架构。主程序始终使用 CPU 依赖。

@@ -61,15 +61,11 @@ Runtime 检查通过后才启用。当前完整下载计划使用已校验的本
 Runtime 使用明确选择的解释器和经过筛选的进程环境。用户自行选择的外部适配器仍需单独检查
 兼容性。
 
-## 本地测试版
+## 本地源码开发（仓库外隔离）
 
-NERV 使用 `~/.nerv/profiles/preview` 保存预览版的配置、密钥、Project、运行历史、设备档案和
-个人资产。安装文件和兼容的依赖环境由共用存储根 `~/.nerv` 管理，可以复用已校验文件。
-复制一次模型设置后，后续修改不会自动同步，也不会复制正式会话历史。
+自 0.9.9 起，安装版 `nerv` 统一使用单一主目录 `NERV_HOME`（默认 `~/.nerv`），旧 `nerv preview`／`profiles/preview` 渠道已退役。开发者运行 `python3 -B scripts/dev.py`，其 Python 虚拟环境、前端影子目录与开发数据全部隔离保存在 `~/.nerv/dev/{venv,frontend,home}`，不修改已安装发行版，也不在 Git 源码目录产生缓存。
 
-新版 `nerv preview` 命令在 8100 端口启动已安装的预览版。端口占用时会报错，不会停止其他
-程序。不支持预览命令的旧启动器需要先更新。开发源码、构建工具和安装包的关系见
-[开发目录与安装环境](guides/development-and-installation.md)。
+开发源码、构建工具和安装包的关系见[开发目录与安装环境](guides/development-and-installation.md)。
 
 ## 检查闲置环境
 
@@ -77,7 +73,7 @@ NERV 使用 `~/.nerv/profiles/preview` 保存预览版的配置、密钥、Proje
 `nerv env prune` 只预览有明确安装收据、且没有被使用的环境及其占用空间。
 当前版本、回滚版本、运行中进程引用、用户数据、资产、缓存和构建工具都不会被列为清理目标。
 
-检查预览后，退出两个渠道的 Host，再用 `nerv env prune --confirmation <fingerprint>`
+检查预览后，退出 NERV Host，再用 `nerv env prune --confirmation <fingerprint>`
 提交该预览的指纹。引用变化后原指纹失效，安装记录不完整时停止清理。
 缺少受管理身份的早期环境继续保留，需要另外核对迁移范围。
 
@@ -85,13 +81,6 @@ NERV 使用 `~/.nerv/profiles/preview` 保存预览版的配置、密钥、Proje
 先查看对应日志，恢复或修复受影响的环境，再处理后续清理。
 这个命令不会据此删除其他目录或其他项目的环境。
 
-## 清理历史构建依赖
+## 诊断与遗留目录
 
-`nerv preview builds` 列出可回收的构建依赖和空间。确认清单后，使用
-`nerv preview builds --confirmation <清单指纹>` 执行。NERV 保留最近两次成功构建、
-最近一次失败构建以及仍被进程或安装记录引用的内容。
-
-清理仅移除生成的依赖和构建目录，候选包、源码快照、日志、报告和测试目录中的
-用户资料继续保留。最多允许六次构建保留生成的依赖，方便在预览版运行期间重试。
-达到上限且存在可回收项时，需要先审查清单并清理，才能继续构建。执行清理前须停止
-两个渠道的 NERV 服务。
+运行 `nerv doctor` 可检查当前环境、活跃租约及可能残留的旧版 `profiles/preview` 目录（不会自动删除用户历史数据）。发布候选由 `python3 -B scripts/ci_managed.py` 在独立构建工作区中生成和验证。

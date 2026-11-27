@@ -1,6 +1,6 @@
 """Check local release integrity and installed host recovery. No hardware or API calls.
 
-Usage: python scripts/verify_release.py --manifest temp/release/release.json --home temp/release-smoke
+Usage: python scripts/verify_release.py --manifest temp/release/manifest-v2.json --home temp/release-smoke
 Use a new test home; never point this command at a student's existing ~/.nerv.
 """
 import argparse

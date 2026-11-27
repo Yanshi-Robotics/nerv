@@ -19,7 +19,7 @@ PYTHON = '3.12.13'
 UV_VERSION = '0.12.2'
 MACOS_MIN = '14.0'  # Required by the pinned ONNX Runtime binary wheels.
 TARGETS = {'linux-x86_64': 'x86_64-manylinux_2_28', 'windows-x86_64': 'x86_64-pc-windows-msvc',
-           'macos-aarch64': 'aarch64-apple-darwin', 'macos-x86_64': 'x86_64-apple-darwin'}
+           'macos-aarch64': 'aarch64-apple-darwin'}
 
 
 def qualified_sim_dependencies(root):
@@ -140,7 +140,8 @@ def resolve(output, manifest, product, target, backend, python):
                '--output-file', str(pylock)]
     if (spec.get('torch_backends') or spec.get('provider') == 'lerobot0.6.1') and not target.startswith('macos'):
         command += ['--torch-backend', backend]
-    env = {**os.environ, 'UV_CACHE_DIR': os.environ.get('UV_CACHE_DIR', str(output / 'uv-cache')), 'UV_CONCURRENT_DOWNLOADS': '4', 'UV_CREDENTIALS_DIR': str(output / 'uv-credentials')}
+    uv_cache = os.environ.get('UV_CACHE_DIR') or str(Path.home() / '.cache' / 'uv')
+    env = {**os.environ, 'UV_CACHE_DIR': uv_cache, 'UV_CONCURRENT_DOWNLOADS': '4', 'UV_CREDENTIALS_DIR': str(output / 'uv-credentials')}
     if target.startswith('macos'):
         env['MACOSX_DEPLOYMENT_TARGET'] = MACOS_MIN
     with (output / f'{stem}.resolve.log').open('w') as log:
@@ -174,7 +175,9 @@ def resolve(output, manifest, product, target, backend, python):
 def build(output, target_filter=None):
     output = Path(output).resolve()
     qualification = qualified_sim_dependencies(ROOT)
-    manifest_path = output / 'release.json'
+    manifest_path = output / 'manifest-v2.json'
+    if not manifest_path.is_file():
+        manifest_path = output / 'release.json'
     manifest = json.loads(manifest_path.read_text())
     python = python_artifacts(output)
     plans = manifest.setdefault('download_plans', {})
