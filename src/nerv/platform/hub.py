@@ -755,4 +755,5 @@ class Nerv:
         self.request_shutdown()
         from .project_api import shutdown as shutdown_projects
         shutdown_projects(self)
+        self.tasks.shutdown()
         self.launcher.stop_all()

@@ -138,7 +138,7 @@ class Ros2Runtime:
         self.binding = binding
         self.name = str(profile.id)
         self.family = str(profile.family)
-        self.version = "0.9.9"
+        self.version = "1.0.0"
 
         raw_cfg = dict(getattr(binding, "configuration", None) or {})
         self.settings: dict[str, Any] = {**DEFAULT_SETTINGS, **raw_cfg}
@@ -358,7 +358,9 @@ class Ros2Runtime:
                 return {"ok": False, "message": "supervision requires a recent observation receipt"}
             self._last_acknowledged_sequence = frame_seq
             self._supervision_deadline = time.monotonic() + timeout
-            self.execution.supervise()
+        # Release _frames before calling execution.supervise() to keep runtime lock order acyclic
+        # (never _frames -> execution._lock while _on_execution_stop may acquire _frames).
+        self.execution.supervise()
         return {"ok": True, "frame_seq": frame_seq, "meaning": "client_confirmed_processing"}
 
     def _encode_png(self, rgb: Any) -> bytes:

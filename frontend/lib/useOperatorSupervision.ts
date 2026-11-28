@@ -50,16 +50,17 @@ export function useOperatorSupervision(
     const armed = sessions.filter((s) => s.body && s.status === "active" && s.armed);
     if (!armed.length) return;
     let gone = false;
+    const ac = new AbortController();
 
     const renewOne = async (session: SessionSummary) => {
-      if (gone || document.visibilityState !== "visible") return;
+      if (gone || ac.signal.aborted || document.visibilityState !== "visible") return;
       if (pendingRef.current.has(session.id)) return;
       const node = nodes.find((n) => n.key === `body:${session.body}` && n.online);
       if (!node) return;
       pendingRef.current.add(session.id);
       try {
         const snapshot = await getRobotTask(session.id);
-        if (gone) return;
+        if (gone || ac.signal.aborted) return;
         const activeTask = isActiveTask(snapshot.task);
         const modelTask = activeTask && snapshot.task?.scheme?.template !== "fixed_policy";
         if (modelTask) return;
@@ -83,9 +84,9 @@ export function useOperatorSupervision(
           }
         }
 
-        if (!gone && operatorOwned && document.visibilityState === "visible") {
+        if (!gone && !ac.signal.aborted && operatorOwned && document.visibilityState === "visible") {
           const obs = await getPerception(session.id);
-          if (!gone && document.visibilityState === "visible") {
+          if (!gone && !ac.signal.aborted && document.visibilityState === "visible") {
             await runtimeOperation(session.id, "operator/supervise", {
               frame_seq: obs.state.frame_seq,
             });
@@ -110,6 +111,7 @@ export function useOperatorSupervision(
     const timer = setInterval(tick, POLL_NODES_MS);
     return () => {
       gone = true;
+      ac.abort();
       document.removeEventListener("visibilitychange", onVisible);
       clearInterval(timer);
     };
