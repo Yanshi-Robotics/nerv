@@ -4,6 +4,7 @@ import {
   getNodes,
   getRegistry,
   getStatus,
+  getUiFocus,
   listSessions,
   POLL_NODES_MS,
   type NodeInfo,
@@ -29,7 +30,7 @@ import ProjectsPage from "@/components/ProjectsPage";
 import RobotShowroomPage from "@/components/RobotShowroomPage";
 import WorldsPage from "@/components/WorldsPage";
 import OrchestratorPage from "@/components/OrchestratorPage";
-import HarnessPage from "@/components/HarnessPage";
+import ForAiPage from "@/components/ForAiPage";
 import LibraryPage from "@/components/LibraryPage";
 import SettingsPage from "@/components/SettingsPage";
 import Workbench from "@/components/Workbench";
@@ -41,9 +42,17 @@ const PRIMARY_TABS: readonly { id: string; match: string; label: string }[] = [
   { id: "robots", match: "robots", label: "Robots" },
   { id: "worlds", match: "worlds", label: "Worlds" },
   { id: "orchestrator", match: "orchestrator", label: "Orchestrator" },
-  { id: "harness", match: "harness", label: "Harness" },
+  { id: "for-ai", match: "for-ai", label: "For AI" },
   { id: "library/policies", match: "library", label: "Library" },
 ];
+
+function isInputFocused(): boolean {
+  if (typeof document === "undefined") return false;
+  const active = document.activeElement;
+  if (!active) return false;
+  const tag = active.tagName.toLowerCase();
+  return tag === "input" || tag === "textarea" || tag === "select" || (active as HTMLElement).isContentEditable;
+}
 
 export default function ConsoleApp() {
   const { t } = useI18n();
@@ -65,6 +74,28 @@ export default function ConsoleApp() {
   const [showroomRobot, setShowroomRobot] = useState("");
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [newProjectPreset, setNewProjectPreset] = useState<NewProjectPreset | null>(null);
+  const [aiFollow, setAiFollow] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    return window.localStorage.getItem("nerv.aiFollow") !== "0";
+  });
+
+  const refreshSeqRef = useRef(0);
+  const inFlightRef = useRef(false);
+  const lastFocusSeqRef = useRef<number | null>(null);
+  const aiFollowRef = useRef(aiFollow);
+  const newProjectOpenRef = useRef(newProjectOpen);
+  const navigateRef = useRef<(rawValue: string) => void>(() => {});
+
+  useEffect(() => {
+    aiFollowRef.current = aiFollow;
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem("nerv.aiFollow", aiFollow ? "1" : "0");
+    }
+  }, [aiFollow]);
+
+  useEffect(() => {
+    newProjectOpenRef.current = newProjectOpen;
+  }, [newProjectOpen]);
 
   // Root headless operator supervision heartbeat (persists across reload & navigation).
   useOperatorSupervision(sessions, nodes, projects);
@@ -72,26 +103,6 @@ export default function ConsoleApp() {
   useEffect(() => {
     if (consoleOpen) consoleRef.current?.focus();
   }, [consoleOpen, route]);
-
-  const refresh = useCallback(async () => {
-    try {
-      const [r, n, s, p, w] = await Promise.all([
-        getRegistry(),
-        getNodes(),
-        listSessions(),
-        listProjects(),
-        listWorldInstances().catch(() => [] as WorldInstance[]),
-      ]);
-      setRegistry(r);
-      setNodes(n);
-      setSessions(s);
-      setProjects(p);
-      setWorldInstances(w);
-      setError("");
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, []);
 
   const navigate = useCallback(
     (rawValue: string) => {
@@ -115,12 +126,58 @@ export default function ConsoleApp() {
   );
 
   useEffect(() => {
+    navigateRef.current = navigate;
+  }, [navigate]);
+
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    const seq = ++refreshSeqRef.current;
+    try {
+      const [r, n, s, p, w, focus] = await Promise.all([
+        getRegistry(),
+        getNodes(),
+        listSessions(),
+        listProjects(),
+        listWorldInstances().catch(() => [] as WorldInstance[]),
+        getUiFocus(signal).catch(() => null),
+      ]);
+      if (signal?.aborted || seq !== refreshSeqRef.current) return;
+      setRegistry(r);
+      setNodes(n);
+      setSessions(s);
+      setProjects(p);
+      setWorldInstances(w);
+      setError("");
+      if (focus && typeof focus.seq === "number") {
+        if (lastFocusSeqRef.current === null) {
+          lastFocusSeqRef.current = focus.seq;
+        } else if (focus.seq > lastFocusSeqRef.current) {
+          lastFocusSeqRef.current = focus.seq;
+          if (aiFollowRef.current && !newProjectOpenRef.current && !isInputFocused() && focus.route) {
+            navigateRef.current(focus.route);
+          }
+        }
+      }
+    } catch (e) {
+      if (!signal?.aborted && seq === refreshSeqRef.current) {
+        setError((e as Error).message);
+      }
+    } finally {
+      inFlightRef.current = false;
+    }
+  }, []);
+
+  useEffect(() => {
     const restore = () => {
       const value = projectRoute(window.location.hash);
       if (window.location.hash !== `#${value}`) {
         window.history.replaceState(null, "", `#${value}`);
       }
       setRoute(value);
+      if (value.startsWith("robots/")) {
+        setShowroomRobot(value.slice(7));
+      }
       if (value.startsWith("project/")) {
         setCurrentId(value.slice(8));
         setConsoleOpen(false);
@@ -130,18 +187,62 @@ export default function ConsoleApp() {
     };
     restore();
     window.addEventListener("hashchange", restore);
-    refresh();
+
+    let disposed = false;
+    let timerId: number | null = null;
+    let controller = new AbortController();
+
     getStatus()
       .then((st) => {
+        if (disposed) return;
         if (st.version) setVersion(st.version);
         else setVersionError(true);
         if (st.mode) setHostMode(st.mode);
       })
-      .catch(() => setVersionError(true));
-    const timer = setInterval(refresh, POLL_NODES_MS);
+      .catch(() => {
+        if (!disposed) setVersionError(true);
+      });
+
+    const scheduleNext = () => {
+      if (disposed || document.hidden) return;
+      timerId = window.setTimeout(() => {
+        void runCycle();
+      }, POLL_NODES_MS);
+    };
+
+    const runCycle = async () => {
+      if (disposed || document.hidden) return;
+      controller = new AbortController();
+      await refresh(controller.signal);
+      scheduleNext();
+    };
+
+    const onVisibility = () => {
+      if (disposed) return;
+      if (document.hidden) {
+        if (timerId !== null) {
+          window.clearTimeout(timerId);
+          timerId = null;
+        }
+        controller.abort();
+      } else {
+        if (timerId !== null) {
+          window.clearTimeout(timerId);
+          timerId = null;
+        }
+        void runCycle();
+      }
+    };
+
+    document.addEventListener("visibilitychange", onVisibility);
+    void runCycle();
+
     return () => {
+      disposed = true;
       window.removeEventListener("hashchange", restore);
-      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (timerId !== null) window.clearTimeout(timerId);
+      controller.abort();
     };
   }, [refresh]);
 
@@ -175,7 +276,7 @@ export default function ConsoleApp() {
     try {
       await projectRequest(`projects/${encodeURIComponent(id)}/open`, "POST", {});
       navigate(`project/${id}`);
-      refresh();
+      void refresh();
     } catch (e) {
       setError((e as Error).message);
     }
@@ -213,6 +314,9 @@ export default function ConsoleApp() {
 
   const topSection = route.startsWith("project/") ? "projects" : route;
   const isSettingsActive = topSection.startsWith("settings/");
+  const activeRobotFromRoute = topSection.startsWith("robots/")
+    ? topSection.slice(7)
+    : showroomRobot;
 
   return (
     <main className="project-shell">
@@ -239,12 +343,12 @@ export default function ConsoleApp() {
           registry={registry}
           projects={projects}
           worldInstances={worldInstances}
-          refresh={refresh}
+          refresh={() => void refresh()}
           onConsole={() => navigate("projects")}
           onNavigate={navigate}
           onConfigureHardware={(robotName) => {
             setShowroomRobot(robotName);
-            navigate("robots");
+            navigate(`robots/${encodeURIComponent(robotName)}`);
           }}
           onSwitchModeProject={handleSwitchModeProject}
           onProjectChanged={handleProjectUpdated}
@@ -326,6 +430,20 @@ export default function ConsoleApp() {
               )}
 
               <button
+                type="button"
+                className={`nerv-control ai-follow-pill ${aiFollow ? "ai-follow-pill-on" : ""}`}
+                aria-pressed={aiFollow}
+                title={t("Allow Workspace MCP / CLI nerv_ui_focus to guide this display")}
+                onClick={() => setAiFollow((v) => !v)}
+              >
+                <span
+                  className={`status-dot ${aiFollow ? "status-dot-live" : "status-dot-neutral"}`}
+                  aria-hidden="true"
+                />
+                <span>{t("AI Follow")}</span>
+              </button>
+
+              <button
                 className={`nerv-control icon-button ${isSettingsActive ? "nerv-selected" : ""}`}
                 aria-label={t("Settings")}
                 aria-current={isSettingsActive ? "page" : undefined}
@@ -347,7 +465,7 @@ export default function ConsoleApp() {
                 onNavigate={navigate}
                 onOpenProject={openProject}
                 onNewProject={openNewProjectModal}
-                onRefresh={refresh}
+                onRefresh={() => void refresh()}
               />
             )}
 
@@ -359,19 +477,23 @@ export default function ConsoleApp() {
                 worldInstances={worldInstances}
                 onOpenProject={openProject}
                 onNewProject={() => openNewProjectModal()}
-                onRefresh={refresh}
+                onRefresh={() => void refresh()}
                 onNavigate={navigate}
               />
             )}
 
-            {topSection === "robots" && (
+            {(topSection === "robots" || topSection.startsWith("robots/")) && (
               <RobotShowroomPage
                 registry={registry}
-                selectedRobot={showroomRobot}
-                onSelectRobot={setShowroomRobot}
+                hostMode={hostMode}
+                selectedRobot={activeRobotFromRoute}
+                onSelectRobot={(name) => {
+                  setShowroomRobot(name);
+                  navigate(`robots/${encodeURIComponent(name)}`);
+                }}
                 onNewProject={openNewProjectModal}
                 onNavigate={navigate}
-                onChanged={refresh}
+                onChanged={() => void refresh()}
               />
             )}
 
@@ -380,6 +502,7 @@ export default function ConsoleApp() {
                 registry={registry}
                 projects={projects}
                 worldInstances={worldInstances}
+                hostMode={hostMode}
                 selectedWorldName={
                   topSection.startsWith("worlds/") ? topSection.slice(7) : ""
                 }
@@ -387,41 +510,42 @@ export default function ConsoleApp() {
                 onOpenProject={openProject}
                 onSelectRobot={(bodyName) => {
                   setShowroomRobot(bodyName);
-                  navigate("robots");
+                  navigate(`robots/${encodeURIComponent(bodyName)}`);
                 }}
                 onNavigate={navigate}
-                onRefresh={refresh}
+                onRefresh={() => void refresh()}
               />
             )}
 
-            {topSection === "orchestrator" && (
+            {(topSection === "orchestrator" || topSection === "orchestrator/harness") && (
               <OrchestratorPage
                 registry={registry}
                 projects={projects}
                 worldInstances={worldInstances}
                 sessions={sessions}
                 hostMode={hostMode}
+                section={topSection === "orchestrator/harness" ? "harness" : "mcp"}
                 onNavigate={navigate}
-                onRefresh={refresh}
+                onRefresh={() => void refresh()}
               />
             )}
 
-            {topSection === "harness" && (
-              <HarnessPage
+            {topSection === "for-ai" && (
+              <ForAiPage
                 registry={registry}
-                projects={projects}
-                worldInstances={worldInstances}
                 hostMode={hostMode}
+                aiFollow={aiFollow}
+                onToggleAiFollow={() => setAiFollow((v) => !v)}
                 onNavigate={navigate}
-                onRefresh={refresh}
               />
             )}
 
             {topSection.startsWith("library/") && (
               <LibraryPage
                 section={topSection.slice(8)}
+                hostMode={hostMode}
                 navigate={navigate}
-                onChanged={refresh}
+                onChanged={() => void refresh()}
               />
             )}
 
@@ -435,7 +559,7 @@ export default function ConsoleApp() {
                 hostMode={hostMode}
                 versionError={versionError}
                 navigate={navigate}
-                onChanged={refresh}
+                onChanged={() => void refresh()}
               />
             )}
           </div>
@@ -450,7 +574,7 @@ export default function ConsoleApp() {
         onNavigate={navigate}
         onCreated={(created, shouldOpen) => {
           setProjects((old) => [...old.filter((p) => p.id !== created.id), created]);
-          refresh();
+          void refresh();
           if (shouldOpen) {
             void openProject(created.id);
           } else {

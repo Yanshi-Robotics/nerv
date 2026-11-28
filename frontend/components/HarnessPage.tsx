@@ -17,6 +17,7 @@ export default function HarnessPage({
   hostMode,
   onNavigate,
   onRefresh,
+  embedded = false,
 }: {
   registry: Registry | null;
   projects: Project[];
@@ -24,6 +25,7 @@ export default function HarnessPage({
   hostMode: "dev" | "release";
   onNavigate: (route: string) => void;
   onRefresh: () => void;
+  embedded?: boolean;
 }) {
   const { t } = useI18n();
   const [modeTab, setModeTab] = useState<HarnessTab>("coop");
@@ -76,46 +78,80 @@ export default function HarnessPage({
   }
 
   return (
-    <div className="console-page space-y-10">
-      {/* Header */}
-      <header className="console-page-header">
-        <div className="space-y-1.5 max-w-3xl">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1>{t("Harness")}</h1>
-            <span className="spec-chip spec-chip-mono">nerv-harness CLI</span>
-            <span className="spec-chip">{t("Independent Open-Source Repo")}</span>
+    <div className={embedded ? "space-y-10" : "console-page space-y-10"}>
+      {/* Header / Embedded Sub-Banner */}
+      {embedded ? (
+        <section className="world-specs-card flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1.5 max-w-3xl">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="section-title">{t("nerv-harness Swarm Host")}</h2>
+              <span className="spec-chip spec-chip-mono">nerv-harness CLI</span>
+              <span className="spec-chip">{t("Independent Open-Source Repo")}</span>
+            </div>
+            <p className="muted text-xs leading-relaxed">
+              {t(
+                "A NERV-native multi-agent Swarm host built alongside NERV Core so heterogeneous AI models (OpenAI, DeepSeek, Anthropic, or local VLMs) can safely coordinate multiple robots in one shared physics or physical world over standard nerv mcp.",
+              )}
+            </p>
           </div>
-          <p className="muted">
-            {t(
-              "A NERV-native multi-agent Swarm host built alongside NERV Core so heterogeneous AI models (OpenAI, DeepSeek, Anthropic, or local VLMs) can safely coordinate multiple robots in one shared physics or physical world over standard nerv mcp.",
-            )}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className="nerv-control action action-sm"
-            onClick={() => onNavigate("orchestrator")}
-          >
-            {t("MCP Orchestrator")}
-          </button>
-          <button
-            type="button"
-            className="nerv-control nerv-primary action action-sm"
-            onClick={() => setPairOpen(true)}
-          >
-            {t("Grant Dynamic World")}
-          </button>
-          <a
-            className="nerv-control action action-sm"
-            href={HARNESS_REPO_URL}
-            target="_blank"
-            rel="noreferrer"
-          >
-            GitHub ↗
-          </a>
-        </div>
-      </header>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="nerv-control nerv-primary action action-sm"
+              onClick={() => setPairOpen(true)}
+            >
+              {t("Grant Dynamic World")}
+            </button>
+            <a
+              className="nerv-control action action-sm"
+              href={HARNESS_REPO_URL}
+              target="_blank"
+              rel="noreferrer"
+            >
+              GitHub ↗
+            </a>
+          </div>
+        </section>
+      ) : (
+        <header className="console-page-header">
+          <div className="space-y-1.5 max-w-3xl">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1>{t("Harness")}</h1>
+              <span className="spec-chip spec-chip-mono">nerv-harness CLI</span>
+              <span className="spec-chip">{t("Independent Open-Source Repo")}</span>
+            </div>
+            <p className="muted">
+              {t(
+                "A NERV-native multi-agent Swarm host built alongside NERV Core so heterogeneous AI models (OpenAI, DeepSeek, Anthropic, or local VLMs) can safely coordinate multiple robots in one shared physics or physical world over standard nerv mcp.",
+              )}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="nerv-control action action-sm"
+              onClick={() => onNavigate("orchestrator")}
+            >
+              {t("MCP Orchestrator")}
+            </button>
+            <button
+              type="button"
+              className="nerv-control nerv-primary action action-sm"
+              onClick={() => setPairOpen(true)}
+            >
+              {t("Grant Dynamic World")}
+            </button>
+            <a
+              className="nerv-control action action-sm"
+              href={HARNESS_REPO_URL}
+              target="_blank"
+              rel="noreferrer"
+            >
+              GitHub ↗
+            </a>
+          </div>
+        </header>
+      )}
 
       {/* Why a dedicated Swarm Harness? — Architecture Layers */}
       <section className="space-y-3">

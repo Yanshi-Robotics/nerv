@@ -1,17 +1,20 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  installModule,
-  installOfficialMotionPolicy,
   localizedField,
   localizedList,
-  moduleCatalog,
-  moduleJobStatus,
   type Registry,
   type WorldGalleryItem,
   type WorldSpec,
 } from "@/lib/api";
-import { bodyPolicyState, robotShortName, worldGalleryItems, worldShortName } from "@/lib/catalog";
+import {
+  bodyPolicyState,
+  robotShortName,
+  worldGalleryItems,
+  worldHeroVideo,
+  worldShortName,
+} from "@/lib/catalog";
+import { buildPolicyInstallPrompt, type HostMode } from "@/lib/ai-prompts";
 import {
   addRobotToWorld,
   deleteWorldInstance,
@@ -35,11 +38,112 @@ import type { NewProjectPreset } from "./NewProjectModal";
 import AgentPairModal from "./AgentPairModal";
 import WorldExplore from "./world-explore/WorldExplore";
 
+function WorldHeroMedia({
+  src,
+  poster,
+  alt,
+  externalPaused,
+}: {
+  src: string;
+  poster?: string;
+  alt: string;
+  externalPaused: boolean;
+}) {
+  const { t } = useI18n();
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [userPaused, setUserPaused] = useState<boolean>(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return false;
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  });
+  const [videoFailed, setVideoFailed] = useState(false);
+
+  const shouldPlay = Boolean(src) && !videoFailed && !userPaused && !externalPaused;
+
+  useEffect(() => {
+    setVideoFailed(false);
+  }, [src]);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || !src || videoFailed) return;
+    if (el.getAttribute("src") !== src) {
+      el.setAttribute("src", src);
+      el.load();
+    }
+
+    const syncPlayback = () => {
+      if (shouldPlay && document.visibilityState === "visible") {
+        void el.play().catch(() => {});
+      } else {
+        el.pause();
+      }
+    };
+
+    syncPlayback();
+    document.addEventListener("visibilitychange", syncPlayback);
+    return () => {
+      document.removeEventListener("visibilitychange", syncPlayback);
+    };
+  }, [src, shouldPlay, videoFailed]);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (el && src && el.getAttribute("src") !== src) {
+      el.setAttribute("src", src);
+      el.load();
+    }
+    return () => {
+      if (!el) return;
+      el.pause();
+      el.removeAttribute("src");
+      el.load();
+    };
+  }, [src]);
+
+  if (!src || videoFailed) {
+    return poster ? (
+      <img src={poster} alt={alt} />
+    ) : (
+      <div className="visual-project-banner-fallback">
+        <NavigationIcon name="world" className="h-10 w-10 opacity-40" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="world-hero-media">
+      <video
+        ref={videoRef}
+        src={src}
+        poster={poster}
+        autoPlay={!userPaused && !externalPaused}
+        loop
+        muted
+        playsInline
+        preload="auto"
+        aria-label={alt}
+        className="world-hero-video"
+        onError={() => setVideoFailed(true)}
+      />
+      <button
+        type="button"
+        className="world-hero-motion-btn"
+        onClick={() => setUserPaused((p) => !p)}
+        aria-label={userPaused ? t("Play preview loop") : t("Pause preview loop")}
+      >
+        <NavigationIcon name={userPaused ? "play" : "pause"} className="h-3 w-3" />
+        <span>{userPaused ? t("Play loop") : t("10s Loop")}</span>
+      </button>
+    </div>
+  );
+}
+
 export default function WorldsPage({
   registry,
   projects,
   worldInstances,
   selectedWorldName,
+  hostMode = "release",
   onNewProject,
   onOpenProject,
   onSelectRobot,
@@ -50,6 +154,7 @@ export default function WorldsPage({
   projects: Project[];
   worldInstances: WorldInstance[];
   selectedWorldName?: string;
+  hostMode?: HostMode;
   onNewProject: (preset?: NewProjectPreset) => void;
   onOpenProject: (id: string) => void;
   onSelectRobot: (bodyName: string) => void;
@@ -61,10 +166,7 @@ export default function WorldsPage({
   const [busyKey, setBusyKey] = useState("");
   const [error, setError] = useState("");
   const [statusNote, setStatusNote] = useState("");
-  const [simInstalled, setSimInstalled] = useState<boolean | null>(null);
-  const [policyJobs, setPolicyJobs] = useState<
-    Record<string, { id: string; state: string; detail?: string }>
-  >({});
+  const [copiedPolicyId, setCopiedPolicyId] = useState("");
 
   // Create Empty World Modal state
   const [emptyModalOpen, setEmptyModalOpen] = useState(false);
@@ -88,62 +190,6 @@ export default function WorldsPage({
 
   // Scene Photo Gallery Lightbox state
   const [lightboxItem, setLightboxItem] = useState<WorldGalleryItem | null>(null);
-
-  useEffect(() => {
-    moduleCatalog()
-      .then((cat) => {
-        const sim = (cat.modules || []).find(
-          (m: { id: string; installed: boolean }) => m.id === "sim-mujoco",
-        );
-        setSimInstalled(sim ? Boolean(sim.installed) : null);
-        const activePolicyJobs: Record<
-          string,
-          { id: string; state: string; detail?: string }
-        > = {};
-        for (const job of cat.jobs || []) {
-          if (
-            job.kind === "official_motion_policy" &&
-            job.policy_id &&
-            !["complete", "failed", "cancelled"].includes(job.state)
-          ) {
-            activePolicyJobs[job.policy_id] = {
-              id: job.id,
-              state: job.state,
-              detail: job.message || job.phase,
-            };
-          }
-        }
-        if (Object.keys(activePolicyJobs).length > 0) {
-          setPolicyJobs((prev) => ({ ...activePolicyJobs, ...prev }));
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    const activeEntries = Object.entries(policyJobs).filter(
-      ([, j]) => !["complete", "failed", "cancelled"].includes(j.state),
-    );
-    if (!activeEntries.length) return;
-    const timer = setInterval(async () => {
-      for (const [policyId, job] of activeEntries) {
-        try {
-          const next = await moduleJobStatus(job.id);
-          setPolicyJobs((prev) => ({
-            ...prev,
-            [policyId]: { id: job.id, state: next.state, detail: next.message || next.phase },
-          }));
-          if (next.state === "complete") {
-            setStatusNote(t("NERV pre-trained policy imported and verified."));
-            onRefresh();
-          }
-        } catch {
-          /* ignore transient poll error */
-        }
-      }
-    }, 1500);
-    return () => clearInterval(timer);
-  }, [policyJobs, onRefresh, t]);
 
   const orderedWorlds = useMemo(() => {
     const all = registry?.worlds || [];
@@ -292,15 +338,13 @@ export default function WorldsPage({
     });
   }
 
-  async function handleInstallPolicy(policyId: string) {
+  async function handleCopyPolicyPrompt(policyId: string) {
     setError("");
-    setStatusNote("");
+    const prompt = buildPolicyInstallPrompt(lang, hostMode, policyId);
     try {
-      const job = await installOfficialMotionPolicy(policyId);
-      setPolicyJobs((prev) => ({
-        ...prev,
-        [policyId]: { id: job.id, state: job.state || "queued" },
-      }));
+      await navigator.clipboard.writeText(prompt);
+      setCopiedPolicyId(policyId || "custom");
+      setTimeout(() => setCopiedPolicyId(""), 2000);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -528,22 +572,6 @@ export default function WorldsPage({
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {simInstalled === false && !isReal && (
-                  <button
-                    type="button"
-                    className="nerv-control action action-sm"
-                    disabled={busyKey === "install-sim"}
-                    onClick={() =>
-                      runAction("install-sim", async () => {
-                        await installModule("sim-mujoco");
-                        setStatusNote(t("Simulation Engine installation started."));
-                        onNavigate("library/components");
-                      })
-                    }
-                  >
-                    {t("Install Simulation Engine")}
-                  </button>
-                )}
                 {selected.explore_ready === true && (
                   <button
                     type="button"
@@ -589,15 +617,15 @@ export default function WorldsPage({
               </p>
             )}
 
-            {/* Clean Full-Width Hero Preview Image */}
+            {/* Full-Width 10s Seamless Looping Hero Motion Preview */}
             <div className="world-stage-hero">
-              {selected.cover ? (
-                <img src={selected.cover} alt={selectedLabel} />
-              ) : (
-                <div className="visual-project-banner-fallback">
-                  <NavigationIcon name="world" className="h-10 w-10 opacity-40" />
-                </div>
-              )}
+              <WorldHeroMedia
+                key={selected.name}
+                src={worldHeroVideo(selected)}
+                poster={selected.cover}
+                alt={selectedLabel}
+                externalPaused={Boolean(exploreWorld || lightboxItem)}
+              />
             </div>
 
             {/* Overview + Specs Two-Column Split */}
@@ -664,12 +692,10 @@ export default function WorldsPage({
               </div>
             </div>
 
-            {/* Clean Policy Support Strip (NERV pre-trained + Custom import) */}
+            {/* Clean Policy Support Strip — AI-Agent Install Prompt & Library Guide */}
             {officialPolicyPrompts.map((prompt) => {
-              const job = prompt.policyId ? policyJobs[prompt.policyId] : undefined;
-              const isBusy = Boolean(
-                job && !["failed", "cancelled", "complete"].includes(job.state),
-              );
+              const copyKey = prompt.policyId || "custom";
+              const isCopied = copiedPolicyId === copyKey;
               return (
                 <div
                   key={prompt.policyId || prompt.kind}
@@ -689,33 +715,28 @@ export default function WorldsPage({
                     <p className="text-xs text-neutral-400">
                       {prompt.kind === "official_installable"
                         ? t(
-                            "NERV provides pre-trained motion policies (such as {policy}), with more actions coming soon. You can also import your own ONNX policy.",
+                            "NERV provides pre-trained motion policies (such as {policy}), with more actions coming soon. Copy the AI install prompt or follow the CLI guide in Library to install reliably.",
                             { policy: prompt.policyId },
                           )
                         : t(
-                            "Import and verify a compatible policy in the Policy Library before launching motion tasks.",
+                            "Install and verify a compatible policy via CLI or your AI Agent in Library before launching motion tasks.",
                           )}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {prompt.kind === "official_installable" && prompt.policyId && (
-                      <button
-                        type="button"
-                        className="nerv-control nerv-primary action action-xs"
-                        disabled={isBusy}
-                        onClick={() => handleInstallPolicy(prompt.policyId)}
-                      >
-                        {isBusy
-                          ? `${t("Importing…")}${job?.state ? ` (${t(job.state)})` : ""}`
-                          : t("Import NERV Pre-trained Policy")}
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      className="nerv-control nerv-primary action action-xs"
+                      onClick={() => handleCopyPolicyPrompt(prompt.policyId)}
+                    >
+                      {isCopied ? t("Prompt Copied!") : t("Copy AI Install Prompt")}
+                    </button>
                     <button
                       type="button"
                       className="nerv-control action action-xs"
                       onClick={() => onNavigate("library/policies")}
                     >
-                      {t("Import Custom Policy")}
+                      {t("Install Guide")} →
                     </button>
                   </div>
                 </div>

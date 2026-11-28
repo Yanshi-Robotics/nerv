@@ -343,7 +343,7 @@ export function isAgentAllocatedProject(project: Project): boolean {
   return project.origin === "agent_allocated";
 }
 
-/** Canonical v0.9.9 console router with backwards-compatible bookmark redirects. */
+/** Canonical v1.0.0 console router with backwards-compatible bookmark redirects. */
 export function projectRoute(hash: string): string {
   let value: string;
   try {
@@ -353,7 +353,8 @@ export function projectRoute(hash: string): string {
   }
   if (!value || ["home", "home/new", "new"].includes(value)) return "home";
   if (value === "orchestration" || value === "agents" || value === "settings/agents") return "orchestrator";
-  if (value === "nerv-harness") return "harness";
+  if (value === "harness" || value === "nerv-harness") return "orchestrator/harness";
+  if (value === "ai" || value === "llms") return "for-ai";
   if (value === "policies" || value === "settings/policies") return "library/policies";
   if (value === "assets" || value === "settings/assets") return "library/assets";
   if (value === "library") return "library/policies";

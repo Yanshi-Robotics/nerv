@@ -77,6 +77,8 @@ export default function RobotShowroomStage({
 
   const [playing, setPlaying] = useState<boolean>(() => !prefersReducedMotion());
   const [loaded, setLoaded] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [stageKey, setStageKey] = useState("Initializing 3D viewer…");
   const [fallbackPoster, setFallbackPoster] = useState(false);
 
   const modelUrl = preview?.model || "";
@@ -89,12 +91,21 @@ export default function RobotShowroomStage({
 
   useEffect(() => {
     setLoaded(false);
+    setProgress(modelUrl ? 8 : 0);
+    setStageKey("Initializing 3D viewer…");
     setFallbackPoster(!modelUrl);
     if (!modelUrl || !mountRef.current) return;
 
     let disposed = false;
     let rafId = 0;
-    let cleanup = () => {};
+    let cleaned = false;
+    let cleanupImpl = () => {};
+    const runCleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      cleanupImpl();
+    };
+    const viewAbort = new AbortController();
 
     (async () => {
       const THREE = await import("three");
@@ -102,16 +113,21 @@ export default function RobotShowroomStage({
       const { DRACOLoader } = await import("three/addons/loaders/DRACOLoader.js");
       const { OrbitControls } = await import("three/addons/controls/OrbitControls.js");
 
+      if (disposed || !mountRef.current) return;
+      setProgress(16);
+
       let view: ViewConfig = {};
       if (viewUrl) {
         try {
-          const r = await fetch(viewUrl);
+          const r = await fetch(viewUrl, { signal: viewAbort.signal });
           if (r.ok) view = (await r.json()) as ViewConfig;
         } catch {
           /* fall back to sensible defaults */
         }
       }
       if (disposed || !mountRef.current) return;
+      setProgress(22);
+      setStageKey("Loading 3D mesh…");
 
       const element = mountRef.current;
       element.replaceChildren();
@@ -203,7 +219,7 @@ export default function RobotShowroomStage({
       });
       resize.observe(element);
 
-      cleanup = () => {
+      cleanupImpl = () => {
         if (rafId) cancelAnimationFrame(rafId);
         resize.disconnect();
         controls.dispose();
@@ -214,11 +230,33 @@ export default function RobotShowroomStage({
         renderer.domElement.remove();
       };
 
-      const gltf = await new GLTFLoader().setDRACOLoader(draco).loadAsync(modelUrl);
+      const loader = new GLTFLoader().setDRACOLoader(draco);
+      const gltf = await new Promise<import("three/addons/loaders/GLTFLoader.js").GLTF>(
+        (resolve, reject) => {
+          let fallbackPct = 24;
+          loader.load(
+            modelUrl,
+            resolve,
+            (xhr) => {
+              if (disposed) return;
+              if (xhr.lengthComputable && xhr.total > 0) {
+                const ratio = Math.min(1, Math.max(0, xhr.loaded / xhr.total));
+                setProgress(Math.round(22 + ratio * 64));
+              } else {
+                fallbackPct = Math.min(82, fallbackPct + 7);
+                setProgress(fallbackPct);
+              }
+            },
+            reject,
+          );
+        },
+      );
       if (disposed) {
         disposeTree(gltf.scene);
         return;
       }
+      setProgress(92);
+      setStageKey("Preparing turntable…");
 
       // Hide excluded gallery nodes (e.g. SO-101 leader arm).
       const hideNodes = view.hideNodes || [];
@@ -347,25 +385,23 @@ export default function RobotShowroomStage({
         })
         .filter((x): x is NonNullable<typeof x> => x !== null);
 
-      const prevCleanup = cleanup;
-      cleanup = () => {
-        themeObserver.disconnect();
-        resetRef.current = () => {};
-        prevCleanup();
-      };
-
       const rect = element.getBoundingClientRect();
       if (rect.width > 1 && rect.height > 1) {
         renderer.setSize(rect.width, rect.height);
         camera.aspect = rect.width / Math.max(rect.height, 1);
         camera.updateProjectionMatrix();
       }
-      if (!disposed) setLoaded(true);
+      // Render the first WebGL frame synchronously BEFORE revealing the canvas so zero blank/poster flash can occur.
+      controls.update();
+      renderer.render(scene, camera);
 
       let prevTime = performance.now();
       let animClock = 0;
       const animate = (now: number) => {
-        if (disposed) return;
+        if (disposed || document.hidden) {
+          rafId = 0;
+          return;
+        }
         rafId = requestAnimationFrame(animate);
         const dt = Math.min((now - prevTime) / 1000, 0.1);
         prevTime = now;
@@ -389,10 +425,40 @@ export default function RobotShowroomStage({
         controls.update();
         renderer.render(scene, camera);
       };
-      rafId = requestAnimationFrame(animate);
+
+      const onVisibilityChange = () => {
+        if (disposed) return;
+        if (document.hidden) {
+          if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+        } else if (!rafId) {
+          prevTime = performance.now();
+          rafId = requestAnimationFrame(animate);
+        }
+      };
+      document.addEventListener("visibilitychange", onVisibilityChange);
+
+      const prevCleanup = cleanupImpl;
+      cleanupImpl = () => {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+        themeObserver.disconnect();
+        resetRef.current = () => {};
+        prevCleanup();
+      };
+
+      if (!disposed) {
+        setProgress(100);
+        setLoaded(true);
+      }
+
+      if (!document.hidden) {
+        rafId = requestAnimationFrame(animate);
+      }
     })().catch((err) => {
       console.warn("3D showroom preview unavailable for", robotName, err);
-      cleanup();
+      runCleanup();
       if (!disposed) {
         setFallbackPoster(true);
         setLoaded(true);
@@ -401,15 +467,38 @@ export default function RobotShowroomStage({
 
     return () => {
       disposed = true;
-      cleanup();
+      viewAbort.abort();
+      runCleanup();
     };
   }, [robotName, modelUrl, viewUrl, preview?.idle]);
 
   return (
     <div className="showroom-stage-frame">
       <div className="showroom-stage-canvas">
-        {/* Instant poster placeholder while GLB streams, or graceful fallback when no GLB / WebGL */}
-        {(!loaded || fallbackPoster) && (
+        {/* Clean determinate progress bar during normal GLB load — never flash a mismatched 2D poster */}
+        {!fallbackPoster && !loaded && (
+          <div className="showroom-loading-overlay" role="status" aria-live="polite">
+            <div className="showroom-loading-card">
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <span className="font-medium text-neutral-200">{t(stageKey)}</span>
+                <span className="font-mono text-neutral-400 tabular-nums">{progress}%</span>
+              </div>
+              <div
+                className="showroom-progress-track"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progress}
+                aria-label={t(stageKey)}
+              >
+                <div className="showroom-progress-fill" style={{ width: `${progress}%` }} />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Fallback poster strictly when no GLB exists or WebGL initialization fails */}
+        {fallbackPoster && (
           <div className="showroom-poster-overlay">
             {posterUrl ? (
               <img src={posterUrl} alt={label} className="showroom-poster-img" />
@@ -419,17 +508,17 @@ export default function RobotShowroomStage({
                 <p className="muted text-sm">{t("3D preview coming soon for this robot.")}</p>
               </div>
             )}
-            {!fallbackPoster && !loaded && (
-              <span className="state-pill state-pill-neutral showroom-loading-pill">
-                {t("Loading 3D model…")}
-              </span>
-            )}
           </div>
         )}
+
         <div
           ref={mountRef}
-          className="h-full w-full"
-          style={fallbackPoster ? { display: "none" } : undefined}
+          className="h-full w-full showroom-webgl-mount"
+          style={
+            fallbackPoster
+              ? { display: "none" }
+              : { opacity: loaded ? 1 : 0 }
+          }
         />
       </div>
 
