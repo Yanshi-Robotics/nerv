@@ -31,14 +31,14 @@ export default function LibraryPage({
             {t("Motion policies, downloadable simulation scenes, and local runtime components.")}
           </p>
         </div>
-        <div className="filter-pill-group" role="tablist" aria-label={t("Library sections")}>
+        <div className="orch-segment-group" role="tablist" aria-label={t("Library sections")}>
           {TABS.map(([id, label]) => (
             <button
               key={id}
               type="button"
               role="tab"
               aria-selected={active === id}
-              className={`nerv-control filter-pill ${active === id ? "nerv-selected" : ""}`}
+              className={`orch-segment ${active === id ? "orch-segment-active" : ""}`}
               onClick={() => navigate(`library/${id}`)}
             >
               {t(label)}

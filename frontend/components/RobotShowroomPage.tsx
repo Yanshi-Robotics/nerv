@@ -12,6 +12,7 @@ import {
   bodyPolicyState,
   busSummaryLabel,
   robotFamilyLabelKey,
+  robotHardwareProfile,
   robotShortName,
   worldShortName,
 } from "@/lib/catalog";
@@ -21,15 +22,6 @@ import { compatibleWorldsForRobot, type NewProjectPreset } from "./NewProjectMod
 import RobotShowroomStage from "./RobotShowroomStage";
 import Ros2DeviceSetup from "./Ros2DeviceSetup";
 import RuntimeSetup from "./RuntimeSetup";
-
-function sensorBadgeLabel(sensorName: string, t: (k: string) => string): string {
-  if (sensorName.startsWith("camera:")) return `${t("Camera")} · ${sensorName.slice(7)}`;
-  if (sensorName.startsWith("lidar:")) return t("360° LiDAR");
-  if (sensorName.startsWith("imu:")) return t("6-Axis IMU");
-  if (sensorName.startsWith("range:")) return t("Downward ToF");
-  if (sensorName.startsWith("flow:")) return t("Optical Flow");
-  return sensorName;
-}
 
 export default function RobotShowroomPage({
   registry,
@@ -94,7 +86,7 @@ export default function RobotShowroomPage({
             [policyId]: { id: job.id, state: next.state, detail: next.message || next.phase },
           }));
           if (next.state === "complete") {
-            setPolicyFeedback(t("Official policy installed and verified."));
+            setPolicyFeedback(t("NERV pre-trained policy imported and verified."));
             onChanged();
           }
         } catch {
@@ -184,7 +176,7 @@ export default function RobotShowroomPage({
   const isPolicyInstalling = Boolean(
     activePolicyJob && !["failed", "cancelled", "complete"].includes(activePolicyJob.state),
   );
-  const sensors = selected.sensors || [];
+  const hardwareProfile = robotHardwareProfile(selected, lang);
   const actions = selected.actions || [];
 
   return (
@@ -311,11 +303,11 @@ export default function RobotShowroomPage({
             <div role="status" className="inspector-notice inspector-notice-policy">
               <div className="inspector-notice-title">
                 <span className="status-dot status-dot-blue" aria-hidden="true" />
-                <strong>{t("Official locomotion policy available")}</strong>
+                <strong>{t("NERV Motion Policy")}</strong>
               </div>
               <p className="inspector-notice-body">
                 {t(
-                  "NERV officially supports {policy} for one-click install. You can also import your own ONNX policy in the Policy Library.",
+                  "NERV provides pre-trained motion policies (such as {policy}), with more actions coming soon. You can also import your own ONNX policy.",
                   { policy: policyState.policyId },
                 )}
               </p>
@@ -327,15 +319,15 @@ export default function RobotShowroomPage({
                   onClick={() => handleInstallOfficialPolicy(policyState.policyId)}
                 >
                   {isPolicyInstalling
-                    ? `${t("Installing…")}${activePolicyJob?.state ? ` (${t(activePolicyJob.state)})` : ""}`
-                    : t("Install official policy")}
+                    ? `${t("Importing…")}${activePolicyJob?.state ? ` (${t(activePolicyJob.state)})` : ""}`
+                    : t("Import NERV Pre-trained Policy")}
                 </button>
                 <button
                   type="button"
                   className="nerv-control action action-xs"
                   onClick={() => onNavigate("library/policies")}
                 >
-                  {t("Import custom policy")}
+                  {t("Import Custom Policy")}
                 </button>
               </div>
             </div>
@@ -398,14 +390,14 @@ export default function RobotShowroomPage({
                 <dd className="font-mono text-xs">{busSummaryLabel(selected)}</dd>
               </div>
               <div>
-                <dt>{t("Motion policy")}</dt>
+                <dt>{t("NERV Motion Policy")}</dt>
                 <dd>
                   {policyState.kind === "validation_gated"
                     ? t("In validation")
                     : policyState.kind === "ready"
                       ? `${t("Ready")} · ${policyState.policyId}`
                       : policyState.kind === "official_installable"
-                        ? `${t("Official available")} · ${policyState.policyId}`
+                        ? `${t("NERV pre-trained")} · ${policyState.policyId}`
                         : policyState.kind === "custom_import_needed"
                           ? t("Not imported")
                           : t("Built-in primitives")}
@@ -418,24 +410,33 @@ export default function RobotShowroomPage({
             </dl>
           </section>
 
-          {/* Sensors */}
-          {sensors.length > 0 && (
+          {/* Sensors (real hardware configuration specs) */}
+          {hardwareProfile.sensors.length > 0 && (
             <section className="space-y-2">
-              <h3 className="inspector-label">{t("Sensors")}</h3>
-              <div className="flex flex-wrap gap-1.5">
-                {sensors.map((s) => (
-                  <span key={s.name} className="spec-chip" title={s.description}>
-                    {sensorBadgeLabel(s.name, t)}
-                  </span>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="inspector-label">{t("Sensors")}</h3>
+                <span className="spec-chip">{t(hardwareProfile.configTagKey)}</span>
+              </div>
+              <div className="sensor-spec-list">
+                {hardwareProfile.sensors.map((s) => (
+                  <div key={s.key} className="sensor-spec-row">
+                    <span className="sensor-spec-name">{s.name}</span>
+                    {s.spec && <span className="sensor-spec-detail">{s.spec}</span>}
+                  </div>
                 ))}
               </div>
             </section>
           )}
 
-          {/* Controllable Actions */}
+          {/* Controllable Actions (explicitly distinguishing NERV pre-trained vs primitives) */}
           {actions.length > 0 && (
             <section className="space-y-2">
-              <h3 className="inspector-label">{t("Actions")}</h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="inspector-label">{t(hardwareProfile.actionsTitleKey)}</h3>
+                {hardwareProfile.usesNervPretrainedActions && (
+                  <span className="spec-chip">{t("NERV pre-trained")}</span>
+                )}
+              </div>
               <div className="flex flex-wrap gap-1.5">
                 {actions.map((a) => (
                   <span key={a.name} className="spec-chip spec-chip-mono" title={a.description}>
@@ -443,6 +444,11 @@ export default function RobotShowroomPage({
                   </span>
                 ))}
               </div>
+              {hardwareProfile.actionsNoteKey && (
+                <p className="text-[11.5px] leading-relaxed text-neutral-400">
+                  {t(hardwareProfile.actionsNoteKey)}
+                </p>
+              )}
             </section>
           )}
 

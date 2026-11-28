@@ -29,7 +29,7 @@ import ProjectsPage from "@/components/ProjectsPage";
 import RobotShowroomPage from "@/components/RobotShowroomPage";
 import WorldsPage from "@/components/WorldsPage";
 import OrchestratorPage from "@/components/OrchestratorPage";
-import AgentConnections from "@/components/AgentConnections";
+import HarnessPage from "@/components/HarnessPage";
 import LibraryPage from "@/components/LibraryPage";
 import SettingsPage from "@/components/SettingsPage";
 import Workbench from "@/components/Workbench";
@@ -41,7 +41,7 @@ const PRIMARY_TABS: readonly { id: string; match: string; label: string }[] = [
   { id: "robots", match: "robots", label: "Robots" },
   { id: "worlds", match: "worlds", label: "Worlds" },
   { id: "orchestrator", match: "orchestrator", label: "Orchestrator" },
-  { id: "agents", match: "agents", label: "Agents" },
+  { id: "harness", match: "harness", label: "Harness" },
   { id: "library/policies", match: "library", label: "Library" },
 ];
 
@@ -406,11 +406,14 @@ export default function ConsoleApp() {
               />
             )}
 
-            {topSection === "agents" && (
-              <AgentConnections
-                projects={projects}
+            {topSection === "harness" && (
+              <HarnessPage
                 registry={registry}
+                projects={projects}
+                worldInstances={worldInstances}
+                hostMode={hostMode}
                 onNavigate={navigate}
+                onRefresh={refresh}
               />
             )}
 

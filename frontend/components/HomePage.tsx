@@ -103,7 +103,7 @@ export default function HomePage({
       <section className="home-hero">
         <div className="home-hero-copy">
           <h1>{t("One console for real robots, simulated worlds, and external agents.")}</h1>
-          <p className="muted max-w-2xl">
+          <p className="muted max-w-3xl">
             {t(
               "Pair any registered robot with Real World or a live physics scene, supervise sensors and guardrails, and connect external MCP agents with zero vendor lock-in.",
             )}

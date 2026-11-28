@@ -352,12 +352,12 @@ export function projectRoute(hash: string): string {
     return "home";
   }
   if (!value || ["home", "home/new", "new"].includes(value)) return "home";
-  if (value === "orchestration") return "orchestrator";
+  if (value === "orchestration" || value === "agents" || value === "settings/agents") return "orchestrator";
+  if (value === "nerv-harness") return "harness";
   if (value === "policies" || value === "settings/policies") return "library/policies";
   if (value === "assets" || value === "settings/assets") return "library/assets";
   if (value === "library") return "library/policies";
   if (value === "settings/components" || value === "settings/explore") return "library/components";
-  if (value === "settings/agents") return "agents";
   if (value === "settings/schemes") return "settings/guardrails";
   if (value === "settings/updates" || value === "settings/about") return "settings/system";
   if (value === "settings") return "settings/general";
@@ -392,31 +392,44 @@ export type StarterPreset = {
 };
 
 /**
- * Select up to `limit` diverse starter (robot, world) presets strictly from
- * compatible `ok === true` entries in the live registry matrix, preferring
- * rich visual assets, distinct robot bodies/families, and a sim + Real World mix.
+ * Select up to `limit` diverse starter (robot, world) presets from the live
+ * registry matrix, preferring rich visual assets (3D explore & multi-robot
+ * scenes), distinct robot bodies/families/worlds, and a sim + Real World mix.
+ * Bodies whose only prerequisite is a one-click NERV pre-trained policy
+ * listed in `official_policies` are eligible so flagship scenes surface first.
  */
 export function selectStarterPresets(
-  registry: Pick<Registry, "bodies" | "worlds" | "matrix"> | null | undefined,
+  registry: Pick<Registry, "bodies" | "worlds" | "matrix" | "official_policies"> | null | undefined,
   lang: string,
   limit = 3,
 ): StarterPreset[] {
   if (!registry || limit <= 0) return [];
   const bodiesByName = new Map((registry.bodies || []).map((b) => [b.name, b]));
   const worldsByName = new Map((registry.worlds || []).map((w) => [w.name, w]));
+  const officialPolicies = new Set(registry.official_policies || []);
 
   type Candidate = { body: BodySpec; world: WorldSpec; visualScore: number };
   const candidates: Candidate[] = [];
   const seenPairs = new Set<string>();
   for (const cell of registry.matrix || []) {
-    if (!cell.ok) continue;
     const key = `${cell.body}:${cell.world}`;
     if (seenPairs.has(key)) continue;
     const body = bodiesByName.get(cell.body);
     const world = worldsByName.get(cell.world);
     if (!body || !world) continue;
+    const installableOfficialPolicy =
+      !cell.ok &&
+      world.kind === "sim" &&
+      Boolean(world.supports && Object.prototype.hasOwnProperty.call(world.supports, body.name)) &&
+      String(body.actuators?.deployment_status || "") !== "needs_validation" &&
+      Boolean(body.managed_policy_id && officialPolicies.has(body.managed_policy_id));
+    if (!cell.ok && !installableOfficialPolicy) continue;
     seenPairs.add(key);
-    const visualScore = (world.cover ? 2 : 0) + (body.preview?.poster ? 1 : 0);
+    const visualScore =
+      (world.cover ? 2 : 0) +
+      (body.preview?.poster ? 1 : 0) +
+      (world.explore ? 1 : 0) +
+      (world.supports_multi_robot ? 1 : 0);
     candidates.push({ body, world, visualScore });
   }
   candidates.sort((a, b) => b.visualScore - a.visualScore);

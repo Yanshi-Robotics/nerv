@@ -1637,4 +1637,33 @@ def test_web_mount_and_launcher_world_python_fallback(tmp_path, monkeypatch):
     assert launcher._world_python_spec(reg.world("sim-world"), None) == "/custom/sim/python"
 
 
+def test_dev_home_manifest_policy_catalog_valid(tmp_path, monkeypatch):
+    """Dev home release.json must embed valid schema-1 policy_catalog so /api/storage/policy-catalog never fails."""
+    import importlib.util
+    from nerv import policy_catalog
+    from nerv.platform.storage_api import router as storage_router
+
+    dev_spec = importlib.util.spec_from_file_location(
+        "nerv_dev_script_test",
+        Path(__file__).resolve().parents[1] / "scripts" / "dev.py",
+    )
+    assert dev_spec and dev_spec.loader
+    dev_mod = importlib.util.module_from_spec(dev_spec)
+    dev_spec.loader.exec_module(dev_mod)
+
+    home = dev_mod.ensure_dev_home(tmp_path)
+    manifest = json.loads((home / "release.json").read_text(encoding="utf-8"))
+    entries = policy_catalog.entries(manifest)
+    assert any(item["id"] == "g1-29dof-turn" for item in entries)
+
+    monkeypatch.setattr(paths, "NERV_HOME", str(home))
+    app = FastAPI()
+    app.include_router(storage_router)
+    client = TestClient(app)
+    res = client.get("/api/storage/policy-catalog")
+    assert res.status_code == 200
+    assert any(p["id"] == "g1-29dof-turn" for p in res.json()["policies"])
+
+
+
 

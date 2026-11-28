@@ -8,9 +8,10 @@ import {
   moduleCatalog,
   moduleJobStatus,
   type Registry,
+  type WorldGalleryItem,
   type WorldSpec,
 } from "@/lib/api";
-import { bodyPolicyState, robotShortName, worldShortName } from "@/lib/catalog";
+import { bodyPolicyState, robotShortName, worldGalleryItems, worldShortName } from "@/lib/catalog";
 import {
   addRobotToWorld,
   deleteWorldInstance,
@@ -85,6 +86,9 @@ export default function WorldsPage({
   // 3D World Explore modal state
   const [exploreWorld, setExploreWorld] = useState<WorldSpec | null>(null);
 
+  // Scene Photo Gallery Lightbox state
+  const [lightboxItem, setLightboxItem] = useState<WorldGalleryItem | null>(null);
+
   useEffect(() => {
     moduleCatalog()
       .then((cat) => {
@@ -130,7 +134,7 @@ export default function WorldsPage({
             [policyId]: { id: job.id, state: next.state, detail: next.message || next.phase },
           }));
           if (next.state === "complete") {
-            setStatusNote(t("Official policy installed and verified."));
+            setStatusNote(t("NERV pre-trained policy imported and verified."));
             onRefresh();
           }
         } catch {
@@ -660,7 +664,7 @@ export default function WorldsPage({
               </div>
             </div>
 
-            {/* Clean Policy Support Strip (Official 1-click install + Custom import) */}
+            {/* Clean Policy Support Strip (NERV pre-trained + Custom import) */}
             {officialPolicyPrompts.map((prompt) => {
               const job = prompt.policyId ? policyJobs[prompt.policyId] : undefined;
               const isBusy = Boolean(
@@ -675,11 +679,7 @@ export default function WorldsPage({
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="status-dot status-dot-blue" aria-hidden="true" />
-                      <strong className="text-[13px]">
-                        {prompt.kind === "official_installable"
-                          ? t("Official locomotion policy available")
-                          : t("Motion policy support")}
-                      </strong>
+                      <strong className="text-[13px]">{t("NERV Motion Policy")}</strong>
                       {prompt.policyId && (
                         <code className="text-xs font-mono text-neutral-400">
                           {prompt.policyId}
@@ -689,7 +689,7 @@ export default function WorldsPage({
                     <p className="text-xs text-neutral-400">
                       {prompt.kind === "official_installable"
                         ? t(
-                            "NERV officially supports {policy} for one-click install. You can also import your own ONNX policy in the Policy Library.",
+                            "NERV provides pre-trained motion policies (such as {policy}), with more actions coming soon. You can also import your own ONNX policy.",
                             { policy: prompt.policyId },
                           )
                         : t(
@@ -706,8 +706,8 @@ export default function WorldsPage({
                         onClick={() => handleInstallPolicy(prompt.policyId)}
                       >
                         {isBusy
-                          ? `${t("Installing…")}${job?.state ? ` (${t(job.state)})` : ""}`
-                          : t("Install official policy")}
+                          ? `${t("Importing…")}${job?.state ? ` (${t(job.state)})` : ""}`
+                          : t("Import NERV Pre-trained Policy")}
                       </button>
                     )}
                     <button
@@ -715,7 +715,7 @@ export default function WorldsPage({
                       className="nerv-control action action-xs"
                       onClick={() => onNavigate("library/policies")}
                     >
-                      {t("Import custom policy")}
+                      {t("Import Custom Policy")}
                     </button>
                   </div>
                 </div>
@@ -1106,6 +1106,44 @@ export default function WorldsPage({
                 </div>
               </section>
             )}
+
+            {/* Multi-Angle Scene Photo Gallery */}
+            {(() => {
+              const gallery = worldGalleryItems(selected);
+              if (!gallery.length) return null;
+              return (
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="section-title">
+                        {t("Scene gallery")} ({gallery.length})
+                      </h3>
+                      <p className="muted text-xs mt-0.5">
+                        {t("Additional interior and exterior viewpoints from this environment. Click any photo to inspect.")}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="world-photo-grid">
+                    {gallery.map((photo) => {
+                      const caption = localizedField(lang, photo.caption, photo.caption_zh);
+                      return (
+                        <button
+                          key={photo.image}
+                          type="button"
+                          className="world-photo-card"
+                          onClick={() => setLightboxItem(photo)}
+                        >
+                          <div className="world-photo-thumb">
+                            <img src={photo.image} alt={caption} loading="lazy" />
+                          </div>
+                          <span className="world-photo-caption">{caption}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              );
+            })()}
           </div>
         </section>
       </div>
@@ -1368,6 +1406,42 @@ export default function WorldsPage({
             </header>
             <div className="flex-1 min-h-0 overflow-hidden">
               <WorldExplore worlds={[exploreWorld]} defaultWorld={exploreWorld.name} />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Scene Photo Lightbox */}
+      {lightboxItem && (
+        <div
+          className="nerv-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={localizedField(lang, lightboxItem.caption, lightboxItem.caption_zh)}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setLightboxItem(null);
+          }}
+        >
+          <div className="nerv-modal nerv-modal-lg">
+            <header className="nerv-modal-header">
+              <h2 className="text-base">
+                {localizedField(lang, lightboxItem.caption, lightboxItem.caption_zh)}
+              </h2>
+              <button
+                type="button"
+                className="nerv-control icon-button"
+                onClick={() => setLightboxItem(null)}
+                aria-label={t("Close")}
+              >
+                <NavigationIcon name="close" />
+              </button>
+            </header>
+            <div className="p-4 bg-black/90 flex items-center justify-center">
+              <img
+                src={lightboxItem.image}
+                alt={localizedField(lang, lightboxItem.caption, lightboxItem.caption_zh)}
+                className="max-h-[72dvh] w-auto rounded-lg object-contain"
+              />
             </div>
           </div>
         </div>

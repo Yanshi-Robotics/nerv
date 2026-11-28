@@ -19,7 +19,9 @@ test("home is the initial destination and old home links cannot create a session
 test("project, library, agents, and settings routes survive refresh and redirects", () => {
   assert.equal(projectRoute("#project%2Fp_saved"), "project/p_saved");
   assert.equal(projectRoute("#settings"), "settings/general");
-  assert.equal(projectRoute("#settings/agents"), "agents");
+  assert.equal(projectRoute("#settings/agents"), "orchestrator");
+  assert.equal(projectRoute("#agents"), "orchestrator");
+  assert.equal(projectRoute("#harness"), "harness");
   assert.equal(projectRoute("#policies"), "library/policies");
   assert.equal(projectRoute("#assets"), "library/assets");
 });
