@@ -1,6 +1,28 @@
 # Changelog
 
-## [0.9.9] — Release-ready modular architecture (local candidate, not yet published)
+## [1.0.0] — AI-Native Control Plane, Concurrency Hardening & Showcase Upgrade (branch pushed, not yet published)
+
+### Concurrency, deadlock & control-loop hardening (Option A — 13 G1 SHA-256 locked files untouched)
+
+- **Fix ROS 2 & LeRobot `supervise()` ABBA deadlock:** Release `self._frames` before invoking `self.execution.supervise()` in `packages/nerv-runtime-ros2` and `packages/nerv-runtime-lerobot`, enforcing an acyclic runtime lock DAG (`R0 -> R4`).
+- **Decouple `ManagedExecutions` finalizer:** Split `_finalizer_lock` from `_lock` in `packages/nerv-runtime-sdk/control.py` so `dispatch.revoke()` runs atomically under `_lock` while `on_stop()` runs once outside `_lock`, preventing slow actuator braking from blocking telemetry or concurrent queries.
+- **Non-blocking watchdog & isolated world health:** Dispatch expired-supervision HTTP stops asynchronously via a bounded `ThreadPoolExecutor` in `AgentGateway`, isolate `WorldInstances.check_health()` onto a dedicated `nerv-world-health` daemon thread in `BrainCore`, release `worlds.lock` during network stop RPCs in `WorldInstances.stop()`, serialize per-project launch/delete via level-`L0` mutexes in `project_api.py`, cancel timed-out `mcp_bridge` futures cleanly on shutdown, bound bridge thread join in `execution.py`, and shut down `RobotTasks` cleanly.
+- **Single-flight frontend polling:** Replace overlapping `setInterval` ticks in `frontend/app/page.tsx` with single-flight recursive `setTimeout` + `AbortController` + monotonic `refreshSeq` + `document.visibilityState` pause/resume; add `AbortController` teardown in `useOperatorSupervision.ts`.
+
+### AI-Native Control Plane & `For AI` page
+
+- **Workspace MCP (`nerv mcp --workspace`):** New decoupled loopback-HTTP stdio MCP server (`src/nerv/platform/mcp_workspace.py`) exposing 17 workspace tools (`nerv_status`, `nerv_registry`, `nerv_library_status`, project/world CRUD + sim launch, agent pairing/revocation, and `nerv_ui_focus`), strictly refusing physical hardware (`mode == "real"`) auto-launch and redacting raw bearer tokens.
+- **Self-discovery & Display Follow:** Add `GET /llms.txt`, `GET /api/ai/manifest`, and `GET/POST /api/ui/focus` (`src/nerv/platform/ai_guide.py`), paired with toggleable **AI Display Follow** in the console header so agents can steer the showcase view without hijacking open modals or focused inputs.
+- **Expanded CLI:** Add `nerv status`, `nerv projects create|launch|stop|delete`, `nerv worlds create|start|stop|delete`, `nerv pair`, `nerv policy list|catalog|install-official|import-onnx`, and `nerv ui focus <route>`.
+- **Top-level `For AI` page (`#for-ai`):** Dedicated AI-native hub featuring live `/llms.txt` & manifest URLs, 1-click Master AI Bootstrap Prompt, Workspace & Robot Brain MCP configs, CLI snippets, 17-tool reference, local disk map, and safety boundaries.
+
+### Showcase polish, Orchestrator consolidation & Library redesign
+
+- **Worlds media upgrade:** Swap Manhattan Duplex (`apt`) thumbnail to the sunlit Great Room sofa scene with G1, replace Real World cover with a curated robotics studio workbench visual, and ship seamless 10s looping H.264 hero videos (`hero.mp4`) for all five worlds (`apt`, `house`, `city-sandbox`, `tabletop-workbench`, `real-world`) with visibility/modal auto-pause and corner play/pause controls.
+- **Showroom flash fix:** Eliminate the 2D poster flash on `#robots` load by replacing it with a real determinate `0% -> 100%` 3D loading progress bar, synchronous first WebGL frame render before reveal, visibility-paused RAF, and `#robots/<name>` deep-linking.
+- **Orchestrator & Library:** Fold `Harness` into **Orchestrator** (`#orchestrator` | `#orchestrator/harness`, preserving `#harness` redirects), harden `src/nerv/policy_sources.py` to honor HTTPS `HF_ENDPOINT` mirrors and proxy environment settings, and convert **Library** into a clean read-only local inventory with exact 1-to-1 `<NERV_HOME>` folder mappings plus copyable EN/ZH AI-Agent install and customization prompts.
+
+## [0.9.9] — Release-ready modular architecture (branch pushed, not yet published)
 
 ### Architecture and modular runtimes
 
