@@ -5,7 +5,9 @@ import {
   busSummaryLabel,
   managedPolicyIdForBody,
   robotFamilyLabelKey,
+  robotHardwareProfile,
   robotShortName,
+  worldGalleryItems,
   worldShortName,
 } from "../lib/catalog.ts";
 
@@ -151,4 +153,49 @@ test("managedPolicyIdForBody falls back cleanly and busSummaryLabel formats tran
     ),
     "City Sandbox",
   );
+});
+
+test("robotHardwareProfile returns Yanshi Config real sensors and NERV Pre-trained Actions label", () => {
+  const so101 = robotHardwareProfile(
+    {
+      name: "arm-lerobot-so101",
+      sensors: [
+        { name: "camera:top", description: "", camera: "top", width: 640, height: 480 },
+        { name: "camera:wrist", description: "", camera: "wrist", width: 640, height: 480 },
+      ],
+      skills: {},
+    },
+    "zh",
+  );
+  assert.equal(so101.configTagKey, "Yanshi Config");
+  assert.equal(so101.usesNervPretrainedActions, false);
+  assert.ok(so101.sensors.some((s) => s.spec.includes("HF867-720P")));
+  assert.ok(so101.sensors.some((s) => s.spec.includes("STS3215")));
+
+  const g1 = robotHardwareProfile(
+    {
+      name: "humanoid-unitree-g1",
+      sensors: [
+        { name: "camera:head", description: "", camera: "head_front", width: 640, height: 480 },
+      ],
+      managed_policy_id: "g1-29dof-turn",
+      skills: {},
+    },
+    "en",
+  );
+  assert.equal(g1.usesNervPretrainedActions, true);
+  assert.equal(g1.actionsTitleKey, "NERV Pre-trained Actions");
+  assert.ok(g1.sensors.some((s) => s.spec.includes("RealSense D435i")));
+});
+
+test("worldGalleryItems provides curated luxury shots and respects custom gallery overrides", () => {
+  assert.equal(worldGalleryItems({ name: "apt" }).length, 6);
+  assert.equal(worldGalleryItems({ name: "house" }).length, 6);
+  assert.equal(worldGalleryItems({ name: "city-sandbox" }).length, 4);
+  const custom = worldGalleryItems({
+    name: "apt",
+    gallery: [{ image: "/custom.webp", caption: "Custom angle" }],
+  });
+  assert.equal(custom.length, 1);
+  assert.equal(custom[0].image, "/custom.webp");
 });

@@ -14,7 +14,7 @@ test("primary console routes and project deep links stay intact", () => {
     "robots",
     "worlds",
     "orchestrator",
-    "agents",
+    "harness",
     "library/policies",
     "library/assets",
     "library/components",
@@ -35,7 +35,9 @@ test("legacy 0.9.1 bookmarks redirect cleanly to new information architecture", 
   assert.equal(projectRoute("#assets"), "library/assets");
   assert.equal(projectRoute("#library"), "library/policies");
   assert.equal(projectRoute("#settings"), "settings/general");
-  assert.equal(projectRoute("#settings/agents"), "agents");
+  assert.equal(projectRoute("#agents"), "orchestrator");
+  assert.equal(projectRoute("#settings/agents"), "orchestrator");
+  assert.equal(projectRoute("#nerv-harness"), "harness");
   assert.equal(projectRoute("#settings/policies"), "library/policies");
   assert.equal(projectRoute("#settings/assets"), "library/assets");
   assert.equal(projectRoute("#settings/components"), "library/components");

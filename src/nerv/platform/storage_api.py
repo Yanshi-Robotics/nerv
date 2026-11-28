@@ -43,10 +43,21 @@ def hub_credential_status():
 
 @router.get('/policy-catalog')
 def policy_catalog():
+    import json
     from ..installation import read_manifest
     from ..policy_catalog import entries
     try:
         manifest, _ = read_manifest()
+        if isinstance(manifest.get('policy_catalog'), dict) and manifest['policy_catalog'].get('schema') == 1:
+            return {'policies': entries(manifest)}
+        # In source-checkout dev mode, fall back cleanly to release/policy-catalog.json when the
+        # synthetic dev manifest omits an inline policy catalog.
+        if manifest.get('dev_mode'):
+            catalog_file = Path(paths.REGISTRY_ROOT) / 'release' / 'policy-catalog.json'
+            if catalog_file.is_file():
+                doc = {'policy_catalog': json.loads(catalog_file.read_text(encoding='utf-8'))}
+                return {'policies': entries(doc)}
+            return {'policies': []}
         return {'policies': entries(manifest)}
     except (ValueError, OSError) as error:
         raise HTTPException(400, str(error)) from error

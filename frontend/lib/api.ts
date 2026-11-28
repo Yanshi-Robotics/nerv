@@ -100,6 +100,12 @@ export type WorldControlSummary = {
   scope?: "live" | "rebuild" | "safety";
 };
 
+export type WorldGalleryItem = {
+  image: string;
+  caption: string;
+  caption_zh?: string;
+};
+
 export type WorldSpec = {
   configuration?: { schema: PropertySchema };
   name: string;
@@ -112,6 +118,7 @@ export type WorldSpec = {
   highlights_zh?: string[];
   controls_summary?: WorldControlSummary[];
   cover?: string;
+  gallery?: WorldGalleryItem[];
   engine: string;
   max_robots?: number;
   effective_max_robots?: number;

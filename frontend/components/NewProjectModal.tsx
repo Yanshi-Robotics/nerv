@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   apiErrorCode,
+  installOfficialMotionPolicy,
   listControlSchemes,
   localizedField,
   type BodySpec,
@@ -9,6 +10,7 @@ import {
   type Registry,
   type WorldSpec,
 } from "@/lib/api";
+import { bodyPolicyState, robotShortName } from "@/lib/catalog";
 import {
   launchProject,
   projectRequest,
@@ -305,7 +307,7 @@ export default function NewProjectModal({
                     </div>
                     <div className="min-w-0 flex-1 text-left">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <strong className="truncate text-sm">{b.label || b.name}</strong>
+                        <strong className="truncate text-sm">{robotShortName(b, lang)}</strong>
                         {realCapable && (
                           <span className="state-pill state-pill-real">{t("Real World")}</span>
                         )}
@@ -335,23 +337,58 @@ export default function NewProjectModal({
                     )}
                   </p>
                 ) : selectedBody?.policy_error ? (
-                  <>
-                    <p>
-                      {t(
-                        "Install the official motion policy or import a custom ONNX policy to launch this robot.",
-                      )}
-                    </p>
-                    <button
-                      type="button"
-                      className="nerv-control action mt-1"
-                      onClick={() => {
-                        onClose();
-                        onNavigate("library/policies");
-                      }}
-                    >
-                      {t("Open Policy Library")}
-                    </button>
-                  </>
+                  (() => {
+                    const ps = bodyPolicyState(selectedBody, registry);
+                    return (
+                      <div className="space-y-2.5">
+                        <p className="font-medium text-neutral-200">{t("NERV Motion Policy")}</p>
+                        <p>
+                          {ps.kind === "official_installable"
+                            ? t(
+                                "NERV provides pre-trained motion policies (such as {policy}), with more actions coming soon. You can also import your own ONNX policy.",
+                                { policy: ps.policyId },
+                              )
+                            : t(
+                                "Import and verify a compatible policy in the Policy Library before launching motion tasks.",
+                              )}
+                        </p>
+                        <div className="flex flex-wrap gap-2 pt-0.5">
+                          {ps.kind === "official_installable" && ps.policyId && (
+                            <button
+                              type="button"
+                              className="nerv-control nerv-primary action action-sm"
+                              disabled={busy}
+                              onClick={async () => {
+                                setBusy(true);
+                                setError("");
+                                try {
+                                  await installOfficialMotionPolicy(ps.policyId);
+                                  onClose();
+                                  onNavigate("library/policies");
+                                } catch (e) {
+                                  setError((e as Error).message);
+                                } finally {
+                                  setBusy(false);
+                                }
+                              }}
+                            >
+                              {t("Import NERV Pre-trained Policy")}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="nerv-control action action-sm"
+                            onClick={() => {
+                              onClose();
+                              onNavigate("library/policies");
+                            }}
+                          >
+                            {t("Import Custom Policy")}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()
                 ) : (
                   <>
                     <p>{t("No compatible worlds are currently installed for this robot.")}</p>

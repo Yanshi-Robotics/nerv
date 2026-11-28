@@ -44,8 +44,54 @@ export default function OrchestratorPage({
   const [codeTab, setCodeTab] = useState<CodeTab>("cli");
   const [toolPhase, setToolPhase] = useState<"discovery" | "bound">("discovery");
   const [copied, setCopied] = useState(false);
+  const [copiedConnId, setCopiedConnId] = useState("");
+  const [connBusy, setConnBusy] = useState(false);
+  const [bindings, setBindings] = useState<Record<string, string>>({});
   const [pairOpen, setPairOpen] = useState(false);
   const [pairMode, setPairMode] = useState<"attach" | "world">("attach");
+
+  const homeFlag = hostMode === "dev" ? " --home ~/.nerv/dev/home" : "";
+
+  function brainIdFor(item: AgentConnection, pid: string): string {
+    if (bindings[`${item.id}:${pid}`]) return bindings[`${item.id}:${pid}`];
+    if (bindings[pid]) return bindings[pid];
+    const proj = projects.find((p) => p.id === pid);
+    if (
+      proj?.resource?.brain_instance_id &&
+      (!proj.resource.client_id || proj.resource.client_id === item.id)
+    ) {
+      return proj.resource.brain_instance_id;
+    }
+    if (
+      proj?.active_run?.brain_instance_id &&
+      (!proj.active_run.client_id || proj.active_run.client_id === item.id)
+    ) {
+      return proj.active_run.brain_instance_id;
+    }
+    return "";
+  }
+
+  function mcpCommandFor(item: AgentConnection): string {
+    if (item.world_grants?.length) {
+      return `nerv mcp --client ${item.id}${homeFlag}`;
+    }
+    const firstPid = item.projects[0];
+    const knownBrain = firstPid ? brainIdFor(item, firstPid) : "";
+    if (knownBrain) {
+      return `nerv mcp --brain ${knownBrain} --client ${item.id}${homeFlag}`;
+    }
+    return `nerv mcp --client ${item.id}${homeFlag}`;
+  }
+
+  async function copyConnCommand(id: string, cmd: string) {
+    try {
+      await navigator.clipboard.writeText(cmd);
+      setCopiedConnId(id);
+      setTimeout(() => setCopiedConnId(""), 1800);
+    } catch (e) {
+      setLoadError((e as Error).message);
+    }
+  }
 
   const refreshConnections = useCallback(async () => {
     try {
@@ -182,7 +228,9 @@ export default function OrchestratorPage({
         <button
           type="button"
           className="orch-status-item"
-          onClick={() => onNavigate("agents")}
+          onClick={() =>
+            document.getElementById("paired-connections")?.scrollIntoView({ behavior: "smooth" })
+          }
         >
           <span className="orch-status-label">{t("Paired agents")}</span>
           <strong className="tabular-nums">{activeConnections.length}</strong>
@@ -333,9 +381,13 @@ export default function OrchestratorPage({
               <div className="orch-companion-note">
                 <div className="flex items-center justify-between gap-2">
                   <strong className="text-xs">{t("Reference multi-agent host: nerv-harness")}</strong>
-                  <span className="text-[11px] font-mono text-neutral-400">
-                    {t("Separate CLI")}
-                  </span>
+                  <button
+                    type="button"
+                    className="orch-inline-link text-xs"
+                    onClick={() => onNavigate("harness")}
+                  >
+                    {t("Open Harness")} →
+                  </button>
                 </div>
                 <p className="text-xs text-neutral-400 leading-relaxed mt-1">
                   {t(
@@ -646,6 +698,170 @@ export default function OrchestratorPage({
         </div>
       </section>
 
+      {/* Paired Local MCP Credentials & Revocation (consolidated from Agents tab) */}
+      <section id="paired-connections" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="section-title">
+              {t("Paired MCP connections")} ({activeConnections.length})
+            </h2>
+            <p className="muted text-xs mt-0.5">
+              {t(
+                "Inspect issued local client credentials, copy ready-to-run nerv mcp commands, allocate Brain IDs, or revoke external agent access immediately.",
+              )}
+            </p>
+          </div>
+        </div>
+
+        {connections.length === 0 ? (
+          <div className="world-specs-card flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1">
+              <strong className="text-sm">{t("No external agents paired yet")}</strong>
+              <p className="muted text-xs">
+                {t(
+                  "Use Quick Pair Agent or Grant Dynamic World above to issue a local credential and auto-fill the snippets.",
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="nerv-control nerv-primary action action-sm"
+              onClick={() => {
+                setPairMode("attach");
+                setPairOpen(true);
+              }}
+            >
+              {t("Quick Pair Agent")}
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {connections.map((item) => {
+              const cmd = mcpCommandFor(item);
+              return (
+                <article key={item.id} className="world-instance-card space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`status-dot ${item.revoked ? "status-dot-neutral" : "status-dot-live"}`}
+                          aria-hidden="true"
+                        />
+                        <h3 className="text-sm font-semibold">{item.name}</h3>
+                        <span
+                          className={`state-pill ${item.revoked ? "state-pill-danger" : "state-pill-live"}`}
+                        >
+                          {t(item.revoked ? "Revoked" : "Paired")}
+                        </span>
+                        {item.permissions.map((perm) => (
+                          <span key={perm} className="spec-chip">
+                            {t(perm)}
+                          </span>
+                        ))}
+                        {item.world_grants && item.world_grants.length > 0 && (
+                          <span className="spec-chip">
+                            {t("Dynamic world grant")} ({item.world_grants.length})
+                          </span>
+                        )}
+                      </div>
+                      <p className="font-mono text-xs text-neutral-400">
+                        {t("Client ID")}: {item.id}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className="nerv-control action action-xs"
+                        onClick={() => copyConnCommand(item.id, cmd)}
+                      >
+                        {copiedConnId === item.id ? t("Copied!") : t("Copy MCP command")}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={item.revoked || connBusy}
+                        className="nerv-control nerv-danger-quiet action action-xs"
+                        onClick={async () => {
+                          setConnBusy(true);
+                          setLoadError("");
+                          try {
+                            await projectRequest(
+                              `agent-connections/${encodeURIComponent(item.id)}/revoke`,
+                              "POST",
+                              {},
+                            );
+                            await refreshConnections();
+                          } catch (e) {
+                            setLoadError((e as Error).message);
+                          } finally {
+                            setConnBusy(false);
+                          }
+                        }}
+                      >
+                        {t("Revoke")}
+                      </button>
+                    </div>
+                  </div>
+
+                  <pre className="project-code font-mono text-xs">{cmd}</pre>
+
+                  {item.projects.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {item.projects.map((pid) => (
+                        <div key={pid} className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            className="nerv-control action action-xs"
+                            disabled={connBusy || item.revoked}
+                            onClick={async () => {
+                              setConnBusy(true);
+                              setLoadError("");
+                              try {
+                                const res = await projectRequest(
+                                  `projects/${encodeURIComponent(pid)}/brain`,
+                                  "POST",
+                                  { client_id: item.id },
+                                );
+                                setBindings((old) => ({
+                                  ...old,
+                                  [`${item.id}:${pid}`]: res.brain_instance_id,
+                                  [pid]: res.brain_instance_id,
+                                }));
+                              } catch (e) {
+                                setLoadError((e as Error).message);
+                              } finally {
+                                setConnBusy(false);
+                              }
+                            }}
+                          >
+                            {t("Allocate Brain")} ·{" "}
+                            {projects.find((p) => p.id === pid)?.name || pid}
+                          </button>
+                          {brainIdFor(item, pid) && (
+                            <code className="spec-chip spec-chip-mono">
+                              {brainIdFor(item, pid)}
+                            </code>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {item.world_grants && item.world_grants.length > 0 && (
+                    <div className="flex flex-wrap gap-2 text-xs text-neutral-400">
+                      {item.world_grants.map((g, idx) => (
+                        <span key={`${g.world_instance_id}-${idx}`} className="spec-chip spec-chip-mono">
+                          {t("World")}: {g.world_instance_id} · max {g.max_instances ?? 1}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
       <AgentPairModal
         open={pairOpen}
         projects={projects}
@@ -653,7 +869,14 @@ export default function OrchestratorPage({
         registry={registry}
         initialMode={pairMode}
         onClose={() => setPairOpen(false)}
-        onPaired={() => {
+        onPaired={(paired) => {
+          if (paired?.brain_instance_id && paired.project_id) {
+            setBindings((old) => ({
+              ...old,
+              [`${paired.connection.id}:${paired.project_id}`]: paired.brain_instance_id!,
+              [paired.project_id!]: paired.brain_instance_id!,
+            }));
+          }
           void refreshConnections();
           onRefresh();
         }}

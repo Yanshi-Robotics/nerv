@@ -130,9 +130,9 @@ export default function ModulesPanel({
   );
 
   const card = (m: Module) => (
-    <article className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-4 space-y-3" key={m.id}>
+    <article className="world-instance-card space-y-3" key={m.id}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold">{displayLabel(m)}</h3>
+        <h3 className="text-sm font-semibold">{displayLabel(m)}</h3>
         <span
           className={`state-pill ${
             m.needs_repair
@@ -145,11 +145,11 @@ export default function ModulesPanel({
           {t(m.needs_repair ? "Needs repair" : m.installed ? "Installed" : "Not installed")}
         </span>
       </div>
-      <p className="muted">{describeModule(m)}</p>
+      <p className="muted text-xs">{describeModule(m)}</p>
       {m.provides && m.provides.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {m.provides.map((cap) => (
-            <span key={cap} className="state-pill state-pill-neutral text-[11px] font-mono">
+            <span key={cap} className="spec-chip spec-chip-mono">
               {cap}
             </span>
           ))}
@@ -236,32 +236,48 @@ export default function ModulesPanel({
     );
   };
 
-  return (
-    <section className={only ? "space-y-4" : "settings-content space-y-6"}>
-      {!only && (
-        <>
-          <h1>{t("Components")}</h1>
-          <p className="muted">
-            {t("Install only the components you need. Training environments remain separate.")}
-          </p>
-        </>
-      )}
+  const installedModules = modules.filter((m) => m.installed || m.needs_repair);
+  const availableModules = modules.filter(
+    (m) =>
+      !m.installed &&
+      !m.needs_repair &&
+      !pending.some((j) => j.module === m.id),
+  );
 
-      <div className="space-y-3">
-        <h2>{t("Installed")}</h2>
-        {modules.filter((m) => m.installed || m.needs_repair).map(card)}
-        {!modules.some((m) => m.installed || m.needs_repair) && (
-          <p className="muted">{t("No components installed yet.")}</p>
-        )}
-      </div>
+  return (
+    <section className={only ? "space-y-4" : "space-y-6"}>
+      {modules.length === 0 && !only ? (
+        <div className="world-specs-card space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="status-dot status-dot-live" aria-hidden="true" />
+            <h2 className="section-title">{t("Local source runtime active")}</h2>
+          </div>
+          <p className="muted text-xs leading-relaxed">
+            {t(
+              "Running in local source development mode: MuJoCo simulation and ROS 2 runtime packages are loaded directly from your isolated editable dev environment. Downloadable component packages appear in packaged NERV releases.",
+            )}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <h2 className="section-title">{t("Installed")}</h2>
+          {installedModules.length > 0 ? (
+            <div className="grid gap-3 md:grid-cols-2">
+              {installedModules.map(card)}
+            </div>
+          ) : (
+            <p className="muted text-xs">{t("No components installed yet.")}</p>
+          )}
+        </div>
+      )}
 
       {/* System ROS 2 read-only status */}
       {!only && ros2Checked && (
         <div className="space-y-3">
-          <h2>{t("System environments")}</h2>
-          <article className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-4 space-y-2">
+          <h2 className="section-title">{t("System environments")}</h2>
+          <article className="world-instance-card space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-semibold">ROS 2 ({ros2Env?.ros_distro || "system"})</h3>
+              <h3 className="text-sm font-semibold">ROS 2 ({ros2Env?.ros_distro || "system"})</h3>
               <span
                 className={`state-pill ${
                   ros2Env?.rclpy_available ? "state-pill-live" : "state-pill-neutral"
@@ -276,14 +292,14 @@ export default function ModulesPanel({
               )}
             </p>
             {ros2Env && (
-              <dl className="detail-list">
+              <dl className="spec-dl">
                 <div>
                   <dt>ROS_DISTRO</dt>
-                  <dd className="font-mono">{ros2Env.ros_distro || "—"}</dd>
+                  <dd className="font-mono text-xs">{ros2Env.ros_distro || "—"}</dd>
                 </div>
                 <div>
                   <dt>ROS_DOMAIN_ID</dt>
-                  <dd className="font-mono">{ros2Env.ros_domain_id ?? "0"}</dd>
+                  <dd className="font-mono text-xs">{ros2Env.ros_domain_id ?? "0"}</dd>
                 </div>
                 {ros2Env.ament_prefix_path && (
                   <div>
@@ -299,22 +315,19 @@ export default function ModulesPanel({
 
       {pending.length > 0 && (
         <div className="space-y-3">
-          <h2>{t("Installation progress")}</h2>
+          <h2 className="section-title">{t("Installation progress")}</h2>
           {pending.map(jobCard)}
         </div>
       )}
 
-      <div className="space-y-3">
-        <h2>{t("Available to install")}</h2>
-        {modules
-          .filter(
-            (m) =>
-              !m.installed &&
-              !m.needs_repair &&
-              !pending.some((j) => j.module === m.id),
-          )
-          .map(card)}
-      </div>
+      {availableModules.length > 0 && (
+        <div className="space-y-3">
+          <h2 className="section-title">{t("Available to install")}</h2>
+          <div className="grid gap-3 md:grid-cols-2">
+            {availableModules.map(card)}
+          </div>
+        </div>
+      )}
 
       {latest.some((j) => !pending.includes(j)) && (
         <details>

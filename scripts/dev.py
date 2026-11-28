@@ -291,6 +291,18 @@ def ensure_dev_venv(root: Path, *, rebuild: bool = False) -> Path:
     return venv_dir
 
 
+def _load_release_catalog(filename: str, default: dict) -> dict:
+    path = REPO_ROOT / "release" / filename
+    if path.is_file():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and data.get("schema") == 1:
+                return data
+        except (OSError, json.JSONDecodeError):
+            pass
+    return default
+
+
 def ensure_dev_home(root: Path) -> Path:
     """Create isolated ~/.nerv/dev/home with a dev release manifest so all Host endpoints work."""
     home = root / "home"
@@ -305,7 +317,12 @@ def ensure_dev_home(root: Path) -> Path:
             "host": {"label": "NERV Host (Dev)", "files": []},
         },
         "files": {},
-        "policy_catalog": {},
+        "policy_catalog": _load_release_catalog(
+            "policy-catalog.json", {"schema": 1, "policies": []}
+        ),
+        "asset_catalog": _load_release_catalog(
+            "asset-catalog.json", {"schema": 1, "assets": []}
+        ),
     }
     (home / "release.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return home

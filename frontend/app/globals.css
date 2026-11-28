@@ -438,7 +438,7 @@ html:not([data-theme="light"]) .console-brand img { filter: invert(1); }
   padding: 30px 32px 28px;
 }
 .home-hero-copy { display: flex; flex-direction: column; gap: 10px; }
-.home-hero h1 { font-size: clamp(24px, 2.5vw, 34px); line-height: 1.18; letter-spacing: -0.028em; font-weight: 610; max-width: 26ch; color: var(--color-neutral-50); }
+.home-hero h1 { font-size: clamp(22px, 2.2vw, 30px); line-height: 1.24; letter-spacing: -0.025em; font-weight: 610; color: var(--color-neutral-50); }
 
 .running-worlds-strip {
   display: flex;
@@ -2232,6 +2232,114 @@ html:not([data-theme="light"]) .console-brand img { filter: invert(1); }
   margin: 0;
 }
 
+/* Structured Robot Hardware Sensors list */
+.sensor-spec-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--color-neutral-800);
+}
+.sensor-spec-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-neutral-800);
+}
+.sensor-spec-name {
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--color-neutral-100);
+}
+.sensor-spec-detail {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--color-neutral-400);
+}
+
+/* World Map Multi-Angle Photo Gallery */
+.world-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.world-photo-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid var(--color-neutral-800);
+  background: var(--surface-card);
+  text-align: left;
+  padding: 0;
+  transition: border-color 140ms ease;
+}
+.world-photo-card:hover { border-color: var(--control-focus); }
+.world-photo-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: var(--color-neutral-900);
+}
+.world-photo-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 200ms ease;
+}
+.world-photo-card:hover .world-photo-thumb img { transform: scale(1.03); }
+.world-photo-caption {
+  padding: 8px 10px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--color-neutral-300);
+}
+
+/* Harness Page (#harness) — Swarm Architecture & Monitor Showcase */
+.harness-arch-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.harness-tier {
+  padding: 15px 18px;
+  border-radius: 10px;
+  border: 1px solid var(--color-neutral-800);
+  background: var(--surface-card);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.harness-tier-top { border-color: var(--state-sim-border); }
+.harness-tier-connector {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 2px 0;
+  font-size: 11.5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color: var(--color-neutral-400);
+}
+.harness-pillars-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.harness-monitor-frame {
+  border-radius: 12px;
+  border: 1px solid #232A36;
+  background: #0D1015;
+  padding: 8px;
+  overflow: hidden;
+}
+.harness-monitor-frame img {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 7px;
+}
+
 /* Responsive breakpoints */
 @media (max-width: 1180px) {
   .showroom-layout { grid-template-columns: 204px minmax(0, 1fr) 310px; }
@@ -2246,7 +2354,8 @@ html:not([data-theme="light"]) .console-brand img { filter: invert(1); }
   .showroom-roster-item { width: auto; min-width: 164px; flex-shrink: 0; }
   .showroom-inspector { border-left: 0; border-top: 1px solid var(--color-neutral-800); }
   .worlds-stage-inner { padding: 20px 18px 44px; }
-  .world-overview-grid, .world-robots-grid, .orch-split { grid-template-columns: 1fr; }
+  .world-overview-grid, .world-robots-grid, .orch-split, .harness-pillars-grid { grid-template-columns: 1fr; }
+  .world-photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .orch-arch-row { grid-template-columns: 1fr; }
   .orch-arch-arrow { flex-direction: row; gap: 6px; padding: 2px 0; }
   .world-gallery-grid { grid-template-columns: 1fr; }
