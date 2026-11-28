@@ -118,6 +118,7 @@ export type WorldSpec = {
   highlights_zh?: string[];
   controls_summary?: WorldControlSummary[];
   cover?: string;
+  hero_video?: string;
   gallery?: WorldGalleryItem[];
   engine: string;
   max_robots?: number;
@@ -868,4 +869,105 @@ export async function transcribeLocalClip(
   if (!r.ok) throw new Error(await detailOf(r));
   const result = await r.json();
   return result.transcript;
+}
+
+export const API_BASE = BASE;
+
+export type HostMode = "dev" | "release";
+
+export type UiFocusState = {
+  route: string;
+  seq: number;
+  updated_at: number;
+  source: string;
+};
+
+export type AiManifest = {
+  schema: number;
+  service: string;
+  version: string;
+  mode: HostMode;
+  base_url: string;
+  llms_txt_url: string;
+  manifest_url: string;
+  nerv_home: string;
+  storage_root: string;
+  disk_layout: { id: string; folder: string; purpose: string }[];
+  robots: {
+    name: string;
+    label: string;
+    family: string;
+    modes: string[];
+    real_enabled: boolean;
+    actions: string[];
+    managed_policy_id?: string | null;
+  }[];
+  worlds: {
+    name: string;
+    label: string;
+    kind: string;
+    supports: string[];
+    supports_multi_robot: boolean;
+    max_robots?: number;
+  }[];
+  official_policies: {
+    id: string;
+    name: string;
+    format: string;
+    robot: string;
+    environment: string;
+    repository: string;
+    commit: string;
+    version: string;
+    license: string;
+  }[];
+  installed_policies: {
+    id: string;
+    robot?: string;
+    selected: boolean;
+    check_state?: string;
+  }[];
+  mcp: {
+    workspace: {
+      transport: string;
+      command: string;
+      args: string[];
+      purpose: string;
+      tools: string[];
+    };
+    brain: {
+      transport: string;
+      command: string;
+      args: string[];
+      purpose: string;
+      phase1_tools: string[];
+      phase2_tools: string[];
+    };
+  };
+  cli: Record<string, string>;
+  http: Record<string, string>;
+  ui_focus: UiFocusState;
+  safety_boundaries: string[];
+};
+
+export async function getUiFocus(signal?: AbortSignal): Promise<UiFocusState> {
+  const r = await fetch(`${BASE}/api/ui/focus`, { cache: "no-store", signal });
+  if (!r.ok) throw new Error(`UI focus unavailable (${r.status})`);
+  return r.json();
+}
+
+export async function setUiFocus(route: string, source = "ui"): Promise<UiFocusState> {
+  const r = await fetch(`${BASE}/api/ui/focus`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ route, source }),
+  });
+  if (!r.ok) throw new Error(await detailOf(r));
+  return r.json();
+}
+
+export async function getAiManifest(signal?: AbortSignal): Promise<AiManifest> {
+  const r = await fetch(`${BASE}/api/ai/manifest`, { cache: "no-store", signal });
+  if (!r.ok) throw new Error(`AI manifest unavailable (${r.status})`);
+  return r.json();
 }

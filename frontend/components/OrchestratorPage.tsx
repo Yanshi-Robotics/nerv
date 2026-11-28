@@ -17,6 +17,7 @@ import {
   type WorldInstance,
 } from "@/lib/projects";
 import AgentPairModal from "./AgentPairModal";
+import HarnessPage from "./HarnessPage";
 
 type CodeTab = "cli" | "json" | "harness" | "python";
 
@@ -26,6 +27,7 @@ export default function OrchestratorPage({
   worldInstances,
   sessions,
   hostMode,
+  section = "mcp",
   onNavigate,
   onRefresh,
 }: {
@@ -34,6 +36,7 @@ export default function OrchestratorPage({
   worldInstances: WorldInstance[];
   sessions: SessionSummary[];
   hostMode: "dev" | "release";
+  section?: "mcp" | "harness";
   onNavigate: (route: string) => void;
   onRefresh: () => void;
 }) {
@@ -171,7 +174,7 @@ export default function OrchestratorPage({
 
   return (
     <div className="console-page space-y-10">
-      {/* Header */}
+      {/* Header with unified MCP Orchestration | nerv-harness Swarm switcher */}
       <header className="console-page-header">
         <div className="space-y-1 max-w-2xl">
           <h1>{t("Orchestrator")}</h1>
@@ -181,29 +184,66 @@ export default function OrchestratorPage({
             )}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className="nerv-control action action-sm"
-            onClick={() => {
-              setPairMode("world");
-              setPairOpen(true);
-            }}
-          >
-            {t("Grant Dynamic World")}
-          </button>
-          <button
-            type="button"
-            className="nerv-control nerv-primary action action-sm"
-            onClick={() => {
-              setPairMode("attach");
-              setPairOpen(true);
-            }}
-          >
-            {t("Quick Pair Agent")}
-          </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="orch-segment-group" role="tablist" aria-label={t("Orchestrator sections")}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={section === "mcp"}
+              className={`orch-segment ${section === "mcp" ? "orch-segment-active" : ""}`}
+              onClick={() => onNavigate("orchestrator")}
+            >
+              {t("MCP Orchestration")}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={section === "harness"}
+              className={`orch-segment ${section === "harness" ? "orch-segment-active" : ""}`}
+              onClick={() => onNavigate("orchestrator/harness")}
+            >
+              {t("nerv-harness Swarm")}
+            </button>
+          </div>
+          {section === "mcp" && (
+            <>
+              <button
+                type="button"
+                className="nerv-control action action-sm"
+                onClick={() => {
+                  setPairMode("world");
+                  setPairOpen(true);
+                }}
+              >
+                {t("Grant Dynamic World")}
+              </button>
+              <button
+                type="button"
+                className="nerv-control nerv-primary action action-sm"
+                onClick={() => {
+                  setPairMode("attach");
+                  setPairOpen(true);
+                }}
+              >
+                {t("Quick Pair Agent")}
+              </button>
+            </>
+          )}
         </div>
       </header>
+
+      {section === "harness" ? (
+        <HarnessPage
+          embedded
+          registry={registry}
+          projects={projects}
+          worldInstances={worldInstances}
+          hostMode={hostMode}
+          onNavigate={onNavigate}
+          onRefresh={onRefresh}
+        />
+      ) : (
+        <>
 
       {loadError && (
         <p role="alert" className="error-text text-sm">
@@ -384,7 +424,7 @@ export default function OrchestratorPage({
                   <button
                     type="button"
                     className="orch-inline-link text-xs"
-                    onClick={() => onNavigate("harness")}
+                    onClick={() => onNavigate("orchestrator/harness")}
                   >
                     {t("Open Harness")} →
                   </button>
@@ -881,6 +921,8 @@ export default function OrchestratorPage({
           onRefresh();
         }}
       />
+        </>
+      )}
     </div>
   );
 }

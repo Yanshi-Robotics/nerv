@@ -185,12 +185,20 @@ const ROBOT_SENSOR_OVERRIDES: Record<
   },
 };
 
+const WORLD_HERO_VIDEOS: Record<string, string> = {
+  apt: "/worlds/apt/hero.mp4",
+  house: "/worlds/house/hero.mp4",
+  "city-sandbox": "/worlds/city-sandbox/hero.mp4",
+  "tabletop-workbench": "/worlds/tabletop-workbench/hero.mp4",
+  "real-world": "/worlds/real-world/hero.mp4",
+};
+
 const WORLD_GALLERIES: Record<string, WorldGalleryItem[]> = {
   apt: [
     {
       image: "/worlds/apt/gallery-01.webp",
-      caption: "Great Room Sofa Lounge · Unitree G1 Seated Pose",
-      caption_zh: "大客厅沙发休憩区（Unitree G1 坐姿实景）",
+      caption: "Triple-Bay Central Park Windows · Armchair Lounge",
+      caption_zh: "三开间中央公园落地窗与休闲单椅区",
     },
     {
       image: "/worlds/apt/gallery-02.webp",
@@ -286,6 +294,14 @@ export function worldShortName(
 ): string {
   const raw = (lang === "zh" && world.label_zh ? world.label_zh : world.label) || world.name;
   return raw.split(/[（(]/)[0].trim();
+}
+
+export function worldHeroVideo(
+  world: Pick<WorldSpec, "name" | "hero_video"> | null | undefined,
+): string {
+  if (!world) return "";
+  if (world.hero_video) return world.hero_video;
+  return WORLD_HERO_VIDEOS[world.name] || "";
 }
 
 export function worldGalleryItems(

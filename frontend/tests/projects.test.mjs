@@ -21,7 +21,8 @@ test("project, library, agents, and settings routes survive refresh and redirect
   assert.equal(projectRoute("#settings"), "settings/general");
   assert.equal(projectRoute("#settings/agents"), "orchestrator");
   assert.equal(projectRoute("#agents"), "orchestrator");
-  assert.equal(projectRoute("#harness"), "harness");
+  assert.equal(projectRoute("#harness"), "orchestrator/harness");
+  assert.equal(projectRoute("#for-ai"), "for-ai");
   assert.equal(projectRoute("#policies"), "library/policies");
   assert.equal(projectRoute("#assets"), "library/assets");
 });

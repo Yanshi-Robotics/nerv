@@ -1,11 +1,10 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { buildPolicyInstallPrompt } from "@/lib/ai-prompts";
 import {
-  installOfficialMotionPolicy,
   localizedField,
-  moduleCatalog,
-  moduleJobStatus,
   type BodySpec,
+  type HostMode,
   type Registry,
 } from "@/lib/api";
 import {
@@ -25,6 +24,7 @@ import RuntimeSetup from "./RuntimeSetup";
 
 export default function RobotShowroomPage({
   registry,
+  hostMode,
   selectedRobot,
   onSelectRobot,
   onNewProject,
@@ -32,6 +32,7 @@ export default function RobotShowroomPage({
   onChanged,
 }: {
   registry: Registry | null;
+  hostMode?: HostMode | null;
   selectedRobot?: string;
   onSelectRobot?: (name: string) => void;
   onNewProject: (preset?: NewProjectPreset) => void;
@@ -42,60 +43,7 @@ export default function RobotShowroomPage({
   const bodies = registry?.bodies || [];
   const [localSelected, setLocalSelected] = useState(selectedRobot || "");
   const [hardwareDrawerOpen, setHardwareDrawerOpen] = useState(false);
-  const [policyJobs, setPolicyJobs] = useState<
-    Record<string, { id: string; state: string; detail?: string }>
-  >({});
-  const [policyFeedback, setPolicyFeedback] = useState("");
-  const [policyError, setPolicyError] = useState("");
-
-  useEffect(() => {
-    moduleCatalog()
-      .then((cat) => {
-        const active: Record<string, { id: string; state: string; detail?: string }> = {};
-        for (const job of cat.jobs || []) {
-          if (
-            job.kind === "official_motion_policy" &&
-            job.policy_id &&
-            !["complete", "failed", "cancelled"].includes(job.state)
-          ) {
-            active[job.policy_id] = {
-              id: job.id,
-              state: job.state,
-              detail: job.message || job.phase,
-            };
-          }
-        }
-        if (Object.keys(active).length > 0) {
-          setPolicyJobs((prev) => ({ ...active, ...prev }));
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    const running = Object.entries(policyJobs).filter(
-      ([, j]) => !["complete", "failed", "cancelled"].includes(j.state),
-    );
-    if (!running.length) return;
-    const timer = setInterval(async () => {
-      for (const [policyId, job] of running) {
-        try {
-          const next = await moduleJobStatus(job.id);
-          setPolicyJobs((prev) => ({
-            ...prev,
-            [policyId]: { id: job.id, state: next.state, detail: next.message || next.phase },
-          }));
-          if (next.state === "complete") {
-            setPolicyFeedback(t("NERV pre-trained policy imported and verified."));
-            onChanged();
-          }
-        } catch {
-          /* ignore transient poll error */
-        }
-      }
-    }, 1500);
-    return () => clearInterval(timer);
-  }, [policyJobs, onChanged, t]);
+  const [copiedPolicyPrompt, setCopiedPolicyPrompt] = useState(false);
 
   const effectiveSelected =
     selectedRobot && bodies.some((b) => b.name === selectedRobot)
@@ -137,22 +85,33 @@ export default function RobotShowroomPage({
 
   useEffect(() => {
     setHardwareDrawerOpen(false);
-    setPolicyError("");
-    setPolicyFeedback("");
+    setCopiedPolicyPrompt(false);
   }, [selected?.name]);
 
-  async function handleInstallOfficialPolicy(policyId: string) {
-    setPolicyError("");
-    setPolicyFeedback("");
+  async function copyPolicyPrompt(policyId?: string) {
     try {
-      const job = await installOfficialMotionPolicy(policyId);
-      setPolicyJobs((prev) => ({
-        ...prev,
-        [policyId]: { id: job.id, state: job.state || "queued" },
-      }));
-    } catch (e) {
-      setPolicyError((e as Error).message);
+      await navigator.clipboard.writeText(buildPolicyInstallPrompt(lang, hostMode, policyId));
+      setCopiedPolicyPrompt(true);
+      window.setTimeout(() => setCopiedPolicyPrompt(false), 1800);
+    } catch {
+      onNavigate("library/policies");
     }
+  }
+
+  if (!registry) {
+    return (
+      <div className="showroom-loading-page" role="status" aria-live="polite">
+        <div className="showroom-loading-card">
+          <div className="flex items-center justify-between gap-3 text-xs">
+            <span className="font-medium text-neutral-200">{t("Loading robot catalog…")}</span>
+            <span className="font-mono text-neutral-400 tabular-nums">12%</span>
+          </div>
+          <div className="showroom-progress-track">
+            <div className="showroom-progress-fill" style={{ width: "12%" }} />
+          </div>
+        </div>
+      </div>
+    );
   }
 
   if (!selected) {
@@ -171,11 +130,6 @@ export default function RobotShowroomPage({
   const isLeRobotProvider = Boolean(realBus?.provider?.startsWith("lerobot"));
   const isRos2Provider = realBus?.provider === "ros2" || realBus?.kind === "ros2";
   const policyState = bodyPolicyState(selected, registry);
-  const activePolicyJob =
-    policyState.policyId ? policyJobs[policyState.policyId] : undefined;
-  const isPolicyInstalling = Boolean(
-    activePolicyJob && !["failed", "cancelled", "complete"].includes(activePolicyJob.state),
-  );
   const hardwareProfile = robotHardwareProfile(selected, lang);
   const actions = selected.actions || [];
 
@@ -307,7 +261,7 @@ export default function RobotShowroomPage({
               </div>
               <p className="inspector-notice-body">
                 {t(
-                  "NERV provides pre-trained motion policies (such as {policy}), with more actions coming soon. You can also import your own ONNX policy.",
+                  "NERV provides pre-trained motion policies (such as {policy}), with more actions coming soon. Install via CLI or hand the install prompt to your AI agent.",
                   { policy: policyState.policyId },
                 )}
               </p>
@@ -315,19 +269,16 @@ export default function RobotShowroomPage({
                 <button
                   type="button"
                   className="nerv-control nerv-primary action action-xs"
-                  disabled={isPolicyInstalling}
-                  onClick={() => handleInstallOfficialPolicy(policyState.policyId)}
+                  onClick={() => copyPolicyPrompt(policyState.policyId)}
                 >
-                  {isPolicyInstalling
-                    ? `${t("Importing…")}${activePolicyJob?.state ? ` (${t(activePolicyJob.state)})` : ""}`
-                    : t("Import NERV Pre-trained Policy")}
+                  {copiedPolicyPrompt ? t("Copied!") : t("Copy AI Install Prompt")}
                 </button>
                 <button
                   type="button"
                   className="nerv-control action action-xs"
                   onClick={() => onNavigate("library/policies")}
                 >
-                  {t("Import Custom Policy")}
+                  {t("Install Guide →")}
                 </button>
               </div>
             </div>
@@ -341,30 +292,26 @@ export default function RobotShowroomPage({
               </div>
               <p className="inspector-notice-body">
                 {t(
-                  "Import and verify a compatible policy in the Policy Library before launching motion tasks.",
+                  "Install a pre-trained or custom ONNX policy via the NERV CLI or hand the setup prompt to your AI agent.",
                 )}
               </p>
-              <div className="pt-1">
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="button"
+                  className="nerv-control nerv-primary action action-xs"
+                  onClick={() => copyPolicyPrompt()}
+                >
+                  {copiedPolicyPrompt ? t("Copied!") : t("Copy AI Install Prompt")}
+                </button>
                 <button
                   type="button"
                   className="nerv-control action action-xs"
                   onClick={() => onNavigate("library/policies")}
                 >
-                  {t("Open Policy Library")}
+                  {t("Install Guide →")}
                 </button>
               </div>
             </div>
-          )}
-
-          {policyFeedback && (
-            <p role="status" className="text-xs state-text-live">
-              {policyFeedback}
-            </p>
-          )}
-          {policyError && (
-            <p role="alert" className="text-xs error-text">
-              {policyError}
-            </p>
           )}
 
           {/* Overview */}

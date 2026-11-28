@@ -133,6 +133,12 @@ export default function HomePage({
             >
               {t("Open Orchestrator")}
             </button>
+            <button
+              className="nerv-control action"
+              onClick={() => onNavigate("for-ai")}
+            >
+              {t("For AI Agents")}
+            </button>
           </div>
         </div>
       </section>

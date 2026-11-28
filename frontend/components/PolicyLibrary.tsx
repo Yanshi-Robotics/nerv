@@ -1,230 +1,302 @@
 "use client";
 import { useEffect, useState } from "react";
-import { setupDevice, SO101_ACT_RUNTIME, SO101_SMOLVLA_RUNTIME } from "@/lib/api";
+import { buildPolicyInstallPrompt, resolveHomeFlag, resolveNervHome } from "@/lib/ai-prompts";
+import {
+  motionPolicy,
+  setupDevice,
+  SO101_ACT_RUNTIME,
+  SO101_SMOLVLA_RUNTIME,
+  storageApi,
+  type HostMode,
+} from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import DirectoryPicker from "./DirectoryPicker";
-import HubPolicies from "./HubPolicies";
-import MotionPolicies from "./MotionPolicies";
+import AiPromptCard from "./AiPromptCard";
 
-const FORMAT_TABS = [
-  ["onnx", "ONNX Motion"],
-  ["act", "LeRobot ACT"],
-  ["smolvla", "SmolVLA · SO-101"],
-] as const;
+type PretrainedPolicy = {
+  id: string;
+  name: string;
+  format: string;
+  robot: string;
+  environment: string;
+  license: string;
+  repository: string;
+  commit: string;
+  version: string;
+};
+
+type InstalledMotionPolicy = {
+  id: string;
+  robot?: string;
+  revision?: string;
+  conditions?: string;
+  error?: string;
+  selected?: boolean;
+  check?: { state?: string };
+};
+
+type InstalledLeRobotPolicy = {
+  id: string;
+  format?: string;
+  conditions?: string;
+  check?: { state?: string };
+};
 
 export default function PolicyLibrary({
-  onComponents,
+  hostMode,
+  onOpenForAi,
 }: {
-  onComponents: () => void;
+  hostMode?: HostMode | null;
+  onOpenForAi?: () => void;
 }) {
-  const { t } = useI18n();
-  const [format, setFormat] = useState<"onnx" | "act" | "smolvla">("onnx");
-  const [policies, setPolicies] = useState<any[]>([]);
-  const [draft, setDraft] = useState({
-    id: "",
-    path: "",
-    conditions: "",
-    standard_declared: false,
-  });
-  const [device, setDevice] = useState("cpu");
+  const { t, lang } = useI18n();
+  const [catalog, setCatalog] = useState<PretrainedPolicy[]>([]);
+  const [onnxItems, setOnnxItems] = useState<InstalledMotionPolicy[]>([]);
+  const [lerobotItems, setLerobotItems] = useState<InstalledLeRobotPolicy[]>([]);
+  const [copiedId, setCopiedId] = useState("");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const runtime = format === "smolvla" ? SO101_SMOLVLA_RUNTIME : SO101_ACT_RUNTIME;
 
-  const refresh = () => setupDevice("policies", {}, runtime).then((v) => setPolicies(v.policies));
+  const nervHome = resolveNervHome(hostMode);
+  const homeFlag = resolveHomeFlag(hostMode);
 
   useEffect(() => {
-    let current = true;
-    setError("");
-    setPolicies([]);
-    if (format !== "onnx") {
-      setupDevice("policies", {}, runtime)
-        .then((v) => {
-          if (current) setPolicies(v.policies);
-        })
-        .catch((e) => {
-          if (current) setError((e as Error).message);
-        });
-    }
+    let alive = true;
+    Promise.allSettled([
+      storageApi("policy-catalog"),
+      motionPolicy("policies"),
+      setupDevice("policies", {}, SO101_ACT_RUNTIME),
+      setupDevice("policies", {}, SO101_SMOLVLA_RUNTIME),
+    ]).then(([catRes, onnxRes, actRes, smolRes]) => {
+      if (!alive) return;
+      if (catRes.status === "fulfilled") {
+        setCatalog(catRes.value.policies || []);
+      } else {
+        setError((catRes.reason as Error)?.message || "");
+      }
+      if (onnxRes.status === "fulfilled") {
+        setOnnxItems(onnxRes.value.policies || []);
+      }
+      const merged: InstalledLeRobotPolicy[] = [];
+      const seen = new Set<string>();
+      for (const res of [actRes, smolRes]) {
+        if (res.status === "fulfilled" && Array.isArray(res.value?.policies)) {
+          for (const item of res.value.policies) {
+            if (!seen.has(item.id)) {
+              seen.add(item.id);
+              merged.push(item);
+            }
+          }
+        }
+      }
+      setLerobotItems(merged);
+    });
     return () => {
-      current = false;
+      alive = false;
     };
-  }, [format, runtime]);
+  }, []);
 
-  async function perform(fn: () => Promise<unknown>) {
-    setBusy(true);
-    setError("");
+  async function copyText(key: string, text: string) {
     try {
-      await fn();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      await refresh().catch(() => {});
-      setBusy(false);
+      await navigator.clipboard.writeText(text);
+      setCopiedId(key);
+      window.setTimeout(() => setCopiedId(""), 1800);
+    } catch {
+      /* ignore */
     }
   }
 
   return (
     <div className="space-y-6">
-      {/* Policy Format Segmented Control */}
-      <div className="world-specs-card flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h2 className="section-title">{t("NERV Motion Policy")}</h2>
+      {/* 1. Installed Local Policies (Read-Only Inventory) */}
+      <section className="world-specs-card space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="space-y-1">
+            <h2 className="section-title">{t("Installed local policies")}</h2>
+            <p className="muted text-xs">
+              {t(
+                "Scanned from {folder}. ONNX motion policies require policy.onnx, contract.json, and release.yaml.",
+                { folder: `${nervHome}/motion-policies/` },
+              )}
+            </p>
+          </div>
+          <span className="spec-chip tabular-nums">
+            {onnxItems.length + lerobotItems.length} {t("installed")}
+          </span>
+        </div>
+
+        {onnxItems.length === 0 && lerobotItems.length === 0 ? (
           <p className="muted text-xs">
             {t(
-              "Import NERV pre-trained policies or externally trained custom policies. NERV does not train models.",
+              "No motion or manipulation policies are installed in this NERV home yet. Use the CLI commands or AI-Agent prompt below to install.",
             )}
           </p>
-        </div>
-        <div className="orch-segment-group" role="tablist" aria-label={t("Policy format")}>
-          {FORMAT_TABS.map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={format === id}
-              className={`orch-segment ${format === id ? "orch-segment-active" : ""}`}
-              onClick={() => setFormat(id)}
-            >
-              {t(label)}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {format !== "smolvla" && (
-        <HubPolicies
-          format={format}
-          onChoose={(path) => setDraft((value) => ({ ...value, path }))}
-        />
-      )}
-
-      {format === "onnx" ? (
-        <MotionPolicies source={draft.path} />
-      ) : (
-        <section className="world-specs-card space-y-4">
-          <div className="space-y-1">
-            <h2 className="section-title">{t("Imported policies")}</h2>
-            {!policies.length && !error && (
-              <p className="muted text-xs">{t("No policies imported yet.")}</p>
-            )}
-          </div>
-
-          {error && (
-            <div role="status" className="inspector-notice">
-              <div className="inspector-notice-title">
-                <span className="status-dot status-dot-amber" aria-hidden="true" />
-                <strong>{t("Runtime component required")}</strong>
-              </div>
-              <p className="inspector-notice-body">{error}</p>
-              <div className="pt-1">
-                <button
-                  type="button"
-                  className="nerv-control action action-xs"
-                  onClick={onComponents}
-                >
-                  {t("Open components")}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {policies
-            .filter((p) => (p.format === "lerobot-smolvla") === (format === "smolvla"))
-            .map((p) => (
-              <article className="world-instance-card flex flex-wrap items-center justify-between gap-3" key={p.id}>
-                <div>
-                  <b className="text-sm">{p.id}</b>
-                  <p className="muted text-xs">{p.conditions}</p>
-                  <p className="text-xs mt-1">
-                    {t(
-                      p.check?.state === "loaded"
-                        ? "Native inference check passed"
-                        : "Needs setup",
+        ) : (
+          <div className="space-y-2.5">
+            {onnxItems.map((item) => (
+              <article
+                key={`onnx-${item.id}`}
+                className="world-instance-card flex flex-wrap items-start justify-between gap-3"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <strong className="text-sm">{item.id}</strong>
+                    <span className="spec-chip spec-chip-mono">ONNX</span>
+                    {item.selected && (
+                      <span className="state-pill state-pill-live">{t("Active")}</span>
                     )}
+                    <span
+                      className={`state-pill ${
+                        item.check?.state === "loaded" ? "state-pill-live" : "state-pill-neutral"
+                      }`}
+                    >
+                      {t(
+                        item.check?.state === "loaded"
+                          ? "Native inference check passed"
+                          : "Needs setup",
+                      )}
+                    </span>
+                  </div>
+                  <p className="muted text-xs">
+                    {item.robot || "—"}
+                    {item.conditions ? ` · ${item.conditions}` : ""}
                   </p>
+                  <p className="font-mono text-[11px] text-neutral-400 break-all">
+                    {nervHome}/motion-policies/{item.id}/
+                    {item.revision ? ` (${item.revision})` : ""}
+                  </p>
+                  {item.error && <p className="error-text text-xs">{item.error}</p>}
                 </div>
-                <button
-                  type="button"
-                  className="nerv-control action action-sm"
-                  disabled={busy}
-                  onClick={() =>
-                    perform(() => setupDevice("check", { id: p.id, device }, runtime))
-                  }
-                >
-                  {t("Check")}
-                </button>
               </article>
             ))}
 
-          <details open={!policies.length || !!draft.path} className="pt-2 border-t border-neutral-800">
-            <summary className="cursor-pointer py-2 text-sm font-medium">
-              {t("Import Custom Policy")}
-            </summary>
-            <div className="space-y-3 pt-2 max-w-2xl">
-              {(
-                [
-                  ["id", "Policy ID"],
-                  ["conditions", "Task and starting conditions"],
-                ] as const
-              ).map(([key, label]) => (
-                <label className="form-label" key={key}>
-                  {t(label)}
-                  <input
-                    className="nerv-input"
-                    value={draft[key]}
-                    onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
-                  />
-                </label>
-              ))}
-              <DirectoryPicker
-                value={draft.path}
-                onChange={(path) => setDraft({ ...draft, path })}
-              />
-              {draft.path && <p className="break-all font-mono text-xs text-neutral-400">{draft.path}</p>}
-              <label className="form-label">
-                {t("Inference device")}
-                <select
-                  className="nerv-input"
-                  value={device}
-                  onChange={(e) => setDevice(e.target.value)}
-                >
-                  {["cpu", "cuda", "mps"].map((v) => (
-                    <option key={v}>{v}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex items-center gap-2 text-xs text-neutral-300">
-                <input
-                  type="checkbox"
-                  checked={draft.standard_declared}
-                  onChange={(e) =>
-                    setDraft({ ...draft, standard_declared: e.target.checked })
-                  }
-                />
-                {t("I trained with the standard SO-101 course convention")}
-              </label>
-              <button
-                type="button"
-                className="nerv-control nerv-primary action action-sm"
-                disabled={busy || !draft.id || !draft.path || !draft.standard_declared}
-                onClick={() =>
-                  perform(async () => {
-                    await setupDevice("import", draft, runtime);
-                    await setupDevice("check", { id: draft.id, device }, runtime);
-                  })
-                }
+            {lerobotItems.map((item) => (
+              <article
+                key={`lr-${item.id}`}
+                className="world-instance-card flex flex-wrap items-start justify-between gap-3"
               >
-                {t(busy ? "Checking…" : "Import and check policy")}
-              </button>
-            </div>
-          </details>
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <strong className="text-sm">{item.id}</strong>
+                    <span className="spec-chip spec-chip-mono">
+                      {item.format || "lerobot"}
+                    </span>
+                    <span
+                      className={`state-pill ${
+                        item.check?.state === "loaded" ? "state-pill-live" : "state-pill-neutral"
+                      }`}
+                    >
+                      {t(
+                        item.check?.state === "loaded"
+                          ? "Native inference check passed"
+                          : "Needs setup",
+                      )}
+                    </span>
+                  </div>
+                  {item.conditions && <p className="muted text-xs">{item.conditions}</p>}
+                  <p className="font-mono text-[11px] text-neutral-400 break-all">
+                    {nervHome}/artifacts/{item.id}/
+                  </p>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
 
+      {/* 2. NERV Pre-trained Policy Catalog (Pinned Upstream Sources) */}
+      <section className="world-specs-card space-y-4">
+        <div className="space-y-1">
+          <h2 className="section-title">{t("NERV Pre-trained Policies")}</h2>
           <p className="muted text-xs">
-            {t("Inference checks use synthetic inputs and do not prove a real grasp.")}
+            {t(
+              "Pinned upstream commits pulled into {folder}. Browser downloads are retired in 1.0.0 to avoid DNS/proxy lockups—install cleanly via CLI (supports HF_ENDPOINT mirrors) or copy the AI prompt.",
+              { folder: `${nervHome}/models/huggingface/` },
+            )}
           </p>
-        </section>
-      )}
+        </div>
+
+        {error && (
+          <p className="error-text text-xs" role="alert">
+            {error}
+          </p>
+        )}
+
+        {catalog.length === 0 ? (
+          <p className="muted text-xs">{t("No pinned pre-trained policies found in catalog.")}</p>
+        ) : (
+          <div className="space-y-3">
+            {catalog.map((p) => {
+              const installed = onnxItems.some((item) => item.id === p.id);
+              const cliCmd = `nerv policy install-official ${p.id}${homeFlag}`;
+              return (
+                <article key={p.id} className="world-instance-card space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <strong className="text-sm">{p.name}</strong>
+                        <code className="spec-chip spec-chip-mono">{p.id}</code>
+                        {installed && (
+                          <span className="state-pill state-pill-live">{t("Installed")}</span>
+                        )}
+                      </div>
+                      <p className="muted text-xs">
+                        {p.robot} · {p.environment} · v{p.version} · {p.license}
+                      </p>
+                      <p className="font-mono text-[11px] text-neutral-400 break-all">
+                        Hugging Face: {p.repository}@{p.commit.slice(0, 12)} →{" "}
+                        {nervHome}/motion-policies/{p.id}/
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        className="nerv-control nerv-primary action action-xs"
+                        onClick={() =>
+                          copyText(
+                            `prompt:${p.id}`,
+                            buildPolicyInstallPrompt(lang, hostMode, p.id),
+                          )
+                        }
+                      >
+                        {copiedId === `prompt:${p.id}`
+                          ? t("Copied!")
+                          : t("Copy AI Install Prompt")}
+                      </button>
+                      <button
+                        type="button"
+                        className="nerv-control action action-xs"
+                        onClick={() => copyText(`cli:${p.id}`, cliCmd)}
+                      >
+                        {copiedId === `cli:${p.id}` ? t("Copied!") : t("Copy CLI")}
+                      </button>
+                      <a
+                        className="nerv-control action action-xs"
+                        href={`https://huggingface.co/${p.repository}/tree/${p.commit}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {t("Model card")} ↗
+                      </a>
+                    </div>
+                  </div>
+                  <pre className="project-code font-mono text-xs">{cliCmd}</pre>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* 3. AI-Agent Install & Mirror Guidance Prompt */}
+      <AiPromptCard
+        title={t("AI-Agent Prompt · Install or Customize Motion Policies")}
+        subtitle={t(
+          "Paste directly into Claude Code, Codex, or Cursor to install pinned NERV pre-trained policies (with HF_ENDPOINT mirror support) or import your own ONNX/LeRobot checkpoint.",
+        )}
+        prompt={buildPolicyInstallPrompt(lang, hostMode, catalog[0]?.id || "g1-29dof-turn")}
+        fileLabel="install-policy-prompt.md"
+        defaultExpanded
+        onOpenForAi={onOpenForAi}
+      />
     </div>
   );
 }

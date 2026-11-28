@@ -8,8 +8,15 @@ import {
   robotHardwareProfile,
   robotShortName,
   worldGalleryItems,
+  worldHeroVideo,
   worldShortName,
 } from "../lib/catalog.ts";
+import {
+  buildDiskFolderMap,
+  buildMasterBootstrapPrompt,
+  buildPolicyInstallPrompt,
+  buildWorkspaceMcpJson,
+} from "../lib/ai-prompts.ts";
 
 test("robotShortName extracts concise human-readable roster names", () => {
   assert.equal(robotShortName({ name: "arm-lerobot-so101", label: "SO-101 arm" }, "en"), "SO-101");
@@ -198,4 +205,29 @@ test("worldGalleryItems provides curated luxury shots and respects custom galler
   });
   assert.equal(custom.length, 1);
   assert.equal(custom[0].image, "/custom.webp");
+});
+
+test("worldHeroVideo resolves 10s looping videos and ai-prompts renders EN/ZH bootstrap prompts", () => {
+  for (const name of ["apt", "house", "city-sandbox", "tabletop-workbench", "real-world"]) {
+    assert.equal(worldHeroVideo({ name }), `/worlds/${name}/hero.mp4`);
+  }
+  assert.equal(
+    worldHeroVideo({ name: "custom", hero_video: "/custom/loop.mp4" }),
+    "/custom/loop.mp4",
+  );
+  const folders = buildDiskFolderMap("dev");
+  assert.ok(folders.some((f) => f.folder.includes("~/.nerv/dev/home/motion-policies")));
+  const policyPrompt = buildPolicyInstallPrompt("zh", "dev", "g1-29dof-turn");
+  assert.ok(policyPrompt.includes("HF_ENDPOINT=https://hf-mirror.com"));
+  assert.ok(policyPrompt.includes("g1-29dof-turn"));
+  const master = buildMasterBootstrapPrompt("en", "release", "http://127.0.0.1:8170");
+  assert.ok(master.includes("/llms.txt"));
+  assert.ok(master.includes("nerv mcp --workspace"));
+  const mcpJson = JSON.parse(buildWorkspaceMcpJson("dev"));
+  assert.deepEqual(mcpJson.mcpServers["nerv-workspace"].args, [
+    "mcp",
+    "--workspace",
+    "--home",
+    "~/.nerv/dev/home",
+  ]);
 });
