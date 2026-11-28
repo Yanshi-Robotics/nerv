@@ -35,8 +35,24 @@ class BrainCore(AgentGateway):
         from .attachments import RuntimeAttachments
         self.attachments = RuntimeAttachments(self)
         projects.attachments = self.attachments
+        # Isolate world health probes on a dedicated daemon thread so slow world probes
+        # or world stops never head-of-line block the 200ms supervision lease watchdog.
+        self._health_thread = threading.Thread(target=self._watch_worlds, name="nerv-world-health", daemon=True)
+        self._health_thread.start()
+
+    def _watch_worlds(self):
+        from .. import config
+        interval = max(0.2, min(float(config.NODE_PROBE_TIMEOUT), 1.0))
+        while not self._stop.wait(interval):
+            try:
+                self.projects.worlds.check_health()
+            except Exception:
+                import logging
+                logging.getLogger(__name__).exception("World health check failed")
 
     def shutdown(self):
+        self._stop.set()
+        self._health_thread.join(timeout=1)
         self.discovery.close()
         super().shutdown()
 
@@ -184,15 +200,25 @@ class BrainCore(AgentGateway):
         return {'transport_id': tid, 'brain_instance_id': bid,
                 'heartbeat_s': config.NODE_LIVENESS_TIMEOUT / 3, 'motion_authorized': False if action != 'heartbeat' else None}
 
-    def check_expired(self):
-        # Called by the independent Host watchdog, including when no tools are used.
-        super().check_expired()
-        self.projects.worlds.check_health()
+    def _watch(self):
+        while not self._stop.wait(0.2):
+            try:
+                self.check_expired(block=False, check_worlds=False)
+            except Exception:
+                import logging
+                logging.getLogger(__name__).exception('Supervision check failed; Runtime watchdog remains independent')
+
+    def check_expired(self, *, block: bool = True, check_worlds: bool = True):
+        # Called by the independent Host watchdog (non-blocking) or synchronously in tests.
+        super().check_expired(block=block)
+        if check_worlds:
+            self.projects.worlds.check_health()
         with self._binding_lock:
             expired = [(bid, value) for bid, value in self._transports.items()
                        if time.monotonic() >= value['deadline']]
             for bid, _ in expired:
                 self._transports.pop(bid, None)
+
         def stop_expired(item):
             _, value = item
             pid = value['project_id']
@@ -203,10 +229,16 @@ class BrainCore(AgentGateway):
             run = self.projects.active_run(pid)
             if run and run['id'] == value['run_id'] and run.get('session_id'):
                 self.hub.tasks.cancel(run['session_id'], reason='MCP transport lost')
-        if expired:
-            from concurrent.futures import ThreadPoolExecutor
-            with ThreadPoolExecutor(max_workers=len(expired)) as pool:
-                list(pool.map(stop_expired, expired))
+
+        futures = []
+        for item in expired:
+            try:
+                futures.append(self._stop_pool.submit(stop_expired, item))
+            except RuntimeError:
+                pass
+        if block:
+            for fut in futures:
+                fut.result()
 
     def invoke(self, token, operation, args, brain_id=None, transport_id=None):
         record = self._authenticate(token)

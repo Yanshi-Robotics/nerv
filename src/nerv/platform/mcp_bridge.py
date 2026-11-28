@@ -19,6 +19,7 @@ from .. import config
 
 _T = TypeVar("_T")
 _loop: asyncio.AbstractEventLoop | None = None
+_loop_thread: threading.Thread | None = None
 _lock = threading.Lock()
 
 
@@ -50,18 +51,44 @@ class Beat:
 
 
 def _ensure_loop() -> asyncio.AbstractEventLoop:
-    global _loop
+    global _loop, _loop_thread
     with _lock:
-        if _loop is None:
+        if _loop is None or _loop.is_closed():
             loop = asyncio.new_event_loop()
-            threading.Thread(target=loop.run_forever, name="nerv-mcp-loop", daemon=True).start()
+            thread = threading.Thread(target=loop.run_forever, name="nerv-mcp-loop", daemon=True)
+            thread.start()
             _loop = loop
+            _loop_thread = thread
         return _loop
+
+
+def shutdown(timeout: float = 2.0) -> None:
+    """Stop the shared MCP client event loop cleanly on Host teardown."""
+    global _loop, _loop_thread
+    with _lock:
+        loop, thread = _loop, _loop_thread
+        _loop, _loop_thread = None, None
+    if loop is not None and not loop.is_closed():
+        try:
+            loop.call_soon_threadsafe(loop.stop)
+        except RuntimeError:
+            pass
+    if thread is not None and thread.is_alive():
+        thread.join(timeout=timeout)
+    if loop is not None and not loop.is_closed() and not loop.is_running():
+        try:
+            loop.close()
+        except RuntimeError:
+            pass
 
 
 def run_sync(coro: Awaitable[_T], timeout: float) -> _T:
     fut = asyncio.run_coroutine_threadsafe(coro, _ensure_loop())
-    return fut.result(timeout=timeout)
+    try:
+        return fut.result(timeout=timeout)
+    except Exception:
+        fut.cancel()
+        raise
 
 
 def run_alive(coro: Awaitable[_T], *, beat: Beat, liveness_s: float, hard_cap_s: float,
@@ -85,7 +112,11 @@ def run_alive(coro: Awaitable[_T], *, beat: Beat, liveness_s: float, hard_cap_s:
                 task.cancel()
 
     fut = asyncio.run_coroutine_threadsafe(_supervise(), _ensure_loop())
-    return fut.result(timeout=hard_cap_s + config.BRIDGE_GRACE_S)
+    try:
+        return fut.result(timeout=hard_cap_s + config.BRIDGE_GRACE_S)
+    except Exception:
+        fut.cancel()
+        raise
 
 
 async def with_session(mcp_url: str, op: Callable[[ClientSession], Awaitable[_T]], timeout: float,

@@ -60,7 +60,7 @@ class WorldInstances:
         # No process resurrection or movement after Host recovery.
         for path in self.root.glob('world_*.json'):
             value = json.loads(path.read_text())
-            was_active = value['status'] in {'preparing', 'ready', 'changing'}
+            was_active = value['status'] in {'preparing', 'ready', 'changing', 'stopping'}
             if was_active:
                 value.update(status='interrupted', reason='Host restarted; operator restart required')
             if was_active or value.get('health', {}).get('state') == 'healthy':
@@ -659,35 +659,55 @@ class WorldInstances:
         return sorted(invalidated)
 
     def stop(self, wid):
+        # Phase 1: commit 'stopping' under worlds.lock and release BEFORE any blocking
+        # HTTP task cancellations or subprocess stops so unrelated worlds/watchdogs never stall.
         with self.lock:
             world = self.get(wid)
-            stops = []
-            for slot in world['roster']:
-                run = self.projects.active_run(slot['project_id'])
-                if run and run['id'] != slot['run_id']:
-                    run = None
-                if run and run.get('session_id'):
-                    result = self.hub.tasks.cancel(run['session_id'], reason='Operator stopped shared World')
-                    stops.append(result)
-                    self.hub.store.set_armed(run['session_id'], False)
-                    self.hub.store.set_status(run['session_id'], 'reconnect_required')
-                if run:
-                    run.update(status='interrupted', reason='Shared World stopped by operator', ended_at=time.time())
-                    self.projects.store.save_run(run['project_id'], run)
-                rid = slot['robot_instance_id']
-                resources = getattr(self.projects, 'resources', None)
-                if resources is not None:
-                    resources.save(dict(resources.get(rid), status='offline'))
-                core = getattr(self.projects, 'brain_core', None)
-                if core is not None:
-                    with core._lock:
-                        core._invalidate_control(slot['project_id'])
-                self.hub.launcher.stop('body:' + rid)
-                self.hub._bodies.pop(rid, None)
-                self.hub.launcher.nodes.pop(f'world:{wid}/{rid}', None)
-                self.hub._worlds.pop(f'{wid}/{rid}', None)
-            self.hub.launcher.stop('shared_world:' + wid)
-            world.update(status='stopped', generation=world['generation']+1)
+            roster = list(world.get('roster') or [])
+            world.update(status='stopping')
+            self.save(world)
+
+        core = getattr(self.projects, 'brain_core', None)
+        if core is not None:
+            for slot in roster:
+                with core._lock:
+                    core._invalidate_control(slot['project_id'])
+
+        def _stop_slot(slot):
+            run = self.projects.active_run(slot['project_id'])
+            if run and run['id'] != slot['run_id']:
+                run = None
+            result = None
+            if run and run.get('session_id'):
+                result = self.hub.tasks.cancel(run['session_id'], reason='Operator stopped shared World')
+                self.hub.store.set_armed(run['session_id'], False)
+                self.hub.store.set_status(run['session_id'], 'reconnect_required')
+            if run:
+                run.update(status='interrupted', reason='Shared World stopped by operator', ended_at=time.time())
+                self.projects.store.save_run(run['project_id'], run)
+            rid = slot['robot_instance_id']
+            resources = getattr(self.projects, 'resources', None)
+            if resources is not None:
+                resources.save(dict(resources.get(rid), status='offline'))
+            self.hub.launcher.stop('body:' + rid)
+            self.hub._bodies.pop(rid, None)
+            self.hub.launcher.nodes.pop(f'world:{wid}/{rid}', None)
+            self.hub._worlds.pop(f'{wid}/{rid}', None)
+            return result
+
+        stops = []
+        if len(roster) > 1:
+            with ThreadPoolExecutor(max_workers=len(roster), thread_name_prefix='nerv-world-stop') as pool:
+                stops = [r for r in pool.map(_stop_slot, roster) if r is not None]
+        elif roster:
+            res = _stop_slot(roster[0])
+            if res is not None:
+                stops.append(res)
+
+        self.hub.launcher.stop('shared_world:' + wid)
+        with self.lock:
+            world = self.get(wid)
+            world.update(status='stopped', generation=world['generation'] + 1)
             self.save(world)
             return {'ok': all(s.get('ok') for s in stops), 'world': world, 'stops': stops}
 
@@ -743,7 +763,7 @@ class WorldInstances:
     def delete_world(self, wid):
         with self.lock:
             world = self.get(wid)
-            if world['status'] in {'preparing', 'ready', 'changing'}:
+            if world['status'] in {'preparing', 'ready', 'changing', 'stopping'}:
                 raise ValueError('Stop the active World before deleting it')
             owner = self.hub.launcher.nodes.get('shared_world:' + wid)
             if owner and owner.alive():

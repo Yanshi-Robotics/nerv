@@ -87,14 +87,27 @@ class ManagedExecutions:
         self._last_supervision = time.monotonic()
         self._state: dict = {"state": "idle", "running": False}
         self.on_stop = lambda: None
-        self._finalizer_lock = self._lock
+        # Independent finalizer lock strictly ordered BEFORE self._lock (R1 -> R2)
+        # so hardware/ROS on_stop() I/O never holds self._lock and cannot ABBA with
+        # runtime frame/IO locks or stall status()/supervise() probes.
+        self._finalizer_lock = threading.RLock()
         self._stop_applied = True
+        self._finalize_done = threading.Event()
+        self._finalize_done.set()
+        self._finalize_error: Exception | None = None
 
-    def _apply_stop(self):
-        with self._finalizer_lock:
-            if not self._stop_applied:
+    def _run_finalizer(self, finalize_done: threading.Event) -> Exception | None:
+        error: Exception | None = None
+        try:
+            with self._finalizer_lock:
                 self.on_stop()
-                self._stop_applied = True
+        except Exception as exc:
+            error = exc
+            with self._lock:
+                self._finalize_error = exc
+        finally:
+            finalize_done.set()
+        return error
 
     def supervise(self):
         with self._lock:
@@ -106,13 +119,16 @@ class ManagedExecutions:
                     "dispatch": self.dispatch.receipt(self._state.get("dispatch_generation"))}
 
     def start(self, name: str, operation, expected_token=None):
-        with self._lock:
+        with self._finalizer_lock, self._lock:
             if self._worker and self._worker.is_alive():
                 raise RuntimeError("another execution is still running")
             token = self.dispatch.token()
             if expected_token is not None and token != expected_token:
                 raise InterruptedError("execution was cancelled during preparation")
             self._stop_applied = False
+            self._finalize_error = None
+            finalize_done = threading.Event()
+            self._finalize_done = finalize_done
             self._stop = threading.Event()
             stop = self._stop
             run_id = uuid.uuid4().hex
@@ -134,12 +150,25 @@ class ManagedExecutions:
                     with self._lock:
                         self.dispatch.revoke()
                         stop.set()
-                        try:
-                            self._apply_stop()
-                        except Exception as error:
-                            result = {"error": f"stop acknowledgement failed: {type(error).__name__}"}
+                        should_finalize = (
+                            self._state.get("execution_id") == run_id and not self._stop_applied
+                        )
+                        if should_finalize:
+                            self._stop_applied = True
+                    stop_error: Exception | None = None
+                    if should_finalize:
+                        stop_error = self._run_finalizer(finalize_done)
+                    else:
+                        finalize_done.wait(self.cancel_timeout_s)
+                    with self._lock:
+                        recorded_err = stop_error or (
+                            self._finalize_error if self._state.get("execution_id") == run_id else None
+                        )
+                        if recorded_err is not None:
+                            result = {"error": f"stop acknowledgement failed: {type(recorded_err).__name__}"}
                             state = "failed"
-                        self._state.update(state=state, result=result, ended_at=time.time(), running=False)
+                        if self._state.get("execution_id") == run_id:
+                            self._state.update(state=state, result=result, ended_at=time.time(), running=False)
 
             self._worker = threading.Thread(target=run, name=f"runtime-{run_id}", daemon=True)
             worker = self._worker
@@ -147,8 +176,13 @@ class ManagedExecutions:
 
             def watchdog():
                 while worker.is_alive() and not stop.wait(self.poll_s):
-                    if time.monotonic() - self._last_supervision > self.supervision_timeout_s:
-                        self.cancel(run_id, "supervision_lost")
+                    with self._lock:
+                        last_sup = self._last_supervision
+                    if time.monotonic() - last_sup > self.supervision_timeout_s:
+                        try:
+                            self.cancel(run_id, "supervision_lost")
+                        except ValueError:
+                            pass  # Superseded by a newer execution or already ended.
                         return
 
             threading.Thread(target=watchdog, name=f"watchdog-{run_id}", daemon=True).start()
@@ -162,14 +196,24 @@ class ManagedExecutions:
             self._state["stop_reason"] = reason
             worker = self._worker
             run_id = self._state.get("execution_id")
-            # Finalization and new starts share this lock. A delayed old cancel
-            # cannot revoke or hold a subsequent execution.
+            # Revoke actuator dispatch atomically before releasing _lock so zero
+            # further motor writes can succeed while on_stop() runs outside _lock.
             self.dispatch.revoke()
-            self._apply_stop()
+            should_finalize = not self._stop_applied
+            if should_finalize:
+                self._stop_applied = True
+            finalize_done = self._finalize_done
             receipt = dict(self._state)
+        if should_finalize:
+            err = self._run_finalizer(finalize_done)
+            if err is not None:
+                raise err
+        else:
+            finalize_done.wait(self.cancel_timeout_s)
         if worker and worker is not threading.current_thread():
             worker.join(self.cancel_timeout_s)
-        return {**(self.status() if self.status().get("execution_id") == run_id else receipt), "dispatch_stopped": True}
+        current = self.status()
+        return {**(current if current.get("execution_id") == run_id else receipt), "dispatch_stopped": True}
 
     def wait(self, execution_id: str, seconds: float):
         if seconds < 0 or seconds > self.supervision_timeout_s:

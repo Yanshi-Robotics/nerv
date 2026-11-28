@@ -20,6 +20,13 @@ from .spawns import normalize_spawn_pose, pick_spawn_slots, resolve_spawns
 
 _services = WeakKeyDictionary()
 _lock = threading.RLock()
+_project_launch_locks: dict[str, threading.RLock] = {}
+
+
+def _project_lock(pid: str) -> threading.RLock:
+    """Level-L0 per-project serialization lock preventing concurrent AI + UI launch races."""
+    with _lock:
+        return _project_launch_locks.setdefault(pid, threading.RLock())
 
 
 def services(hub):
@@ -191,7 +198,11 @@ def router(get_hub):
     @api.delete("/api/projects/{pid}")
     def project_delete(pid: str, request: Request):
         operator(request)
-        return call(services(get_hub())[0].delete, pid)
+        with _project_lock(pid):
+            result = call(services(get_hub())[0].delete, pid)
+        with _lock:
+            _project_launch_locks.pop(pid, None)
+        return result
 
     @api.post("/api/projects/{pid}/open")
     def project_open(pid: str, request: Request):
@@ -203,6 +214,10 @@ def router(get_hub):
     @api.post("/api/projects/{pid}/launch")
     def project_launch(pid: str, request: Request, payload: LaunchInput | None = None):
         operator(request)
+        with _project_lock(pid):
+            return _project_launch_locked(pid, payload)
+
+    def _project_launch_locked(pid: str, payload: LaunchInput | None = None):
         hub = get_hub()
         projects, core = services(hub)
         opts = payload or LaunchInput()

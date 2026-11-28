@@ -188,7 +188,7 @@ class ExecutionTurn:
                 self.emit(item)
             except queue.Empty:
                 pass
-        th.join()
+        th.join(timeout=config.BRIDGE_GRACE_S)
         while not q.empty():
             item = q.get()
             if item is not _done:

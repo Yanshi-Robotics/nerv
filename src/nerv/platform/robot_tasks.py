@@ -401,3 +401,21 @@ class RobotTasks:
 
     def update(self, sid, expected_version, goal=None, constraints=None, current=lambda: True):
         raise ValueError("Task goals are immutable; stop the task before starting a new one")
+
+    def shutdown(self, timeout: float = 2.0) -> None:
+        """Signal all task tokens and join bounded worker/deadline threads on Host exit."""
+        with self._lock:
+            tokens = list(self._tokens.values())
+            threads = list(self._threads.values())
+            self._external_turns.clear()
+        for token in tokens:
+            token.set()
+        deadline = time.monotonic() + max(0.1, float(timeout))
+        for thread in threads:
+            remaining = max(0.0, deadline - time.monotonic())
+            if thread.is_alive() and remaining > 0:
+                thread.join(timeout=remaining)
+        with self._lock:
+            for sid, thread in list(self._threads.items()):
+                if not thread.is_alive():
+                    self._threads.pop(sid, None)

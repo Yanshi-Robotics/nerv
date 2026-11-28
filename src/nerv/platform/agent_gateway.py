@@ -82,6 +82,9 @@ class AgentGateway:
         self._active_actions = set()
         self._admissions = {}
         self._stop = threading.Event()
+        from concurrent.futures import ThreadPoolExecutor
+        self._stop_pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="nerv-expiry-stop")
+        self._in_flight_stops: set[tuple[str, str]] = set()
         self._thread = threading.Thread(target=self._watch, name="nerv-agent-supervision", daemon=True)
         self._thread.start()
 
@@ -536,12 +539,12 @@ class AgentGateway:
     def _watch(self):
         while not self._stop.wait(0.2):
             try:
-                self.check_expired()
+                self.check_expired(block=False)
             except Exception:
                 import logging
                 logging.getLogger(__name__).exception('Supervision check failed; Runtime watchdog remains independent')
 
-    def check_expired(self):
+    def check_expired(self, *, block: bool = True):
         stops = []
         with self._lock:
             expired = [(pid, lease) for pid, lease in self._leases.items()
@@ -562,11 +565,31 @@ class AgentGateway:
                     # observation, retain the task and require a new inspected frame.
                     self._leases.pop(pid, None)
                 self._expired.add(pid)
-        # Each stop is independent: an unreachable A must not delay B's request.
-        from concurrent.futures import ThreadPoolExecutor
-        if stops:
-            with ThreadPoolExecutor(max_workers=len(stops), thread_name_prefix="nerv-expiry-stop") as pool:
-                list(pool.map(self._stop_expired, stops))
+        # Each stop is independent: an unreachable A must not delay B's request or stall the 200ms watchdog.
+        futures = []
+        for item in stops:
+            pid, lease = item
+            key = (pid, str(lease.get("task_id") or lease.get("session_id") or ""))
+            with self._lock:
+                if key in self._in_flight_stops:
+                    continue
+                self._in_flight_stops.add(key)
+
+            def _run_stop(pair=item, stop_key=key):
+                try:
+                    self._stop_expired(pair)
+                finally:
+                    with self._lock:
+                        self._in_flight_stops.discard(stop_key)
+
+            try:
+                futures.append(self._stop_pool.submit(_run_stop))
+            except RuntimeError:
+                with self._lock:
+                    self._in_flight_stops.discard(key)
+        if block:
+            for fut in futures:
+                fut.result()
 
     def _stop_expired(self, item):
         pid, lease = item
@@ -587,6 +610,7 @@ class AgentGateway:
     def shutdown(self):
         self._stop.set()
         self._thread.join(timeout=1)
+        self._stop_pool.shutdown(wait=False, cancel_futures=True)
         with self._lock:
             projects = list(self._controls)
         for pid in projects:

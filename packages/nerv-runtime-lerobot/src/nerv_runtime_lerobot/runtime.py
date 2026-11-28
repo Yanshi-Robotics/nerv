@@ -27,7 +27,7 @@ class LeRobotRuntime:
     guarded_dispatch = True
     def __init__(self, profile, binding):
         self.profile, self.binding = profile, binding
-        self.name, self.family, self.version = profile.id, profile.family, "0.9.9"
+        self.name, self.family, self.version = profile.id, profile.family, "1.0.0"
         self.settings = binding.configuration
         required = ("control_rate_hz", "max_runtime_s", "supervision_timeout_s", "cancel_timeout_s",
                     "watchdog_poll_s", "max_frame_age_s", "max_action_age_s", "policy_device", "jpeg_quality", "use_degrees")
@@ -357,7 +357,8 @@ class LeRobotRuntime:
             if receipt is None or not 0 <= time.monotonic() - receipt <= age:
                 return {"ok": False, "message": "supervision requires a recent observation receipt"}
             self._last_acknowledged_sequence = frame_seq
-            self.execution.supervise()
+        # Release _frames before acquiring execution._lock to preserve acyclic runtime lock ordering.
+        self.execution.supervise()
         return {"ok": True, "frame_seq": frame_seq, "meaning": "client_confirmed_processing"}
 
     def execution_status(self):
