@@ -1,14 +1,14 @@
 # NERV
 
-[![Python](https://img.shields.io/badge/Python-3.12-3776AB)](../../pyproject.toml) [![Status](https://img.shields.io/badge/0.9.9-release_candidate-2b7a78)](../../CHANGELOG.md) [![License](https://img.shields.io/badge/License-MIT-blue)](../../LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.12-3776AB)](../../pyproject.toml) [![Status](https://img.shields.io/badge/1.0.0-local_candidate-2b7a78)](../../CHANGELOG.md) [![License](https://img.shields.io/badge/License-MIT-blue)](../../LICENSE)
 
 [English](../../README.md) · [简体中文](README.md)
 
-**NERV 是模型无关的机器人平台，为外部 Agent 与多机群控编排器连接真实设备与虚拟世界。** 你可以继续使用熟悉的 Agent 或独立群控编排器；NERV 提供传感器观测、有界技能、策略执行、操作员安全控制、一次性观测回执、即时急停与完整运行记录。
+**NERV 是模型无关、AI 原生的机器人平台，为外部 Agent 与多机群控编排器连接真实设备与虚拟世界。** 你可以继续使用熟悉的 Agent 或独立群控编排器；NERV 提供传感器观测、有界技能、策略执行、操作员安全控制、一次性观测回执、即时急停、Workspace MCP 自动化与完整运行记录。
 
 **Brain Core 随 NERV 安装，不包含 AI Agent、模型 Provider 或对话循环。** 外部 Agent（如 Claude Code、Codex、自定义 Python MCP 客户端，或独立配套群控宿主 `nerv-harness`）负责理解、规划、模型调用与上下文；Brain Core 管理持久 World、Robot 和规范 Brain 身份、约 35 秒观测回执、授权与任务；模块化能力运行时（`sim-mujoco`、`driver-ros2`、`driver-lerobot`、`driver-lerobot-smolvla`）负责硬件驱动、ACT／步态推理、控制循环与本地停止。
 
-**0.9.9 模块化架构候选版（本地待发布）：** 正式退役 `nerv preview`／`NERV_CHANNEL` 与旧 npm 壳，统一为洁净的 `~/.nerv` 单主目录发布与零仓库污染本地开发服务器（`python3 -B scripts/dev.py`）。将仿真与硬件驱动拆分为正交能力运行时，内置全部 6 款 3D 机器人（含木鸢一号 `drone-kite1` 四旋翼无人机）与 5 张纯数据 World Packs v2 清晰地图，新增顶级 **Orchestrator（编排）** 页面（`#orchestrator`），并将安装器升级为标准库 zipapp **`nerv-installer.pyz`** + `manifest-v2.json`（`config_schema: 2`）。已发布 **0.9.1** 候选 25 Linux CPU 客厅会合基线的 13 个 SHA-256 锁定宇树 G1 文件（`mujoco==3.12.0`、`numpy==2.5.2`、`onnxruntime==1.31.0`）保持原封不动；详见[0.9.1 验收历史](brain-core-091.md#当前本地验收)与 [CHANGELOG.md](../../CHANGELOG.md)。
+**1.0.0 AI 原生正式候选版（已推送分支，尚未发布 GitHub Release）：** 全面加固运行时与 Host 并发控制（根除 ROS 2 / LeRobot `supervise()` ABBA 死锁、解耦 `ManagedExecutions` 清理锁、独立世界健康巡检线程、增加项目级启动互斥锁与前端单飞轮询），新增 AI 原生控制平面（`nerv mcp --workspace`、`/llms.txt`、`/api/ai/manifest`、`/api/ui/focus` **AI 画面跟随**、扩展 CLI 与顶级 **面向 AI** `#for-ai` 页面），将 `nerv-harness` 并入 **编排**（`#orchestrator/harness`），退役脆弱的网页下载表单并改为支持 `HF_ENDPOINT` 镜像的 CLI + 可复制 AI Agent 提示词与 `<NERV_HOME>` 一一对应目录表，为全部 5 张世界地图换装 10 秒无缝循环动图，并修复 3D 机器人展厅首帧闪屏（改为真实加载进度条）。已发布 **0.9.1** 候选 25 Linux CPU 客厅会合基线的 13 个 SHA-256 锁定宇树 G1 文件（`mujoco==3.12.0`、`numpy==2.5.2`、`onnxruntime==1.31.0`）保持原封不动；详见[0.9.1 验收历史](brain-core-091.md#当前本地验收)与 [CHANGELOG.md](../../CHANGELOG.md)。
 
 <div align="center"><img src="../../assets/readme/images/dual-agent-091.jpg" alt="候选25正式CPU仿真验收的原始头部相机选帧，两台G1在客厅中分别看到对方" width="960"></div>
 

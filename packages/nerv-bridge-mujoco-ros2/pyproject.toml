@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nerv-bridge-mujoco-ros2"
-version = "0.9.9"
+version = "1.0.0"
 description = "MuJoCo-to-ROS 2 Jazzy simulation world bridge (nerv-world-ros2) for NERV"
 requires-python = ">=3.11"
 license = "MIT"

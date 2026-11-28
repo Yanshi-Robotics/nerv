@@ -1,4 +1,4 @@
-# Candidate distribution (0.9.9)
+# Candidate distribution (1.0.0)
 
 `components.json` declares NERV's modular release components (`host`, `sim-mujoco`, `driver-ros2`, `driver-lerobot`, and `driver-lerobot-smolvla`) along with legacy `component_migrations`. `constraints/` pins third-party versions separately for `host`, `sim`, `ros2`, `real`, and `real-smolvla`. `world-packs/` declares the four official pure-data World Packs v2 (`tabletop-workbench`, `city-sandbox`, `apt`, and `house`).
 
