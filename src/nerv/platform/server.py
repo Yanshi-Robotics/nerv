@@ -45,6 +45,8 @@ def _shutdown() -> None:
     from .setup_checks import checks
     checks.close()
     nerv.shutdown()
+    from . import mcp_bridge
+    mcp_bridge.shutdown()
 
 
 @asynccontextmanager
@@ -1251,6 +1253,41 @@ def nerv_events(since: int = 0) -> StreamingResponse:
 @app.get("/api/session-logs")
 def session_logs(session: str = "", limit: int = 300) -> dict:
     return {"sessions": slog.sessions(), "entries": slog.recent(limit=limit, session=session)}
+
+
+class UiFocusIn(BaseModel):
+    route: str
+    source: str = "agent"
+
+
+@app.get("/llms.txt")
+def llms_txt(request: Request) -> Response:
+    from .ai_guide import render_llms_txt
+    text = render_llms_txt(nerv, str(request.base_url).rstrip("/"))
+    return Response(text, media_type="text/plain; charset=utf-8")
+
+
+@app.get("/api/ai/manifest")
+def ai_manifest(request: Request) -> dict:
+    from .ai_guide import build_manifest
+    return build_manifest(nerv, str(request.base_url).rstrip("/"))
+
+
+@app.get("/api/ui/focus")
+def ui_focus_get() -> dict:
+    from .ai_guide import ui_focus
+    return ui_focus.get()
+
+
+@app.post("/api/ui/focus")
+def ui_focus_set(body: UiFocusIn, request: Request) -> dict:
+    if request.headers.get("authorization"):
+        raise HTTPException(403, "UI focus uses local workspace access")
+    from .ai_guide import ui_focus
+    try:
+        return ui_focus.set(body.route, source=body.source)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
 
 
 # ---- static web app (frontend/out) -------------------------------------------------------

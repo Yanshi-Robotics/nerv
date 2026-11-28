@@ -58,6 +58,9 @@ def cmd_doctor(a) -> int:
 
 
 def cmd_mcp(a) -> int:
+    if getattr(a, "workspace", False):
+        from .mcp_workspace import main as workspace_main
+        return workspace_main(root=a.home)
     from .mcp_host import main
     return main(client_id=a.client, brain_id=a.brain, root=a.home, channel=a.channel)
 
@@ -171,111 +174,305 @@ def _running_host_url(home) -> str | None:
     return url.rstrip("/")
 
 
-def cmd_projects(a) -> int:
+def _host_request(home, method: str, path: str, body: dict | None = None, *, timeout: float = 30.0):
     import httpx
-    from .projects import ProjectStore
+    host_url = _running_host_url(home)
+    if not host_url:
+        raise ValueError("NERV Host is not running; start NERV first.")
+    url = host_url + path
+    try:
+        upper = method.upper()
+        if upper == "GET":
+            resp = httpx.get(url, timeout=timeout, trust_env=False)
+        elif upper == "POST":
+            kwargs = {"timeout": timeout, "trust_env": False}
+            if body is not None:
+                kwargs["json"] = body
+            resp = httpx.post(url, **kwargs)
+        elif upper == "DELETE":
+            resp = httpx.delete(url, timeout=timeout, trust_env=False)
+        else:
+            resp = httpx.request(upper, url, json=body, timeout=timeout, trust_env=False)
+    except httpx.HTTPError as error:
+        raise ValueError(f"Failed to contact running NERV Host: {error}") from None
+    try:
+        data = resp.json()
+    except ValueError:
+        data = {"detail": resp.text}
+    if resp.status_code >= 400:
+        detail = data.get("detail") if isinstance(data, dict) else str(data)
+        raise ValueError(detail if isinstance(detail, str) else json.dumps(detail, ensure_ascii=False))
+    return data
+
+
+def cmd_status(a) -> int:
     home = _cli_home(getattr(a, "home", None))
-    if a.action == "list":
-        host_url = _running_host_url(home)
-        if host_url:
-            try:
-                resp = httpx.get(host_url + "/api/projects", timeout=5.0, trust_env=False)
-                if resp.status_code == 200:
-                    print(json.dumps(resp.json(), indent=2, ensure_ascii=False))
-                    return 0
-            except httpx.HTTPError:
-                pass
-        items = ProjectStore(home / "projects").list()
-        print(json.dumps(items, indent=2, ensure_ascii=False))
+    host_url = _running_host_url(home)
+    if not host_url:
+        print(json.dumps({"running": False, "version": __version__, "nerv_home": str(home)}, indent=2, ensure_ascii=False))
         return 0
-    return 2
+    try:
+        status = _host_request(home, "GET", "/api/status", timeout=5.0)
+        projects = _host_request(home, "GET", "/api/projects", timeout=5.0)
+        worlds = _host_request(home, "GET", "/api/world-instances", timeout=5.0)
+        focus = _host_request(home, "GET", "/api/ui/focus", timeout=5.0)
+        proj_list = projects if isinstance(projects, list) else projects.get("projects", [])
+        world_list = worlds if isinstance(worlds, list) else []
+        print(json.dumps({
+            "running": True,
+            "host_url": host_url,
+            "nerv_home": str(home),
+            "status": status,
+            "projects_count": len(proj_list),
+            "worlds_count": len(world_list),
+            "ui_focus": focus,
+        }, indent=2, ensure_ascii=False))
+        return 0
+    except ValueError as error:
+        print(str(error), file=sys.stderr)
+        return 1
+
+
+def cmd_projects(a) -> int:
+    from .projects import ProjectStore, _id
+    home = _cli_home(getattr(a, "home", None))
+    try:
+        if a.action == "list":
+            if _running_host_url(home):
+                try:
+                    data = _host_request(home, "GET", "/api/projects", timeout=5.0)
+                    print(json.dumps(data, indent=2, ensure_ascii=False))
+                    return 0
+                except ValueError:
+                    pass
+            items = ProjectStore(home / "projects").list()
+            print(json.dumps(items, indent=2, ensure_ascii=False))
+            return 0
+        if a.action == "create":
+            if not a.name or not a.robot or not a.world:
+                raise ValueError("Specify --name, --robot, and --world")
+            payload = {
+                "name": a.name,
+                "robot": a.robot,
+                "world": a.world,
+                "mode": a.mode,
+                "execution": a.execution,
+            }
+            print(json.dumps(_host_request(home, "POST", "/api/projects", payload), indent=2, ensure_ascii=False))
+            return 0
+        if a.action in ("launch", "stop", "delete"):
+            if not a.pid:
+                raise ValueError(f"Provide a project ID: nerv projects {a.action} <pid>")
+            pid = _id(a.pid)
+            if a.action == "launch":
+                detail = _host_request(home, "GET", f"/api/projects/{pid}", timeout=10.0)
+                if (detail.get("project") or {}).get("mode") == "real":
+                    raise ValueError(
+                        "Refused: physical hardware projects require operator pre-flight confirmation in the NERV UI."
+                    )
+                body = {"world_instance_id": a.world_instance_id} if a.world_instance_id else {}
+                print(json.dumps(_host_request(home, "POST", f"/api/projects/{pid}/launch", body, timeout=60.0), indent=2, ensure_ascii=False))
+                return 0
+            if a.action == "stop":
+                detail = _host_request(home, "GET", f"/api/projects/{pid}", timeout=10.0)
+                active = detail.get("active_run")
+                if not active or not active.get("id"):
+                    print(json.dumps({"ok": True, "note": "Project has no active run"}, indent=2, ensure_ascii=False))
+                    return 0
+                rid = _id(active["id"])
+                print(json.dumps(_host_request(home, "POST", f"/api/projects/{pid}/runs/{rid}/stop", {}), indent=2, ensure_ascii=False))
+                return 0
+            print(json.dumps(_host_request(home, "DELETE", f"/api/projects/{pid}"), indent=2, ensure_ascii=False))
+            return 0
+        return 2
+    except ValueError as error:
+        print(str(error), file=sys.stderr)
+        return 1
 
 
 def cmd_worlds(a) -> int:
-    import httpx
     from .projects import _id
     home = _cli_home(getattr(a, "home", None))
     worlds_dir = home / "world-instances"
-    if a.action == "list":
-        host_url = _running_host_url(home)
-        if host_url:
-            try:
-                resp = httpx.get(host_url + "/api/world-instances", timeout=5.0, trust_env=False)
-                if resp.status_code == 200:
-                    print(json.dumps(resp.json(), indent=2, ensure_ascii=False))
+    try:
+        if a.action == "list":
+            if _running_host_url(home):
+                try:
+                    data = _host_request(home, "GET", "/api/world-instances", timeout=5.0)
+                    print(json.dumps(data, indent=2, ensure_ascii=False))
                     return 0
-            except httpx.HTTPError:
-                pass
-        items = (
-            [json.loads(p.read_text(encoding="utf-8")) for p in sorted(worlds_dir.glob("world_*.json"))]
-            if worlds_dir.is_dir()
-            else []
-        )
-        print(json.dumps(items, indent=2, ensure_ascii=False))
-        return 0
-    if a.action == "stop":
-        if not a.wid:
-            print("Provide a world instance ID: nerv worlds stop <wid>", file=sys.stderr)
-            return 2
-        try:
+                except ValueError:
+                    pass
+            items = (
+                [json.loads(p.read_text(encoding="utf-8")) for p in sorted(worlds_dir.glob("world_*.json"))]
+                if worlds_dir.is_dir()
+                else []
+            )
+            print(json.dumps(items, indent=2, ensure_ascii=False))
+            return 0
+        if a.action == "create":
+            if not a.world or not a.robot:
+                raise ValueError("Specify --world and --robot")
+            payload = {"world": a.world, "robot_profile": a.robot}
+            if a.max_robots is not None:
+                payload["topology_policy"] = {"max_robots": a.max_robots, "allow_agent_changes": True}
+            print(json.dumps(_host_request(home, "POST", "/api/world-instances", payload), indent=2, ensure_ascii=False))
+            return 0
+        if a.action in ("start", "stop", "delete"):
+            if not a.wid:
+                raise ValueError(f"Provide a world instance ID: nerv worlds {a.action} <wid>")
             wid = _id(a.wid)
+            if a.action == "start":
+                print(json.dumps(_host_request(home, "POST", f"/api/world-instances/{wid}/start", {}, timeout=60.0), indent=2, ensure_ascii=False))
+                return 0
+            if a.action == "delete":
+                print(json.dumps(_host_request(home, "DELETE", f"/api/world-instances/{wid}"), indent=2, ensure_ascii=False))
+                return 0
+            if _running_host_url(home):
+                print(json.dumps(_host_request(home, "POST", f"/api/world-instances/{wid}/stop", {}), indent=2, ensure_ascii=False))
+                return 0
+            target = worlds_dir / f"{wid}.json"
+            if not target.is_file():
+                raise ValueError(f"World instance not found: {wid}")
+            record = json.loads(target.read_text(encoding="utf-8"))
+            if record.get("status") in {"stopped", "configured", "interrupted", "failed"}:
+                print(json.dumps({"ok": True, "world": record, "note": "World is already inactive"}, indent=2, ensure_ascii=False))
+                return 0
+            raise ValueError("NERV Host is not running; start the Host to manage active world instances.")
+        return 2
+    except ValueError as error:
+        print(str(error), file=sys.stderr)
+        return 1
+
+
+def cmd_pair(a) -> int:
+    home = _cli_home(getattr(a, "home", None))
+    if bool(a.project) == bool(a.world):
+        print("Specify exactly one of --project <pid> or --world <wid>", file=sys.stderr)
+        return 2
+    payload = {
+        "name": a.name,
+        "mode": "attach" if a.project else "world",
+    }
+    if a.project:
+        payload["project_id"] = a.project
+    else:
+        payload["world_instance_id"] = a.world
+        payload["max_instances"] = a.max_instances
+        payload["allow_control"] = a.allow_control
+    try:
+        result = _host_request(home, "POST", "/api/agent-connections/quick-pair", payload)
+        if not a.show_token and isinstance(result, dict):
+            result = {k: v for k, v in result.items() if k != "token"}
+            result["token_redacted"] = True
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0
+    except ValueError as error:
+        print(str(error), file=sys.stderr)
+        return 1
+
+
+def cmd_ui(a) -> int:
+    home = _cli_home(getattr(a, "home", None))
+    if a.action == "focus":
+        try:
+            res = _host_request(home, "POST", "/api/ui/focus", {"route": a.route, "source": "cli"})
+            print(json.dumps(res, indent=2, ensure_ascii=False))
+            return 0
         except ValueError as error:
             print(str(error), file=sys.stderr)
-            return 2
-        host_url = _running_host_url(home)
-        if host_url:
-            try:
-                resp = httpx.post(f"{host_url}/api/world-instances/{wid}/stop", timeout=30.0, trust_env=False)
-                if resp.status_code == 200:
-                    print(json.dumps(resp.json(), indent=2, ensure_ascii=False))
-                    return 0
-                try:
-                    detail = resp.json().get("detail", resp.text)
-                except ValueError:
-                    detail = resp.text
-                print(str(detail), file=sys.stderr)
-                return 1
-            except httpx.HTTPError as error:
-                print(f"Failed to contact running NERV Host: {error}", file=sys.stderr)
-                return 1
-        target = worlds_dir / f"{wid}.json"
-        if not target.is_file():
-            print(f"World instance not found: {wid}", file=sys.stderr)
             return 1
-        record = json.loads(target.read_text(encoding="utf-8"))
-        if record.get("status") in {"stopped", "configured", "interrupted", "failed"}:
-            print(json.dumps({"ok": True, "world": record, "note": "World is already inactive"}, indent=2, ensure_ascii=False))
-            return 0
-        print("NERV Host is not running; start the Host to manage active world instances.", file=sys.stderr)
-        return 1
     return 2
 
 
 def cmd_policy(a):
-    from .runtime_management import manage
-    payload = {"id": a.id} if a.action in ("inspect", "check", "select") else {}
-    if a.action == "import":
-        payload = {"id": a.id, "path": a.path, "conditions": a.conditions,
-                   "standard_declared": a.standard_declared}
-    if a.action == "check":
-        payload["device"] = a.device
-    if a.action == "configure":
-        payload = {key: getattr(a, key) for key in ("port", "id", "calibration_dir", "camera_config_file", "policy_device")}
+    import time
+    home = _cli_home(getattr(a, "home", None))
     try:
+        if a.action == "list":
+            from .. import motion_policies
+            listed = motion_policies.manage(home, "policies", {}).get("policies", [])
+            print(json.dumps({"nerv_home": str(home), "policies": listed}, indent=2, ensure_ascii=False))
+            return 0
+        if a.action == "catalog":
+            from .. import policy_catalog
+            from .ai_guide import load_policy_manifest
+            print(json.dumps({"policies": policy_catalog.entries(load_policy_manifest())}, indent=2, ensure_ascii=False))
+            return 0
+        if a.action == "install-official":
+            from .. import motion_policies, policy_catalog, policy_sources
+            from .ai_guide import load_policy_manifest
+            target_id = a.target or a.id
+            if not target_id:
+                raise ValueError("Provide a policy ID: nerv policy install-official <policy-id>")
+            manifest = load_policy_manifest()
+            entry = policy_catalog.find(manifest, target_id)
+            if not entry:
+                raise ValueError(f"Unknown official policy: {target_id}")
+            if entry.get("format") != "onnx-motion":
+                raise ValueError(f"Policy '{target_id}' uses format '{entry.get('format')}', not onnx-motion")
+            plan = policy_sources.resolve(entry["repository"], entry["commit"])
+            policy_catalog.verify_plan(manifest, plan)
+            downloaded = policy_sources.download(home, plan)
+            imported = motion_policies.import_policy(home, entry["id"], downloaded["path"], entry.get("name", ""))
+            checked = motion_policies.check(home, entry["id"], imported["revision"])
+            selected = motion_policies.manage(home, "select", {"id": entry["id"], "revision": imported["revision"]})
+            print(json.dumps({
+                "ok": True,
+                "policy_id": entry["id"],
+                "download": downloaded,
+                "import": imported,
+                "check": checked,
+                "selected": selected,
+            }, indent=2, ensure_ascii=False))
+            return 0
+        if a.action == "import-onnx":
+            from .. import motion_policies
+            if not a.id or not a.path:
+                raise ValueError("Provide --id <policy-id> and --path <policy-directory>")
+            imported = motion_policies.import_policy(home, a.id, a.path, a.conditions)
+            checked = motion_policies.check(home, a.id, imported["revision"])
+            selected = (
+                motion_policies.manage(home, "select", {"id": a.id, "revision": imported["revision"]})
+                if not a.no_select
+                else None
+            )
+            print(json.dumps({
+                "ok": True,
+                "import": imported,
+                "check": checked,
+                "selected": selected,
+            }, indent=2, ensure_ascii=False))
+            return 0
+
+        if not a.python or not a.provider:
+            raise ValueError(f"Action '{a.action}' requires --python and --provider")
+        from .runtime_management import manage
+        payload = {"id": a.id} if a.action in ("inspect", "check", "select") else {}
+        if a.action == "import":
+            payload = {"id": a.id, "path": a.path, "conditions": a.conditions,
+                       "standard_declared": a.standard_declared}
+        if a.action == "check":
+            payload["device"] = a.device
+        if a.action == "configure":
+            payload = {key: getattr(a, key) for key in ("port", "id", "calibration_dir", "camera_config_file", "policy_device")}
         if a.action == 'import' and a.path.startswith(('hf://', 'https://huggingface.co/')):
-            import time
             from . import module_jobs
             job = module_jobs.start_policy(a.path, a.revision)
             job_path = module_jobs._job_path(job['id'])
+            deadline = time.monotonic() + 1800.0
             try:
-                while True:
+                while time.monotonic() < deadline:
                     state = json.loads(job_path.read_text())
                     if state['state'] == 'complete':
                         payload['path'] = state['result']['path']
                         break
                     if state['state'] not in ('queued', 'running'):
-                        raise ValueError(f"Model download {state['state']}; job {job['id']} can be continued from Settings")
+                        raise ValueError(f"Model download {state['state']}; job {job['id']} can be resumed later")
                     time.sleep(1)
+                else:
+                    module_jobs.pause(job['id'])
+                    raise ValueError(f"Model download timed out; job {job['id']} paused")
             except KeyboardInterrupt:
                 module_jobs.pause(job['id'])
                 return 130
@@ -305,12 +502,16 @@ def cmd_assets(a):
                 raise ValueError('Select an explicit catalog version with --revision')
             job = module_jobs.start_asset(a.id, a.revision)
             job_path = module_jobs._job_path(job['id'])
+            deadline = time.monotonic() + 1800.0
             try:
-                while True:
+                while time.monotonic() < deadline:
                     result = json.loads(job_path.read_text())
                     if result['state'] not in ('queued', 'running'):
                         break
                     time.sleep(1)
+                else:
+                    module_jobs.pause(job['id'])
+                    raise ValueError(f"Asset download timed out; job {job['id']} paused")
             except KeyboardInterrupt:
                 module_jobs.pause(job['id'])
                 return 130
@@ -403,9 +604,10 @@ def cmd_install_runtime(args):
     print(json.dumps(result, indent=2))
     if action in ('install', 'resume'):
         import time
+        deadline = time.monotonic() + 1800.0
         try:
             previous = None
-            while True:
+            while time.monotonic() < deadline:
                 job = next(j for j in module_jobs.catalog()['jobs'] if j['id'] == result['id'])
                 status = (job['state'], job['phase'], job.get('downloaded'), job.get('download_total'))
                 if status != previous:
@@ -414,6 +616,10 @@ def cmd_install_runtime(args):
                 if job['state'] not in ('queued', 'running'):
                     return 0 if job['state'] == 'complete' else 1
                 time.sleep(1)
+            module_jobs.pause(result['id'])
+            module_jobs.shutdown()
+            print(f"Runtime installation timed out; job {result['id']} paused", file=sys.stderr)
+            return 1
         except KeyboardInterrupt:
             module_jobs.pause(result['id'])
             module_jobs.shutdown()
@@ -426,12 +632,16 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="nerv", description="NERV — a nervous system for robots")
     ap.add_argument("--version", action="version", version=f"nerv {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("mcp", help="connect a paired external Agent to the running Host")
+    p = sub.add_parser("mcp", help="connect an external AI Agent to the running Host (Robot Brain or Workspace MCP)")
+    p.add_argument("--workspace", action="store_true", help="run the Workspace MCP control plane (projects, worlds, pairing, UI focus)")
     p.add_argument("--channel", default=None, help=argparse.SUPPRESS)
     p.add_argument("--home", default=None, help="override NERV_HOME data directory")
-    p.add_argument("--client", help="paired Agent connection ID from NERV Settings")
+    p.add_argument("--client", help="paired Agent connection ID from NERV Orchestrator")
     p.add_argument("--brain", help="operator-bound Brain instance ID")
     p.set_defaults(fn=cmd_mcp)
+    p = sub.add_parser("status", help="inspect live NERV Host status, active projects, and UI focus")
+    p.add_argument("--home", default=None, help="override NERV_HOME data directory")
+    p.set_defaults(fn=cmd_status)
     p = sub.add_parser('assets', help='manage local data-only asset revisions')
     p.add_argument('action', choices=['list', 'catalog', 'install', 'update', 'import', 'inspect', 'clone', 'save', 'export', 'verify', 'check', 'remove', 'restore'])
     p.add_argument('--id', default='')
@@ -461,15 +671,32 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("provider", nargs="?")
     p.set_defaults(fn=cmd_install_runtime)
 
-    p = sub.add_parser("policy", help="manage a provider's local device and policy configuration")
-    p.add_argument("action", choices=["describe", "configure", "import", "inspect", "check", "select"])
-    p.add_argument("--python", required=True)
-    p.add_argument("--provider", required=True)
+    p = sub.add_parser("policy", help="manage motion policies, pinned pre-trained catalogs, or provider policy configurations")
+    p.add_argument(
+        "action",
+        choices=[
+            "list",
+            "catalog",
+            "install-official",
+            "import-onnx",
+            "describe",
+            "configure",
+            "import",
+            "inspect",
+            "check",
+            "select",
+        ],
+    )
+    p.add_argument("target", nargs="?", default="", help="policy ID for install-official")
+    p.add_argument("--home", default=None, help="override NERV_HOME data directory")
+    p.add_argument("--python", default="")
+    p.add_argument("--provider", default="")
     for field in ("id", "path", "conditions", "port", "calibration-dir", "camera-config-file"):
         p.add_argument("--" + field, default="")
     p.add_argument("--device", default="cpu")
     p.add_argument("--policy-device", default="cpu")
     p.add_argument("--standard-declared", action="store_true")
+    p.add_argument("--no-select", action="store_true", help="do not activate imported ONNX revision immediately")
     p.add_argument('--revision', default='main', help='Hugging Face revision resolved to an immutable commit')
     p.set_defaults(fn=cmd_policy)
 
@@ -493,15 +720,39 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("session", help="session list")
     p.add_argument("action", choices=["list"])
     p.set_defaults(fn=cmd_session)
-    p = sub.add_parser("projects", help="list operator projects")
-    p.add_argument("action", choices=["list"])
+    p = sub.add_parser("projects", help="list, create, launch, stop, or delete operator projects")
+    p.add_argument("action", choices=["list", "create", "launch", "stop", "delete"])
+    p.add_argument("pid", nargs="?", default=None)
+    p.add_argument("--name", default="")
+    p.add_argument("--robot", default="")
+    p.add_argument("--world", default="")
+    p.add_argument("--mode", default="sim", choices=["sim", "real"])
+    p.add_argument("--execution", default="external_vlm")
+    p.add_argument("--world-instance-id", default="")
     p.add_argument("--home", default=None, help="override NERV_HOME data directory")
     p.set_defaults(fn=cmd_projects)
-    p = sub.add_parser("worlds", help="list or stop simulation world instances")
-    p.add_argument("action", choices=["list", "stop"])
+    p = sub.add_parser("worlds", help="list, create, start, stop, or delete simulation world instances")
+    p.add_argument("action", choices=["list", "create", "start", "stop", "delete"])
     p.add_argument("wid", nargs="?", default=None)
+    p.add_argument("--world", default="")
+    p.add_argument("--robot", default="")
+    p.add_argument("--max-robots", type=int, default=None)
     p.add_argument("--home", default=None, help="override NERV_HOME data directory")
     p.set_defaults(fn=cmd_worlds)
+    p = sub.add_parser("pair", help="quick-pair an external Robot Brain MCP agent")
+    p.add_argument("--name", required=True, help="agent display name")
+    p.add_argument("--project", default="", help="project ID for Mode A single-robot attach")
+    p.add_argument("--world", default="", help="world instance ID for Mode B shared swarm grant")
+    p.add_argument("--max-instances", type=int, default=2)
+    p.add_argument("--allow-control", action="store_true", default=True)
+    p.add_argument("--show-token", action="store_true", help="include raw bearer token in stdout JSON")
+    p.add_argument("--home", default=None, help="override NERV_HOME data directory")
+    p.set_defaults(fn=cmd_pair)
+    p = sub.add_parser("ui", help="guide the NERV browser showcase display")
+    p.add_argument("action", choices=["focus"])
+    p.add_argument("route", help="target UI route (e.g. robots, worlds/apt, for-ai)")
+    p.add_argument("--home", default=None, help="override NERV_HOME data directory")
+    p.set_defaults(fn=cmd_ui)
     arguments = sys.argv[1:] if argv is None else argv
     a = ap.parse_args(arguments or ["serve"])
     if a.cmd == "node" and a.rest[:1] == ["--"]:

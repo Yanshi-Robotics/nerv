@@ -163,7 +163,7 @@ class Registry:
                 previous = out[data["name"]].model_dump()
                 if previous.get("env"):
                     data["env"] = {**previous["env"], **(data.get("env") or {})}
-                for meta_key in ("python", "label_zh", "description", "description_zh", "highlights", "highlights_zh", "controls_summary", "cover"):
+                for meta_key in ("python", "label_zh", "description", "description_zh", "highlights", "highlights_zh", "controls_summary", "cover", "hero_video"):
                     if not data.get(meta_key) and previous.get(meta_key):
                         data[meta_key] = previous[meta_key]
             spec = model(**data)
@@ -211,6 +211,7 @@ class Registry:
             max_robots=1,
             single_node=True,
             cover="/worlds/real-world/cover.webp",
+            hero_video="/worlds/real-world/hero.mp4",
             description=(
                 "Your physical laboratory or workspace with live hardware sensors, "
                 "pre-power safety checks, and supervised operator control."
