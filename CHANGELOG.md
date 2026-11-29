@@ -1,6 +1,12 @@
 # Changelog
 
-## [1.0.0] — AI-Native Control Plane, Concurrency Hardening & Showcase Upgrade (branch pushed, not yet published)
+## [1.0.0] — 2026-11-30 (First Formal Release: AI-Native Control Plane, GPU HD/2K Workbench & World Packs v2)
+
+### GPU-accelerated HD/2K viewport, camera controls, minimap & teleop polish
+
+- **Manual GPU rendering & live 1080p / 2K quality switcher:** Add persistent rendering preferences (`src/nerv/rendering_prefs.py`, `GET/PUT /api/rendering/settings`) supporting manual `Auto / GPU / CPU` mode selection, discrete NVIDIA CUDA EGL auto-preference (`EGL_NV_device_cuda`), GPU/VRAM-aware quality presets (`450p`, `720p HD`, `1080p FHD`, `2K QHD`), live offscreen framebuffer lifting in an isolated `OperatorRenderService` (zero restart, keeping `640×480` robot sensors untouched), and synced top-right quality switchers in both the console header and simulation workbench plus **Settings → General**.
+- **Smooth third-person camera & multi-robot 2D minimap:** Replace per-client blocking MJPEG rendering with a single-producer broadcaster (`/operator/stream`) and lightweight drag-yielding PiP streams (`/operator/camera/{cam}?pip=1`); add Auto-Follow / Free View orbit, zero-jump right-drag / middle-drag / Shift-drag panning, smooth bounded wheel zoom (`0.45 m–14.0 m` humanoid, `0.20 m–4.5 m` tabletop), short-TTL `/api/perceive` coalescing, top-right quick language & theme buttons, and live multi-robot 2D floorplan minimap (`/api/world-instances/{wid}/{map,poses}`).
+- **Unitree G1 manual control & installer reliability:** Prevent idle teleop cancellation from latching `held=True` (`RobotTasks.cancel(..., only_if_active=True)`), avoid spurious agent `takeover` when switching to Manual mode, add 1-click **Release Hold & Resume Manual Control** in `TeleopPanel`, align `bodies/humanoid-unitree-g1/body.yaml` `skill_transitions.policy_sha256.release.yaml` with the published Hugging Face `release/policy-catalog.json` (preserving all 13 SHA-256 locked Python files), delegate `nerv policy import-onnx` validation to the capable runtime environment, and remove the unguarded `import yaml` in `installation._rebind()` so standalone `nerv-installer.pyz` in-place upgrades succeed cleanly.
 
 ### Concurrency, deadlock & control-loop hardening (Option A — 13 G1 SHA-256 locked files untouched)
 
