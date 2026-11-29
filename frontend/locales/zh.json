@@ -2148,6 +2148,17 @@
     "NERV provides pre-trained motion policies (such as {policy}), with more actions coming soon. Copy the AI install prompt or follow the CLI guide in Library to install reliably.": "NERV 提供预训练运动策略（如 {policy}），更多动作陆续增加中。可复制 AI 安装提示词或前往资源库按 CLI 指南稳定安装。",
     "Install and verify a compatible policy via CLI or your AI Agent in Library before launching motion tasks.": "启动运动任务前，请在资源库中按 CLI 或 AI Agent 指南安装并验证兼容策略。",
     "Prompt Copied!": "已复制提示词！",
-    "Install Guide": "安装指南"
+    "Install Guide": "安装指南",
+    "Auto-Follow": "自动追踪",
+    "Free View": "自由视角",
+    "Auto-tracking robot position (click to inspect freely)": "自动追踪机器人位置（点击切换为自由查看）",
+    "Free inspect mode (click to auto-track robot)": "自由查看模式（点击恢复自动追踪机器人）",
+    "Drag to orbit · Right-drag to pan · Scroll to zoom · Double-click to reset": "左键拖拽旋转 · 右键拖拽平移 · 滚轮缩放 · 双击重置",
+    "World map": "世界地图",
+    "World Map": "世界地图",
+    "Hide map": "隐藏地图",
+    "Show world map": "显示世界地图",
+    "Currently viewing": "当前查看",
+    "Click to view {name} (does not transfer control)": "点击查看 {name}（不转移控制权）"
   }
 }

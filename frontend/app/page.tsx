@@ -24,6 +24,7 @@ import {
 import { useOperatorSupervision } from "@/lib/useOperatorSupervision";
 import { useI18n } from "@/lib/i18n";
 import NavigationIcon from "@/components/NavigationIcon";
+import HeaderQuickPreferences from "@/components/HeaderQuickPreferences";
 import GlobalTaskBar from "@/components/GlobalTaskBar";
 import HomePage from "@/components/HomePage";
 import ProjectsPage from "@/components/ProjectsPage";
@@ -442,6 +443,8 @@ export default function ConsoleApp() {
                 />
                 <span>{t("AI Follow")}</span>
               </button>
+
+              <HeaderQuickPreferences />
 
               <button
                 className={`nerv-control icon-button ${isSettingsActive ? "nerv-selected" : ""}`}

@@ -12,6 +12,8 @@ import time
 from .composition import SharedWorld
 from .mujoco_node import build_app, make_bus_handler
 from .bus_server import BusServer
+from .rendering import active_gl_backend
+from .viewport_stream import attach_operator_viewport
 
 
 def _cors_origins() -> list[str]:
@@ -47,8 +49,11 @@ def prepare_rendering(owner):
     owner.receipt['rendering_readiness'] = states
     return states
 
-def robot_app(view):
-    return build_app(view, _cors_origins())
+def robot_app(view, owner=None, rid=None):
+    sub = build_app(view, _cors_origins())
+    if owner is not None and rid is not None:
+        attach_operator_viewport(sub, owner, rid)
+    return sub
 
 
 def main():
@@ -78,6 +83,7 @@ def main():
         import os
         return {'ok': owner.running, 'node': 'world', 'epoch': owner.epoch,
                 'world': owner.world_instance_id, 'error': owner.error,
+                'render_backend': active_gl_backend(),
                 'launch_token': os.environ.get('NERV_LAUNCH_TOKEN', ''),
                 'configuration': owner.receipt}
 
@@ -162,7 +168,7 @@ def main():
                 if new_bus is not None:
                     buses[rid] = new_bus
                     new_bus = None
-                    app.mount('/robots/' + rid, robot_app(owner.endpoint(rid)))
+                    app.mount('/robots/' + rid, robot_app(owner.endpoint(rid), owner, rid))
                 else:
                     bus = buses.pop(rid, None)
                     if bus is not None:
@@ -183,7 +189,7 @@ def main():
             bus = BusServer(record['bus_url'], make_bus_handler(view))
             bus.start()
             buses[rid] = bus
-            app.mount('/robots/' + rid, robot_app(view))
+            app.mount('/robots/' + rid, robot_app(view, owner, rid))
         import uvicorn
         uvicorn.run(app, host=args.host, port=args.port, log_level='warning')
     finally:

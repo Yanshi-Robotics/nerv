@@ -1008,10 +1008,12 @@ export default function Workbench({
               session={session}
               bodyNode={bodyNode}
               worldNode={worldNode}
+              sharedWorld={sharedWorld}
               robotSensors={bodySpec?.sensors}
               project={project}
               onLayoutSaved={onProjectChanged}
               onPerception={setPerc}
+              onSelectProject={(pid) => onNavigate(`project/${pid}`)}
             />
             <TelemetryHudStrip
               state={perc?.state}

@@ -490,10 +490,127 @@ export async function setWorldChaseView(worldUrl: string, v: ChaseView): Promise
   });
 }
 
+export type OperatorViewState = {
+  follow: boolean;
+  heading_lock: boolean;
+  yaw: number;
+  pitch: number;
+  zoom: number;
+  lookat?: [number, number, number];
+  dragging?: boolean;
+  backend?: string;
+  measured_fps?: number;
+  render_ms?: number;
+};
+
+export type OperatorViewUpdate = {
+  follow?: boolean;
+  heading_lock?: boolean;
+  yaw?: number;
+  pitch?: number;
+  zoom?: number;
+  delta_yaw?: number;
+  delta_pitch?: number;
+  zoom_factor?: number;
+  pan_right_m?: number;
+  pan_forward_m?: number;
+  preset?: "behind" | "top" | "side" | "front";
+  reset?: boolean;
+  instant?: boolean;
+};
+
+export async function getOperatorView(worldUrl: string): Promise<OperatorViewState> {
+  const r = await fetch(`${worldUrl}/operator/view`);
+  if (!r.ok) throw await parseErrorResponse(r);
+  return (await r.json()) as OperatorViewState;
+}
+
+export async function setOperatorView(
+  worldUrl: string,
+  update: OperatorViewUpdate,
+): Promise<OperatorViewState> {
+  const r = await fetch(`${worldUrl}/operator/view`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(update),
+  });
+  if (!r.ok) throw await parseErrorResponse(r);
+  const j = (await r.json()) as { view: OperatorViewState };
+  return j.view;
+}
+
+export async function setOperatorInteraction(worldUrl: string, dragging: boolean): Promise<void> {
+  await fetch(`${worldUrl}/operator/interaction`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ dragging }),
+  });
+}
+
+export const operatorStreamUrl = (worldUrl: string) => `${worldUrl}/operator/stream`;
+
+export const operatorCameraStreamUrl = (worldUrl: string, sensor: string, pip: boolean) =>
+  `${worldUrl}/operator/camera/${encodeURIComponent(
+    sensor.startsWith(WORLD_CAMERA_PREFIX) ? sensor.slice(WORLD_CAMERA_PREFIX.length) : sensor,
+  )}?pip=${pip ? 1 : 0}`;
+
 export const worldCameraStreamUrl = (worldUrl: string, sensor: string) =>
   `${worldUrl}/stream/${encodeURIComponent(
     sensor.startsWith(WORLD_CAMERA_PREFIX) ? sensor.slice(WORLD_CAMERA_PREFIX.length) : sensor,
   )}`;
+
+export const worldCameraSnapshotUrl = (worldUrl: string, sensor: string) =>
+  `${worldUrl}/sensors/${encodeURIComponent(sensor)}`;
+
+export type WorldMapBox = {
+  name: string;
+  min: [number, number, number];
+  max: [number, number, number];
+};
+
+export type WorldRobotPose = {
+  robot_instance_id: string;
+  project_id: string;
+  project_name: string;
+  origin?: string;
+  x: number;
+  y: number;
+  z: number;
+  yaw_deg: number;
+  fallen?: boolean | null;
+  realtime_ratio?: number | null;
+  room_key?: string;
+  room_label?: string;
+};
+
+export type WorldMapData = {
+  world_instance_id: string;
+  world: string;
+  epoch: string;
+  topology_revision: number;
+  bounds: [number, number, number, number];
+  boxes: WorldMapBox[];
+  robots: WorldRobotPose[];
+};
+
+export type WorldPosesData = {
+  world_instance_id: string;
+  epoch: string;
+  topology_revision: number;
+  robots: WorldRobotPose[];
+};
+
+export async function getWorldMap(worldInstanceId: string): Promise<WorldMapData> {
+  const r = await fetch(`${BASE}/api/world-instances/${encodeURIComponent(worldInstanceId)}/map`);
+  if (!r.ok) throw await parseErrorResponse(r);
+  return (await r.json()) as WorldMapData;
+}
+
+export async function getWorldPoses(worldInstanceId: string): Promise<WorldPosesData> {
+  const r = await fetch(`${BASE}/api/world-instances/${encodeURIComponent(worldInstanceId)}/poses`);
+  if (!r.ok) throw await parseErrorResponse(r);
+  return (await r.json()) as WorldPosesData;
+}
 
 // ---- perception -------------------------------------------------------------------------
 export type Perception = {
@@ -501,8 +618,14 @@ export type Perception = {
   images: { name: string; b64: string }[];
 };
 
-export async function getPerception(session: string): Promise<Perception> {
-  const r = await fetch(`${BASE}/api/perceive?session=${encodeURIComponent(session)}`);
+export async function getPerception(
+  session: string,
+  opts?: { images?: boolean; fresh?: boolean },
+): Promise<Perception> {
+  const params = new URLSearchParams({ session });
+  if (opts?.images === false) params.set("images", "0");
+  if (opts?.fresh) params.set("fresh", "1");
+  const r = await fetch(`${BASE}/api/perceive?${params.toString()}`);
   if (!r.ok) throw await parseErrorResponse(r);
   return (await r.json()) as Perception;
 }

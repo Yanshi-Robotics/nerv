@@ -409,6 +409,41 @@ html:not([data-theme="light"]) .console-brand img { filter: invert(1); }
   background: var(--control-primary-bg);
 }
 .console-header-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.header-quick-prefs { display: inline-flex; align-items: center; gap: 4px; }
+.header-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 90;
+  min-width: 148px;
+  padding: 5px;
+  border-radius: 10px;
+  border: 1px solid var(--control-border);
+  background: var(--surface-card);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.header-dropdown-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--color-neutral-100);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.header-dropdown-item:hover { background: var(--control-hover); }
+.header-dropdown-item-active { background: var(--control-selected-bg); color: var(--control-selected-fg); }
+.header-dropdown-check { font-size: 12px; color: var(--state-live); font-weight: 700; }
 .running-jump-pill { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--state-live-border); background: var(--state-live-bg); color: var(--state-live); font-size: 12px; font-weight: 500; }
 .console-scroll { min-height: 0; overflow: auto; flex: 1; }
 
@@ -1398,6 +1433,130 @@ html:not([data-theme="light"]) .console-brand img { filter: invert(1); }
   color: #94a3b8;
   font-size: 10px;
   pointer-events: none;
+}
+.stage-chase-hint-with-map {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+}
+.stage-follow-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.stage-follow-btn-on {
+  border-color: rgba(16, 185, 129, 0.55) !important;
+  background: rgba(16, 185, 129, 0.2) !important;
+  color: #a7f3d0 !important;
+}
+.stage-minimap-dock {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 11;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.stage-minimap-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.stage-minimap-card {
+  width: 240px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(11, 15, 22, 0.88);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+  padding: 8px;
+  color: #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.stage-minimap-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: #f1f5f9;
+}
+.stage-minimap-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+  font-size: 10px;
+  font-weight: 600;
+}
+.stage-minimap-close {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 11px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(30, 41, 59, 0.7);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+.stage-minimap-canvas {
+  display: block;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+.stage-minimap-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 92px;
+  overflow-y: auto;
+}
+.stage-minimap-chip {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: rgba(30, 41, 59, 0.55);
+  color: #cbd5e1;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+.stage-minimap-chip:hover {
+  background: rgba(51, 65, 85, 0.8);
+  color: #f8fafc;
+}
+.stage-minimap-chip-active {
+  border-color: rgba(16, 185, 129, 0.55);
+  background: rgba(16, 185, 129, 0.16);
+  color: #ecfdf5;
+}
+.stage-minimap-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.stage-minimap-coords {
+  margin-left: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  color: #94a3b8;
+  flex-shrink: 0;
 }
 .stage-floating-alert {
   position: absolute;

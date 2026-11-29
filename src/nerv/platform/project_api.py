@@ -483,6 +483,137 @@ def router(get_hub):
     def world_get(wid: str):
         return call(services(get_hub())[0].worlds.get, wid)
 
+    def _shared_world_url(wid: str) -> tuple[dict, str]:
+        hub = get_hub()
+        world = call(services(hub)[0].worlds.get, wid)
+        node = hub.launcher.nodes.get(f"shared_world:{wid}")
+        if node is None or not getattr(node, "url", ""):
+            raise HTTPException(404, "Shared world process is not running")
+        return world, str(node.url).rstrip("/")
+
+    @api.get("/api/world-instances/{wid}/map")
+    def world_map(wid: str):
+        import httpx
+        world, url = _shared_world_url(wid)
+        try:
+            resp = httpx.get(f"{url}/operator/geometry", timeout=3.0)
+            resp.raise_for_status()
+            raw = resp.json()
+        except Exception as exc:
+            raise HTTPException(503, f"World geometry unavailable: {exc}") from exc
+
+        roster_by_rid = {
+            r.get("robot_instance_id"): r
+            for r in (world.get("roster") or [])
+            if isinstance(r, dict) and r.get("robot_instance_id")
+        }
+        boxes = []
+        min_x = float("inf")
+        min_y = float("inf")
+        max_x = float("-inf")
+        max_y = float("-inf")
+        for box in raw.get("collision_geometry") or []:
+            if int(box.get("body_id", -1)) != 0:
+                continue
+            bounds = box.get("bounds")
+            if not isinstance(bounds, list) or len(bounds) != 2:
+                continue
+            lo, hi = bounds[0], bounds[1]
+            if len(lo) < 3 or len(hi) < 3:
+                continue
+            x0, y0, z0 = float(lo[0]), float(lo[1]), float(lo[2])
+            x1, y1, z1 = float(hi[0]), float(hi[1]), float(hi[2])
+            if (x1 - x0) <= 1e-4 or (y1 - y0) <= 1e-4:
+                continue
+            min_x = min(min_x, x0)
+            min_y = min(min_y, y0)
+            max_x = max(max_x, x1)
+            max_y = max(max_y, y1)
+            boxes.append({
+                "name": str(box.get("name") or ""),
+                "min": [round(x0, 3), round(y0, 3), round(z0, 3)],
+                "max": [round(x1, 3), round(y1, 3), round(z1, 3)],
+            })
+
+        robots = []
+        for rid, info in (raw.get("robots") or {}).items():
+            st = (info or {}).get("status") or {}
+            base = st.get("base") or {}
+            member = roster_by_rid.get(rid, {})
+            rx = float(base.get("x", 0.0))
+            ry = float(base.get("y", 0.0))
+            rz = float(base.get("z", 0.0))
+            min_x = min(min_x, rx - 1.0)
+            min_y = min(min_y, ry - 1.0)
+            max_x = max(max_x, rx + 1.0)
+            max_y = max(max_y, ry + 1.0)
+            robots.append({
+                "robot_instance_id": rid,
+                "project_id": member.get("project_id", ""),
+                "project_name": member.get("project_name", rid),
+                "origin": member.get("origin", "operator"),
+                "x": round(rx, 3),
+                "y": round(ry, 3),
+                "z": round(rz, 3),
+                "yaw_deg": round(float(base.get("yaw_deg", 0.0)), 1),
+                "fallen": st.get("fallen"),
+                "room_key": st.get("room_key", ""),
+                "room_label": st.get("room_label", ""),
+            })
+
+        if not (min_x < max_x and min_y < max_y):
+            min_x, min_y, max_x, max_y = -5.0, -5.0, 5.0, 5.0
+        return {
+            "world_instance_id": wid,
+            "world": world.get("world", ""),
+            "epoch": raw.get("epoch", ""),
+            "topology_revision": world.get("topology_revision", 1),
+            "bounds": [round(min_x, 3), round(min_y, 3), round(max_x, 3), round(max_y, 3)],
+            "boxes": boxes,
+            "robots": robots,
+        }
+
+    @api.get("/api/world-instances/{wid}/poses")
+    def world_poses(wid: str):
+        import httpx
+        world, url = _shared_world_url(wid)
+        try:
+            resp = httpx.get(f"{url}/status", timeout=2.0)
+            resp.raise_for_status()
+            raw = resp.json()
+        except Exception as exc:
+            raise HTTPException(503, f"World status unavailable: {exc}") from exc
+
+        roster_by_rid = {
+            r.get("robot_instance_id"): r
+            for r in (world.get("roster") or [])
+            if isinstance(r, dict) and r.get("robot_instance_id")
+        }
+        robots = []
+        for rid, st in (raw.get("robots") or {}).items():
+            base = (st or {}).get("base") or {}
+            member = roster_by_rid.get(rid, {})
+            robots.append({
+                "robot_instance_id": rid,
+                "project_id": member.get("project_id", ""),
+                "project_name": member.get("project_name", rid),
+                "origin": member.get("origin", "operator"),
+                "x": round(float(base.get("x", 0.0)), 3),
+                "y": round(float(base.get("y", 0.0)), 3),
+                "z": round(float(base.get("z", 0.0)), 3),
+                "yaw_deg": round(float(base.get("yaw_deg", 0.0)), 1),
+                "fallen": (st or {}).get("fallen"),
+                "realtime_ratio": (st or {}).get("realtime_ratio"),
+                "room_key": (st or {}).get("room_key", ""),
+                "room_label": (st or {}).get("room_label", ""),
+            })
+        return {
+            "world_instance_id": wid,
+            "epoch": raw.get("epoch", ""),
+            "topology_revision": world.get("topology_revision", 1),
+            "robots": robots,
+        }
+
     @api.post('/api/world-instances/{wid}/agent-topology')
     def world_agent_topology(wid: str, request: Request, payload: dict):
         operator(request)

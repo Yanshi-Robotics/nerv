@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from pathlib import Path
 import sys
 
 from dotenv import load_dotenv
@@ -433,6 +434,31 @@ def cmd_ui(a) -> int:
     return 2
 
 
+def _check_onnx_policy(home: Path, policy_id: str, revision: str, explicit_python: str = "") -> dict:
+    """Validate an imported ONNX motion policy in a capable runtime interpreter.
+
+    In installed releases, the lean host environment intentionally omits heavy ML
+    and simulation libraries; delegate verification to the installed component
+    declaring ``policy:onnx-motion`` (matching the Web UI module-job flow).
+    """
+    import importlib.util
+    from .. import motion_policies
+    from .runtime_management import installed_products, resolve_capability
+
+    payload = {"id": policy_id, "revision": revision}
+    if explicit_python:
+        return motion_policies.manage(home, "check", payload, python=explicit_python)
+    capable = resolve_capability("policy:onnx-motion", available=installed_products(home))
+    if capable and capable.get("python"):
+        return motion_policies.manage(home, "check", payload, python=capable["python"])
+    if importlib.util.find_spec("numpy") and importlib.util.find_spec("onnxruntime"):
+        return motion_policies.check(home, policy_id, revision)
+    raise ValueError(
+        "ONNX motion policy verification requires an installed simulation runtime "
+        "providing 'policy:onnx-motion'. Install it in Settings -> Modules or pass --python."
+    )
+
+
 def cmd_policy(a):
     import time
     home = _cli_home(getattr(a, "home", None))
@@ -463,7 +489,7 @@ def cmd_policy(a):
             policy_catalog.verify_plan(manifest, plan)
             downloaded = policy_sources.download(home, plan)
             imported = motion_policies.import_policy(home, entry["id"], downloaded["path"], entry.get("name", ""))
-            checked = motion_policies.check(home, entry["id"], imported["revision"])
+            checked = _check_onnx_policy(home, entry["id"], imported["revision"], getattr(a, "python", ""))
             selected = motion_policies.manage(home, "select", {"id": entry["id"], "revision": imported["revision"]})
             print(json.dumps({
                 "ok": True,
@@ -479,7 +505,7 @@ def cmd_policy(a):
             if not a.id or not a.path:
                 raise ValueError("Provide --id <policy-id> and --path <policy-directory>")
             imported = motion_policies.import_policy(home, a.id, a.path, a.conditions)
-            checked = motion_policies.check(home, a.id, imported["revision"])
+            checked = _check_onnx_policy(home, a.id, imported["revision"], getattr(a, "python", ""))
             selected = (
                 motion_policies.manage(home, "select", {"id": a.id, "revision": imported["revision"]})
                 if not a.no_select

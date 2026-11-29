@@ -9,8 +9,9 @@ import os
 import re
 import sys
 import threading
+import time
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import httpx
 
@@ -1103,15 +1104,51 @@ def teleop(sid: str, inp: TeleopIn) -> StreamingResponse:
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
+_PERCEIVE_CACHE_TTL_S = 1.5
+_perceive_cache_lock = threading.Lock()
+_perceive_cache: dict[str, tuple[float, Any]] = {}
+_perceive_session_locks: dict[str, threading.Lock] = {}
+
+
+def _perceive_session_lock(sid: str) -> threading.Lock:
+    with _perceive_cache_lock:
+        lock = _perceive_session_locks.get(sid)
+        if lock is None:
+            lock = threading.Lock()
+            _perceive_session_locks[sid] = lock
+        return lock
+
+
 @app.get("/api/perceive")
-def perceive(session: str = Query(...)) -> dict:
+def perceive(
+    session: str = Query(...),
+    images: bool = Query(True),
+    fresh: bool = Query(False),
+) -> dict:
     if not nerv.store.exists(session):
         raise HTTPException(404, "no such session")
-    obs = nerv.perceive(session)
+    lock = _perceive_session_lock(session)
+    with lock:
+        now = time.monotonic()
+        cached = None if fresh else _perceive_cache.get(session)
+        if cached is not None and (now - cached[0]) <= _PERCEIVE_CACHE_TTL_S:
+            obs = cached[1]
+        else:
+            obs = nerv.perceive(session)
+            if obs is not None:
+                _perceive_cache[session] = (time.monotonic(), obs)
+            else:
+                _perceive_cache.pop(session, None)
     if obs is None:
         return {"images": [], "state": {}}
-    return {"state": obs.state,
-            "images": [{"name": i["name"], "b64": base64.b64encode(i["png"]).decode()} for i in obs.images]}
+    return {
+        "state": obs.state,
+        "images": (
+            [{"name": i["name"], "b64": base64.b64encode(i["png"]).decode()} for i in obs.images]
+            if images
+            else []
+        ),
+    }
 
 
 @app.get("/api/imgfile")
