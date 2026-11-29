@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nerv-runtime-ros2"
+version = "1.0.0"
+description = "Pure-Python ROS 2 Jazzy runtime provider (Protocol 3.1) for NERV"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+  "nerv-runtime-sdk==1.0.0",
+  "filelock>=3.16",
+  "numpy>=1.26",
+  "pillow>=10",
+  "jsonschema>=4",
+  "pyyaml>=6",
+]
+
+[project.entry-points."nerv.runtime_providers"]
+ros2 = "nerv_runtime_ros2:Ros2Provider"
+
+[tool.setuptools.packages.find]
+where = ["src"]

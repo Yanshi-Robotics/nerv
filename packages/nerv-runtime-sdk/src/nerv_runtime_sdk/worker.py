@@ -76,7 +76,8 @@ def main(argv=None):
                     stream_fps=payload["stream_fps"], require_control=True,
                     stop_join_timeout_s=payload.get("stop_join_timeout_s", DEFAULT_STOP_JOIN_TIMEOUT_S))
     node.manifest = manifest.model_dump()
-    uvicorn.run(build_app(node, [payload["cors_origin"]]), host=args.host, port=args.port, log_level="warning")
+    cors_origins = payload.get("cors_origins") or ([payload["cors_origin"]] if payload.get("cors_origin") else [])
+    uvicorn.run(build_app(node, cors_origins), host=args.host, port=args.port, log_level="warning")
     return 0
 
 

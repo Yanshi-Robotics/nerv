@@ -17,8 +17,8 @@ WORLD = ROOT / "nerv-assets"
 # Load the asset package through its location; the NERV host does not import scene facts.
 spec = importlib.util.spec_from_file_location(
     "nerv_workbench_assets",
-    WORLD / "scenes/so101_workbench/__init__.py",
-    submodule_search_locations=[str(WORLD / "scenes/so101_workbench")],
+    WORLD / "scenes/tabletop_workbench/__init__.py",
+    submodule_search_locations=[str(WORLD / "scenes/tabletop_workbench")],
 )
 assets = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = assets
@@ -44,7 +44,7 @@ def advance(model, data, seconds):
     assert data.time == pytest.approx(seconds, abs=model.opt.timestep)
 
 
-@pytest.mark.parametrize("preset", ["pick-place", "sort-snacks", "hanoi-five"])
+@pytest.mark.parametrize("preset", ["pick-place", "sort-snacks", "hanoi-five", "empty"])
 def test_presets_have_valid_physics_and_no_initial_success(preset, tmp_path):
     model, data, meta = load(preset, tmp_path)
     assert model.nu == 6
@@ -53,6 +53,17 @@ def test_presets_have_valid_physics_and_no_initial_success(preset, tmp_path):
     assert not evaluate(model, data, meta)["success"]
     if preset == "hanoi-five":
         assert evaluate(model, data, meta)["stacks_bottom_to_top"] == [[0, 1, 2, 3, 4], [], []]
+    if preset == "empty":
+        assert model.nflex == 0
+        assert meta["objects"] == []
+
+
+@pytest.mark.parametrize("table_size", ["compact", "standard", "large"])
+def test_table_sizes_generate_distinct_footprints_without_warnings(table_size, tmp_path):
+    model, data, meta = load("pick-place", tmp_path, table_size=table_size)
+    assert meta["table_size"] == table_size
+    assert meta["robot"] == "arm-lerobot-so101"
+    advance(model, data, 1.0)
 
 
 @pytest.mark.parametrize("item,flexes", [("snack_rigid", 0), ("cloth", 1), ("drink_can", 0)])
@@ -206,11 +217,20 @@ def test_registry_exposes_workbench_without_changing_real_binding():
     assert body.buses["sim"].enabled
     assert body.buses["real"].provider == "lerobot0.6.1"
     assert not body.buses["real"].verified
-    for preset in ("pick-place", "sort-snacks", "hanoi-five"):
-        assert check(registry.world(f"so101-{preset}"), body) == (True, "")
+    world = registry.world("tabletop-workbench")
+    assert check(world, body) == (True, "")
+    assert world.controls_summary
+    props = world.configuration["schema"]["properties"]
+    assert [c["const"] for c in props["preset"]["oneOf"]] == [
+        "pick-place", "sort-snacks", "hanoi-five", "empty"
+    ]
+    assert props["snack"]["x-when"] == {"preset": "pick-place"}
+    assert props["chips"]["x-when"] == {"preset": "sort-snacks"}
+    for retired in ("so101-pick-place", "so101-sort-snacks", "so101-hanoi-five"):
+        assert retired not in registry.worlds
 
 
-@pytest.mark.parametrize("preset", ["pick-place", "sort-snacks", "hanoi-five"])
+@pytest.mark.parametrize("preset", ["pick-place", "sort-snacks", "hanoi-five", "empty"])
 def test_world_motor_dispatch_and_reset_use_named_start_pose(preset, tmp_path):
     from nerv.world.mujoco_node import WorldSim, make_bus_handler
 

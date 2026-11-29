@@ -47,7 +47,7 @@ class RuntimeAttachments:
             self.core.resources.save(resource)
             rid = resource['robot_instance_id']
             try:
-                self.hub.launcher.ensure_runtime(profile.model_copy(update={'name':rid}), 'real')
+                self.hub.launcher.ensure_runtime(profile.model_copy(update={'name':rid}), 'real', robot_profile=profile.name)
                 client = self.hub.body_client(rid)
                 if client is None or not client.post('/prepare', {}).get('ok'):
                     raise RuntimeError('Device preparation was not confirmed')

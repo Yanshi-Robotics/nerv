@@ -17,38 +17,73 @@ case "$compute" in auto|cpu|cu130) ;; *) echo 'Unsupported compute selection' >&
 case "$(uname -s)/$(uname -m)" in
  Linux/x86_64) detected=linux-x86_64 ;;
  Darwin/arm64) detected=macos-aarch64 ;;
- Darwin/x86_64) detected=macos-x86_64 ;;
  *) detected="" ;;
 esac
 if [ -z "$target" ]; then target=$detected; fi
-case "$target" in linux-x86_64|macos-aarch64|macos-x86_64) ;; *) echo 'Cannot identify a supported platform. Supply --target or use a supported host.' >&2; exit 2 ;; esac
+case "$target" in linux-x86_64|macos-aarch64) ;; *) echo 'Cannot identify a supported platform (supported: linux-x86_64, macos-aarch64). Supply --target or use a supported host.' >&2; exit 2 ;; esac
 if [ -n "$detected" ] && [ "$target" != "$detected" ]; then echo 'Target conflicts with this process architecture' >&2; exit 2; fi
 if [ "$(uname -s)" = Darwin ] && [ "$(sw_vers -productVersion | cut -d . -f 1)" -lt 14 ]; then echo 'This release requires macOS 14 or newer.' >&2; exit 2; fi
 command -v curl >/dev/null || { echo 'Install curl with HTTPS support first.' >&2; exit 2; }
 mkdir -p "$NERV_HOME/bin" "$NERV_HOME/bootstrap"
 if command -v nerv >/dev/null 2>&1; then printf 'Existing nerv command: %s\n' "$(command -v nerv)"; fi
-# These small entry files establish the release manifest. Large files use the
-# generated, checksum-pinned seed, then the persistent NERV download manager.
+
+staging="$NERV_HOME/bootstrap/.staging-$$"
+backup="$NERV_HOME/bootstrap/.prev-$$"
+swapped=0
+cleanup() {
+  status=$?
+  if [ "$status" -ne 0 ] && [ "$swapped" = 1 ] && [ -d "$backup" ]; then
+    for f in nerv-installer.pyz install.py launch.py manifest-v2.json release.json; do
+      if [ -f "$backup/$f" ]; then
+        mv -f "$backup/$f" "$NERV_HOME/bootstrap/$f" || true
+      fi
+    done
+  fi
+  rm -rf "$staging" "$backup" || true
+  exit "$status"
+}
+trap cleanup EXIT INT TERM
+
+mkdir -p "$staging" "$backup"
+# Stage and verify small entry files before touching any existing bootstrap installation.
 get_entry() {
- if [ -n "$bundle" ]; then cp "$bundle/$1" "$NERV_HOME/bootstrap/$2";
- else curl --fail --location --proto '=https' --proto-redir '=https' --retry 5 --connect-timeout 60 --max-time 180 "$release_base/$1" -o "$NERV_HOME/bootstrap/$2"; fi
+ if [ -n "$bundle" ]; then cp "$bundle/$1" "$staging/$2";
+ else curl --fail --location --proto '=https' --proto-redir '=https' --retry 5 --connect-timeout 60 --max-time 180 "$release_base/$1" -o "$staging/$2"; fi
 }
 get_entry "seed-$target.sh" seed.sh
-sh "$NERV_HOME/bootstrap/seed.sh"
-get_entry bootstrap.py install.py
+sh "$staging/seed.sh"
+get_entry nerv-installer.pyz nerv-installer.pyz
 get_entry launch.py launch.py
-get_entry release.json release.json
+get_entry manifest-v2.json manifest-v2.json
+
 python=$(cat "$NERV_HOME/bootstrap/python-path")
-"$python" - "$NERV_HOME/bootstrap" <<'PY'
+"$python" - "$staging" <<'PY'
 import hashlib, json, pathlib, sys
-root = pathlib.Path(sys.argv[1]); manifest = json.loads((root / 'release.json').read_text())
-for published, local in [('bootstrap.py', 'install.py'), ('launch.py', 'launch.py')]:
-    if hashlib.sha256((root / local).read_bytes()).hexdigest() != manifest['files'][published]['sha256']:
-        raise SystemExit('Installer checksum mismatch: ' + published)
+root = pathlib.Path(sys.argv[1])
+manifest = json.loads((root / 'manifest-v2.json').read_text(encoding='utf-8'))
+for name in ('nerv-installer.pyz', 'launch.py'):
+    expected = manifest['files'][name]['sha256']
+    actual = hashlib.sha256((root / name).read_bytes()).hexdigest()
+    if actual != expected:
+        raise SystemExit('Installer checksum mismatch: ' + name)
 PY
-manifest="$NERV_HOME/bootstrap/release.json"
-if [ -n "$bundle" ]; then manifest="$bundle/release.json"; fi
-"$python" "$NERV_HOME/bootstrap/install.py" --manifest "$manifest" --target "$target" --compute "$compute"
+
+# Back up prior bootstrap files and swap atomically.
+for f in nerv-installer.pyz install.py launch.py manifest-v2.json release.json; do
+  if [ -f "$NERV_HOME/bootstrap/$f" ]; then
+    cp -p "$NERV_HOME/bootstrap/$f" "$backup/$f"
+  fi
+done
+swapped=1
+mv -f "$staging/nerv-installer.pyz" "$NERV_HOME/bootstrap/nerv-installer.pyz"
+mv -f "$staging/launch.py" "$NERV_HOME/bootstrap/launch.py"
+mv -f "$staging/manifest-v2.json" "$NERV_HOME/bootstrap/manifest-v2.json"
+mv -f "$staging/seed.sh" "$NERV_HOME/bootstrap/seed.sh"
+
+manifest="$NERV_HOME/bootstrap/manifest-v2.json"
+if [ -n "$bundle" ]; then manifest="$bundle/manifest-v2.json"; fi
+"$python" "$NERV_HOME/bootstrap/nerv-installer.pyz" --manifest "$manifest" --target "$target" --compute "$compute"
+
 cat > "$NERV_HOME/bin/nerv" <<'LAUNCH'
 #!/bin/sh
 NERV_HOME=${NERV_HOME:-"$HOME/.nerv"}

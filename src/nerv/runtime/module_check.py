@@ -1,4 +1,6 @@
 """Validate an installed official sim module inside its own interpreter, on CPU."""
+from __future__ import annotations
+
 import json
 import os
 from pathlib import Path
@@ -9,8 +11,17 @@ VERIFY_STEPS = 20  # Short deterministic actuator response check, not a task tri
 VERIFY_CONTROL_FRACTION = 0.01  # One percent of the declared actuator range.
 
 
+def _prepare_linux_egl() -> None:
+    if sys.platform.startswith("linux"):
+        os.environ.setdefault("MUJOCO_GL", "egl")
+        os.environ["LIBGL_ALWAYS_SOFTWARE"] = "1"
+        from nerv.world.rendering import configure_software_egl
+        configure_software_egl()
+
+
 def check_engine():
     """A deterministic engine probe, independent of downloaded user scenes."""
+    _prepare_linux_egl()
     import mujoco
     import numpy as np
     model = mujoco.MjModel.from_xml_string('''<mujoco><option gravity="0 0 0"/>
@@ -29,17 +40,22 @@ def check_engine():
         image = renderer.render()
         if image.shape != (128, 128, 3) or image.std() < 1:
             raise ValueError('Simulation engine rendering probe failed')
+    bridge_ok = False
+    try:
+        import nerv_bridge_mujoco_ros2.world_bridge  # noqa: F401
+        bridge_ok = True
+    except ImportError:
+        bridge_ok = False
     return {'engine': 'mujoco', 'engine_version': mujoco.__version__, 'rendering': 'passed',
+            'ros2_bridge_installed': bridge_ok,
             'bounded_action_check': True, 'verified_worlds': [], 'task_success': None}
 
 
-def check(root):
+def check(root=None):
+    _prepare_linux_egl()
+    if root is None:
+        return {**check_engine(), 'asset_installation': 'separate'}
     root = Path(root)
-    if sys.platform.startswith("linux"):
-        os.environ.setdefault("MUJOCO_GL", "egl")
-        os.environ["LIBGL_ALWAYS_SOFTWARE"] = "1"
-        from nerv.world.rendering import configure_software_egl
-        configure_software_egl()
     import mujoco
     import numpy as np
     if (root / 'module.json').is_file():
@@ -92,4 +108,5 @@ def check(root):
 
 
 if __name__ == "__main__":
-    print(json.dumps(check(Path(sys.argv[1]))))
+    arg = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+    print(json.dumps(check(arg)))

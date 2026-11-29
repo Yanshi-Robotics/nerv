@@ -159,13 +159,18 @@ class ExecutionTurn:
         def _aborted() -> bool:
             return not self.is_current()
 
+        _done = object()
+
         def _work():
-            self.memory().flush()
-            if not self.is_current():
-                return
-            extra = {"_control_token": self.control_token} if origin == "body" and self.control_token else {}
-            holder["res"] = node.invoke(native_name, _on_progress=_on_progress, _should_abort=_aborted,
-                                         **extra, **call.arguments)
+            try:
+                self.memory().flush()
+                if not self.is_current():
+                    return
+                extra = {"_control_token": self.control_token} if origin == "body" and self.control_token else {}
+                holder["res"] = node.invoke(native_name, _on_progress=_on_progress, _should_abort=_aborted,
+                                             **extra, **call.arguments)
+            finally:
+                q.put(_done)
 
         ctx = contextvars.copy_context()
         th = threading.Thread(target=ctx.run, args=(_work,), daemon=True)
@@ -177,12 +182,17 @@ class ExecutionTurn:
                     {"execution_status":"interrupted", "reason":"context_invalidated",
                      "stop_confirmed":False, "stop_state":"stop_unconfirmed"})
             try:
-                self.emit(q.get(timeout=config.BRIDGE_WATCHDOG_POLL_S))
+                item = q.get(timeout=config.BRIDGE_WATCHDOG_POLL_S)
+                if item is _done:
+                    break
+                self.emit(item)
             except queue.Empty:
                 pass
-        th.join()
+        th.join(timeout=config.BRIDGE_GRACE_S)
         while not q.empty():
-            self.emit(q.get())
+            item = q.get()
+            if item is not _done:
+                self.emit(item)
         res: ActionResult = holder.get("res") or ActionResult(False, "Action worker ended without a result")
         return self._finish(call, res)
 

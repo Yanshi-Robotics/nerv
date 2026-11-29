@@ -40,7 +40,18 @@ def prepare(output):
 HEARTBEAT_POLL_S = 0.1
 
 
-def run(output, repeats):
+def resolve_g1_policy_dir(policy_dir: Path | None, source_home: str) -> Path:
+    if policy_dir is not None:
+        return policy_dir.expanduser().resolve()
+    override = os.environ.get("NERV_G1_POLICY_DIR", "").strip()
+    if override:
+        return Path(override).expanduser().resolve()
+    from nerv.motion_policies import selected_binding
+    record = selected_binding(source_home, "g1-29dof-turn", "humanoid", "unitree/g1/dof29")
+    return Path(record["path"]).resolve()
+
+
+def run(output, repeats, policy_dir=None, source_home=""):
     from nerv.platform.registry import Registry
     from nerv.world.mujoco_node import WorldSim, SceneLayout, _body_defaults_from_registry
     from nerv.body.families.humanoid import HumanoidBody
@@ -49,19 +60,23 @@ def run(output, repeats):
     from tools.check_operator import perform_fridge_placement
     from scenes.explore import source_files, source_hash
 
+    resolved_policy = resolve_g1_policy_dir(policy_dir, source_home or str(Path.home() / ".nerv"))
     source_paths = [
         Path(__file__),
         ROOT / "src/nerv/world/mujoco_node.py",
         ROOT / "src/nerv/world/scene_operator.py",
         ROOT / "src/nerv/body/families/humanoid.py",
         ROOT / "bodies/humanoid-unitree-g1/body.yaml",
-        ROOT / "policies/g1-29dof-turn/policy.onnx",
     ]
     metadata = dict(
         created_utc=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        policy_dir=str(resolved_policy),
         source_sha256={
-            str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in source_paths
+            **{
+                str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
+                for p in source_paths
+            },
+            "policy/policy.onnx": hashlib.sha256((resolved_policy / "policy.onnx").read_bytes()).hexdigest(),
         },
         world_source_hash=source_hash(source_files("apt")),
         requested_repeats=repeats,
@@ -69,6 +84,10 @@ def run(output, repeats):
     reg = Registry()
     world = reg.world("apt")
     spec = reg.body("humanoid-unitree-g1")
+    spec.policy_error = ""
+    for skill in spec.skills.values():
+        skill.policy = str(resolved_policy)
+        skill.policy_record = {}
     sim = WorldSim(
         world.assets_root + "/" + world.supports[spec.name],
         physics=world.physics,
@@ -149,8 +168,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--repeats", type=positive_int, default=5)
+    parser.add_argument("--policy-dir", type=Path, default=None, help="Managed G1 policy directory override")
     args = parser.parse_args()
-    return run(prepare(args.output), args.repeats)
+    source_home = os.environ.get("NERV_HOME") or str(Path.home() / ".nerv")
+    return run(prepare(args.output), args.repeats, args.policy_dir, source_home)
 
 
 if __name__ == "__main__":

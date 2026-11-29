@@ -33,9 +33,11 @@ class _McpNode:
     log_kind = "body_call"
     what = "node"
 
-    def __init__(self, name: str, base_url: str, timeout: float = config.NODE_TIMEOUT) -> None:
+    def __init__(self, name: str, base_url: str, timeout: float = config.NODE_TIMEOUT, *,
+                 trust_key: str | None = None) -> None:
         self.name = name
-        self.key = f"{self.what}:{name}"          # trust identity; the launcher uses the same key
+        self.key = f"{self.what}:{name}"          # instance identity; the launcher uses the same key
+        self.trust_key = trust_key or self.key    # trust identity (profile+mode for managed nodes)
         self.base = base_url.rstrip("/")
         self.mcp_url = self.base + "/mcp/"
         self.timeout = timeout
@@ -59,7 +61,7 @@ class _McpNode:
         raw = self.raw_capabilities()
         if expected_hash is not None and trust.manifest_hash(trust.manifest(self.base, raw.operations, raw.guidance)) != expected_hash:
             raise ValueError("Capabilities changed — review again")
-        h = (store or trust.TrustStore()).approve(self.key, raw.operations, raw.guidance, self.name, url=self.base)
+        h = (store or trust.TrustStore()).approve(self.trust_key, raw.operations, raw.guidance, self.name, url=self.base)
         self.refresh()
         return h
 
@@ -129,7 +131,7 @@ class _McpNode:
                                  prepare_state=meta.get("prepare_state", "ready"),
                                  runtime_epoch=meta.get("epoch", ""),
                                  manifest_revision=meta.get("manifest_revision", 0))
-        self._trust = trust.TrustStore().check(self.key, tools, guidance, url=self.base)
+        self._trust = trust.TrustStore().check(self.trust_key, tools, guidance, url=self.base)
         if self._trust.allowed:
             self._caps = self._raw
         else:

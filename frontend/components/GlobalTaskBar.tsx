@@ -1,103 +1,92 @@
 "use client";
 import { useEffect, useState } from "react";
 import {
-  userApi,
-  getRobotTask,
-  getPerception,
-  runtimeOperation,
-  robotTaskOperation,
   estopSession,
+  getRobotTask,
+  isActiveTask,
   POLL_NODES_MS,
+  robotTaskOperation,
+  userApi,
+  type RobotTask,
   type SessionSummary,
-  type NodeInfo,
 } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import { taskBarSessions } from "@/lib/session-targets";
 
-export default function GlobalTaskBar({sessions, nodes, navigate, externalSessionIds = [], selectedSessionId}: {
-  sessions: SessionSummary[]; nodes: NodeInfo[]; navigate: (r: string) => void;
-  externalSessionIds?: string[]; selectedSessionId?: string | null;
-}) {
-  return <>{taskBarSessions(sessions, selectedSessionId).map(robot =>
-    <InstanceTaskBar key={robot.id} sessions={[robot]} nodes={nodes} navigate={navigate} externalSessionIds={externalSessionIds}/>
-  )}</>;
-}
-
-function InstanceTaskBar({
+/**
+ * Visual emergency-stop / background-task bar.
+ * Operator supervision heartbeat is owned unconditionally by root `useOperatorSupervision`.
+ * Never duplicates E-STOP controls for the session currently focused in the active Workbench;
+ * renders only for background/other active robots (or when the console is open) plus NERV_TRUST_ALL warning.
+ */
+export default function GlobalTaskBar({
   sessions,
-  nodes,
   navigate,
-  externalSessionIds = [],
+  focusedSessionId,
 }: {
   sessions: SessionSummary[];
-  externalSessionIds?: string[];
-  nodes: NodeInfo[];
+  navigate: (r: string) => void;
+  /** Session ID currently displayed inside the active Workbench (excluded to avoid duplicate E-STOP bars). */
+  focusedSessionId?: string | null;
+}) {
+  const { t } = useI18n();
+  const [trustAll, setTrustAll] = useState(false);
+
+  useEffect(() => {
+    userApi("config")
+      .then((v) => setTrustAll(!!v.trust_all))
+      .catch(() => {});
+  }, []);
+
+  const visibleSessions = sessions.filter(
+    (s) => s.body && s.status === "active" && (!focusedSessionId || s.id !== focusedSessionId),
+  );
+
+  if (!trustAll && visibleSessions.length === 0) return null;
+
+  return (
+    <div className="global-task-bar-stack">
+      {trustAll && (
+        <div className="global-task-bar global-task-bar-warn">
+          <span className="error-text">{t("NERV_TRUST_ALL is on — development only")}</span>
+        </div>
+      )}
+      {visibleSessions.map((robot) => (
+        <BackgroundRobotRow key={robot.id} robot={robot} navigate={navigate} />
+      ))}
+    </div>
+  );
+}
+
+function BackgroundRobotRow({
+  robot,
+  navigate,
+}: {
+  robot: SessionSummary;
   navigate: (r: string) => void;
 }) {
   const { t } = useI18n();
-  const [task, setTask] = useState<any>(null),
-    [error, setError] = useState(""),
-    [trust, setTrust] = useState(false);
-  const [manualSessions,setManualSessions] = useState<string[]>([]);
-  useEffect(()=>{const changed=(e:Event)=>{const {sessionId,manual}=(e as CustomEvent<{sessionId:string;manual:boolean}>).detail;setManualSessions(old=>manual?[...new Set([...old,sessionId])]:old.filter(id=>id!==sessionId));};window.addEventListener("nerv-manual-control",changed);return()=>window.removeEventListener("nerv-manual-control",changed);},[]);
-  const robot = sessions.find((s) => s.body && s.status === "active");
+  const [task, setTask] = useState<RobotTask | null>(null);
+  const [error, setError] = useState("");
+
   useEffect(() => {
-    userApi("config")
-      .then((v) => setTrust(v.trust_all))
-      .catch(() => {});
-  }, []);
-  useEffect(() => {
-    if (!robot) return;
-    let gone = false,
-      pending = false;
-    const tick = async () => {
-      if (pending) return;
-      pending = true;
+    let gone = false;
+    const poll = async () => {
       try {
         const result = await getRobotTask(robot.id);
-        if (!gone) setTask(result.task);
-        const modelTask =
-          result.task &&
-          ["starting", "running", "updating", "stopping"].includes(
-            result.task.status,
-          ) &&
-          result.task.scheme?.template !== "fixed_policy";
-        const node = nodes.find((n) => n.key === `body:${robot.body}`);
-        if (
-          !gone &&
-          robot.armed &&
-          (result.task?.supervisor?.kind === "operator" || (!result.task && manualSessions.includes(robot.id))) &&
-          node?.online &&
-          !modelTask &&
-          document.visibilityState === "visible"
-        ) {
-          const obs = await getPerception(robot.id);
-          if (!gone && document.visibilityState === "visible")
-            await runtimeOperation(robot.id, "operator/supervise", {
-              frame_seq: obs.state.frame_seq,
-            });
-        }
+        if (!gone) setTask(isActiveTask(result.task) ? result.task : null);
       } catch {
         if (!gone) setTask(null);
-      } finally {
-        pending = false;
       }
     };
-    tick();
-    const timer = setInterval(tick, POLL_NODES_MS);
+    poll();
+    const timer = setInterval(poll, POLL_NODES_MS);
     return () => {
       gone = true;
       clearInterval(timer);
     };
-  }, [
-    robot?.id,
-    robot?.armed,
-    externalSessionIds.join(","),
-    manualSessions.join(","),
-    nodes.some((n) => n.key === `body:${robot?.body}` && n.online),
-  ]);
+  }, [robot.id]);
+
   async function stop(emergency = false) {
-    if (!robot) return;
     try {
       const result = emergency
         ? await estopSession(robot.id)
@@ -107,42 +96,39 @@ function InstanceTaskBar({
       setError((e as Error).message);
     }
   }
-  if (!robot && !trust) return null;
+
   return (
-    <div className="global-task-bar" data-session-id={robot?.id}>
-      {trust && (
-        <span className="error-text">
-          {t("NERV_TRUST_ALL is on — development only")}
+    <div className="global-task-bar" data-session-id={robot.id}>
+      <span className="project-live-dot" aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate">
+        <strong>{robot.title || robot.robot_instance_id || robot.id}</strong>{" "}
+        <span className={`state-pill ${robot.mode === "real" ? "state-pill-real" : "state-pill-sim"}`}>
+          {robot.mode === "real" ? t("Real World") : t("Sim")}
+        </span>{" "}
+        <span className="muted">
+          {task ? `${t(task.status)} ${task.goal || ""}` : t("Robot workspace")}
         </span>
-      )}
-      {robot && (
-        <>
-          <span className="min-w-0 flex-1 truncate">
-            {robot.title || robot.robot_instance_id || robot.id} · {robot.mode === "real" ? "Real" : "Sim"} ·{" "}
-            {task ? t(task.status) : t("Robot workspace")} {task?.goal || ""}
-          </span>
-          <button
-            className="nerv-control action"
-            onClick={() => navigate(`session/${robot.id}`)}
-          >
-            {t("Return to task")}
-          </button>
-          <button
-            className="nerv-control nerv-warning action"
-            onClick={() => stop()}
-          >
-            {t("Stop task")}
-          </button>
-          <button
-            className="nerv-control nerv-danger action"
-            onClick={() => stop(true)}
-          >
-            {t("Emergency stop")}
-          </button>
-        </>
-      )}
+      </span>
+      <button
+        className="nerv-control action"
+        onClick={() => navigate(`session/${robot.id}`)}
+      >
+        {t("Return to task")}
+      </button>
+      <button
+        className="nerv-control nerv-warning action"
+        onClick={() => stop(false)}
+      >
+        {t("Stop task")}
+      </button>
+      <button
+        className="nerv-control nerv-danger action"
+        onClick={() => stop(true)}
+      >
+        {t("Emergency stop")}
+      </button>
       {error && (
-        <p className="w-full" role="status">
+        <p className="w-full text-xs error-text" role="status">
           {error}
         </p>
       )}

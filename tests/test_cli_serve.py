@@ -154,6 +154,45 @@ def test_shutdown_rejects_new_http_mutations(monkeypatch):
     stopping = threading.Event()
     stopping.set()
     monkeypatch.setattr(server, '_shutdown_requested', stopping)
-    result = TestClient(server.app).post('/api/sessions', json={})
+    result = TestClient(server.app).post('/api/projects', json={'name': 'Test', 'mode': 'sim'})
     assert result.status_code == 503
     assert result.json()['detail'] == 'NERV is shutting down'
+
+
+def test_cli_serve_updates_cors_and_port_before_server_load(monkeypatch):
+    import os
+    from nerv import config
+    monkeypatch.setattr(config, 'SERVE_PORT', 8170)
+    monkeypatch.setattr(config, 'CORS_ORIGINS', ['http://localhost:8100'])
+    monkeypatch.delenv('NERV_CORS_ORIGINS', raising=False)
+    captured = []
+    monkeypatch.setattr(serving.BrowserServer, 'run', lambda self: captured.append(self))
+    assert cli.main(['serve', '--no-browser', '--port', '8199']) == 0
+    assert config.SERVE_PORT == 8199
+    for origin in (
+        'http://localhost:8199', 'http://127.0.0.1:8199',
+        'http://localhost:8170', 'http://127.0.0.1:8170',
+        'http://localhost:8100', 'http://127.0.0.1:8100',
+    ):
+        assert origin in config.CORS_ORIGINS
+        assert origin in os.environ['NERV_CORS_ORIGINS'].split(',')
+
+
+def test_api_status_reports_release_and_dev_modes(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from nerv.platform import server
+    client = TestClient(server.app)
+    monkeypatch.delenv('NERV_DEV_MODE', raising=False)
+    assert client.get('/api/status').json()['mode'] == 'release'
+    monkeypatch.setenv('NERV_DEV_MODE', '1')
+    assert client.get('/api/status').json()['mode'] == 'dev'
+
+
+def test_cli_preview_subcommand_removed_and_mcp_channel_compat(capsys):
+    with pytest.raises(SystemExit) as exc:
+        cli.main(['preview'])
+    assert exc.value.code == 2
+    assert capsys.readouterr().err
+    rc = cli.main(['mcp', '--channel', 'preview'])
+    assert rc == 1
+    assert 'preview channel was removed' in capsys.readouterr().err

@@ -2,10 +2,16 @@
 from __future__ import annotations
 
 import base64
+from contextlib import asynccontextmanager
+import inspect
 import json
 import os
+import re
+import sys
 import threading
-from typing import Optional
+import time
+from pathlib import Path
+from typing import Any, Optional
 
 import httpx
 
@@ -15,11 +21,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, Response, StreamingResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.routing import Match, Mount
 
 from .. import __version__, config, paths
 from . import trust
 from . import explore
-from .hub import Nerv
+from .hub import Nerv, resolve_world_spec
 from .session import log as slog
 from .storage_api import router as storage_router
 from .project_api import router as project_router
@@ -31,7 +38,54 @@ def list_brains():
 nerv = Nerv()
 
 _shutdown_requested = threading.Event()
-app = FastAPI(title="NERV", version=__version__)
+
+
+def _shutdown() -> None:
+    from .setup_preview import preview
+    preview.close()
+    from .setup_checks import checks
+    checks.close()
+    nerv.shutdown()
+    from . import mcp_bridge
+    mcp_bridge.shutdown()
+
+
+@asynccontextmanager
+async def _lifespan(fastapi_app: FastAPI):
+    dev_receipt = None
+    if (os.environ.get("NERV_DEV_MODE") == "1"
+            and config.SERVE_PORT > 0
+            and not getattr(fastapi_app.state, "agent_host_instance", None)):
+        from .mcp_host import publish_host
+        Path(paths.NERV_HOME).mkdir(parents=True, exist_ok=True)
+        dev_receipt = publish_host(paths.NERV_HOME, config.SERVE_HOST, config.SERVE_PORT)
+        if dev_receipt:
+            fastapi_app.state.agent_host_instance = dev_receipt["instance_id"]
+    for handler in list(fastapi_app.router.on_startup):
+        outcome = handler()
+        if inspect.isawaitable(outcome):
+            await outcome
+    try:
+        yield
+    finally:
+        for handler in list(fastapi_app.router.on_shutdown):
+            outcome = handler()
+            if inspect.isawaitable(outcome):
+                await outcome
+        _shutdown()
+        if dev_receipt:
+            receipt_path = Path(paths.NERV_HOME) / "agent-host.json"
+            if receipt_path.exists():
+                try:
+                    current = json.loads(receipt_path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    current = {}
+                if current.get("instance_id") == dev_receipt["instance_id"]:
+                    from ..install_system import atomic_json
+                    atomic_json(receipt_path, {**current, "stopped": True})
+
+
+app = FastAPI(title="NERV", version=__version__, lifespan=_lifespan)
 app.include_router(storage_router)
 app.include_router(project_router(lambda: nerv))
 app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"])
@@ -70,38 +124,9 @@ def request_shutdown():
     stop_installers()
 
 
-@app.on_event("shutdown")
-def _shutdown() -> None:
-    from .setup_preview import preview
-    preview.close()
-    from .setup_checks import checks
-    checks.close()
-    nerv.shutdown()
-
-
-class NewSessionIn(BaseModel):
-    brain: Optional[str] = None
-    body: Optional[str] = None
-    world: Optional[str] = None
-    sensors: list[str] = []
-    agent_tools: Optional[list[str]] = None
-    mode: str = "sim"
-    world_configuration: dict = {}
-
-
-class ChatIn(BaseModel):
-    session: str
-    text: str
-
-
 class TaskOperationIn(BaseModel):
     operation: str
     arguments: dict = {}
-
-
-class TaskModelIn(BaseModel):
-    model: str
-    effort: str | None = None
 
 
 class ArmIn(BaseModel):
@@ -111,10 +136,6 @@ class ArmIn(BaseModel):
 class TeleopIn(BaseModel):
     name: str
     arguments: dict = {}
-
-
-class BrainIn(BaseModel):
-    brain: str
 
 
 class ConfigIn(BaseModel):
@@ -130,11 +151,6 @@ class StopSimulationIn(BaseModel):
 
 def _default_brain() -> str:
     return "operator"
-
-
-def _models_idle():
-    if nerv._runs or any((c.post("/executions/status") or {}).get("running") for c in nerv._bodies.values()):
-        raise HTTPException(409, "Finish the active task before changing model configuration")
 
 
 @app.get("/api/runtime/installations")
@@ -172,6 +188,57 @@ def save_system_settings(payload: dict):
 def reset_system_settings():
     from ..install_system import DEFAULTS
     return save_system_settings(DEFAULTS)
+
+
+def _live_world_urls() -> list[str]:
+    urls: list[str] = []
+    for handle in nerv.launcher.list():
+        if handle.get("kind") == "world" and handle.get("url"):
+            urls.append(str(handle["url"]).rstrip("/"))
+    return urls
+
+
+@app.get('/api/rendering/settings')
+def get_rendering_settings(refresh: bool = False):
+    from .. import rendering_prefs
+    return rendering_prefs.describe(
+        paths.NERV_HOME,
+        refresh=refresh,
+        running_worlds=len(_live_world_urls()),
+    )
+
+
+@app.put('/api/rendering/settings')
+@app.post('/api/rendering/settings')
+def update_rendering_settings(payload: dict):
+    import httpx
+    from .. import rendering_prefs
+
+    previous = rendering_prefs.load_settings(paths.NERV_HOME)
+    try:
+        saved = rendering_prefs.save_settings(paths.NERV_HOME, payload or {})
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
+
+    live_urls = _live_world_urls()
+    applied_live = 0
+    if "quality" in (payload or {}):
+        for wurl in live_urls:
+            try:
+                resp = httpx.post(
+                    f"{wurl}/operator/view",
+                    json={"quality": saved["quality"]},
+                    timeout=1.5,
+                )
+                if resp.status_code == 200:
+                    applied_live += 1
+            except Exception:
+                pass
+
+    desc = rendering_prefs.describe(paths.NERV_HOME, running_worlds=len(live_urls))
+    desc["restart_required"] = bool(live_urls) and (saved["mode"] != previous["mode"])
+    desc["applied_live"] = applied_live
+    return desc
 
 
 @app.get('/api/modules/{module}/plan')
@@ -216,6 +283,26 @@ def modules_catalog():
     except (ValueError, OSError):
         raise HTTPException(503, "Component catalogue unavailable. Restore the release bundle "
                             "for this NERV installation, then retry.") from None
+
+
+_reloaded_module_jobs: set[str] = set()
+
+
+@app.get("/api/modules/jobs/{job_id}")
+def module_job_status(job_id: str):
+    from .module_jobs import job_status
+    try:
+        job = job_status(job_id)
+    except ValueError as error:
+        raise HTTPException(404, str(error)) from None
+    if job.get("state") == "complete" and job_id not in _reloaded_module_jobs:
+        with nerv._node_lock:
+            if job_id not in _reloaded_module_jobs and not nerv._bound_runtime:
+                from .registry import Registry
+                nerv.registry = Registry()
+                nerv.launcher.registry = nerv.registry
+                _reloaded_module_jobs.add(job_id)
+    return job
 
 
 @app.get("/api/modules/jobs/{job_id}/log")
@@ -289,12 +376,67 @@ def manage_runtime(body: RuntimeManagementIn, request: Request):
             raise HTTPException(400, str(error))
 
 
-def _setup_installation(provider):
-    from .runtime_management import installations
-    value = next((item for item in installations() if item["provider"] == provider), None)
+def _host_provider_installation(product: str, bound_python: str | None = None) -> dict | None:
+    """Resolve a host-installed or registry-declared runtime provider without requiring a runtimes/*.json entry."""
+    matching_real = None
+    matching_sibling = None
+    for body in nerv.registry.bodies.values():
+        real_bus = body.buses.get("real")
+        if real_bus and real_bus.provider == product and matching_real is None:
+            matching_real = real_bus
+        for mode_name, bus in body.buses.items():
+            if mode_name != "real" and bus.provider == product and bus.python and Path(bus.python).is_file():
+                matching_sibling = bus
+                break
+    matching_bus = matching_real or matching_sibling
+    host_registered = False
+    try:
+        from nerv_runtime_sdk.worker import providers
+        host_registered = product in providers()
+    except Exception:
+        host_registered = False
+    if not host_registered and matching_bus is None:
+        return None
+    py = ""
+    if bound_python and Path(bound_python).is_file():
+        py = bound_python
+    elif matching_real and matching_real.python and Path(matching_real.python).is_file():
+        py = matching_real.python
+    elif matching_sibling and matching_sibling.python and Path(matching_sibling.python).is_file():
+        py = matching_sibling.python
+    elif host_registered and Path(sys.executable).is_file():
+        py = sys.executable
+    if not py:
+        return None
+    env_source = matching_real if (matching_real and matching_real.env) else matching_sibling
+    return {
+        "product": product,
+        "provider": product,
+        "python": py,
+        "host_installed": True,
+        "env": dict(env_source.env) if env_source and env_source.env else {},
+    }
+
+
+def _setup_installation(product, bound_python=None):
+    from .runtime_management import installed_products, resolve_provider
+    from .module_jobs import _needs_repair
+    available = installed_products()
+    value = resolve_provider(product, bound_python=bound_python, available=available)
+    if _needs_repair(value["product"] if value else product, available):
+        raise HTTPException(409, "Repair the selected runtime before setup")
+    if not value:
+        value = _host_provider_installation(product, bound_python)
     if not value:
         raise HTTPException(409, "Install the device runtime first")
     return value
+
+
+@app.post("/api/operator/transcription")
+async def operator_transcription(request: Request):
+    """Only transcribe the bounded, operator-recorded clip. No execution authority."""
+    from .speech import transcribe_request
+    return await transcribe_request(request)
 
 
 @app.post("/api/operator/directories")
@@ -340,33 +482,139 @@ def setup_check_job(identifier: str, operation: str):
 
 @app.post("/api/setup/{provider}/{operation}")
 def adapter_setup(provider: str, operation: str, payload: dict):
-    installation = _setup_installation(provider)
+    bound = None
+    if operation in ("acceptance", "discover") and payload.get("robot"):
+        robot = nerv.registry.bodies.get(payload["robot"])
+        bound = robot.buses.get("real") if robot else None
+        if not bound:
+            raise HTTPException(409, "Select a robot with a registered real runtime")
+    installation = _setup_installation(provider, (bound.python or None) if bound else None)
     if operation == "acceptance":
         if payload.get("accepted") is not True:
             raise HTTPException(400, "Explicit supervised acceptance is required")
         body = nerv.registry.bodies.get(payload.get("robot"))
-        if not body or "real" not in body.buses or body.buses["real"].provider != provider:
+        if not body or "real" not in body.buses or body.buses["real"].provider != installation["provider"]:
             raise HTTPException(400, "Select a device registered by this provider")
-        nerv.launcher.supervised_acceptance = {(body.name, "real")}
+        declared_py = body.buses["real"].python
+        allowed_pythons = (
+            {declared_py}
+            if declared_py
+            else {
+                sys.executable,
+                *(
+                    bus.python
+                    for bus in body.buses.values()
+                    if bus.provider == installation["provider"] and bus.python
+                ),
+            }
+        )
+        if installation["python"] not in allowed_pythons:
+            raise HTTPException(400, "Select a device registered by this provider")
+        accepted = set(getattr(nerv.launcher, "supervised_acceptance", set()))
+        accepted.add((body.name, "real"))
+        nerv.launcher.supervised_acceptance = accepted
         return {"ok": True, "verified": False}
-    if operation not in ("environment", "prerequisite_status", "scheme_options", "discover", "calibrations", "validate_calibration", "configure_standard", "policies", "import", "inspect", "check"):
-        raise HTTPException(404, "Unknown setup operation")
     from .runtime_management import manage
+    core_ops = (
+        "environment", "prerequisite_status", "scheme_options", "discover",
+        "calibrations", "validate_calibration", "configure_standard",
+        "policies", "import", "inspect", "check", "probe_topics", "configure_device",
+    )
+    extra_env = installation.get("env") or None
+
+    def _call_manage(op_name: str, op_payload: dict):
+        if extra_env:
+            return manage(installation["python"], installation["provider"], op_name, op_payload, extra_env=extra_env)
+        return manage(installation["python"], installation["provider"], op_name, op_payload)
+
+    if operation not in core_ops:
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", operation):
+            raise HTTPException(404, "Unknown setup operation")
+        try:
+            descriptor = _call_manage("describe", {})
+            declared_ops = descriptor.get("operations") if isinstance(descriptor, dict) else None
+        except Exception:
+            declared_ops = None
+        if not isinstance(declared_ops, list) or operation not in declared_ops:
+            raise HTTPException(404, "Unknown setup operation")
+    is_mutating = operation in ("configure_standard", "import") or operation.startswith("configure_")
     with nerv._node_lock:
         from .setup_checks import checks
         if checks.active() and operation != "prerequisite_status":
             raise HTTPException(409, "Wait for or cancel the device check")
-        if operation in ("configure_standard", "import") and nerv._bound_runtime:
+        if is_mutating and nerv._bound_runtime:
             raise HTTPException(409, "Close the robot instance before changing its configuration")
         try:
-            result = manage(installation["python"], installation["provider"], operation, payload)
-            if operation in ("configure_standard", "import"):
+            result = _call_manage(operation, payload)
+            if is_mutating:
                 from .registry import Registry
                 nerv.registry = Registry()
                 nerv.launcher.registry = nerv.registry
             return result
         except Exception as error:
             raise HTTPException(400, str(error))
+
+
+def _motion_policy_python(target_robot: str, family: str | None = None) -> str:
+    """Resolve the simulation/ONNX interpreter for checking or installing motion policies."""
+    from .runtime_management import resolve_capability
+    matching_bodies = [
+        body for body in nerv.registry.bodies.values()
+        if body.policy_robot == target_robot
+        and (family is None or body.family == family)
+        and "sim" in body.buses
+        and body.buses["sim"].enabled
+    ]
+    if not matching_bodies:
+        raise ValueError("Install a compatible simulation component before checking this policy")
+    explicit_py = {body.buses["sim"].python for body in matching_bodies if body.buses["sim"].python}
+    if len(explicit_py) == 1:
+        return explicit_py.pop()
+    if len(explicit_py) > 1:
+        raise ValueError("Install a compatible simulation component before checking this policy")
+    cap = resolve_capability("policy:onnx-motion")
+    if cap is not None:
+        return cap["python"]
+    import importlib.util
+    if importlib.util.find_spec("onnxruntime") is not None:
+        return sys.executable
+    raise ValueError("Install a compatible simulation component before checking this policy")
+
+
+@app.post("/api/motion-policies/install-official")
+def motion_policy_install_official(payload: dict):
+    from .. import installation, policy_catalog
+    from .module_jobs import start_official_motion_policy
+    if not isinstance(payload, dict):
+        raise HTTPException(400, "Invalid motion policy request")
+    allowed = {"id", "conditions"}
+    if set(payload) - allowed or not isinstance(payload.get("id"), str) or not payload["id"].strip():
+        raise HTTPException(400, "Provide an official policy id")
+    if "conditions" in payload and not isinstance(payload["conditions"], str):
+        raise HTTPException(400, "Invalid motion policy request")
+    with nerv._node_lock:
+        if nerv._bound_runtime:
+            raise HTTPException(409, "Close the robot instance before changing its policies")
+        try:
+            manifest, _ = installation.read_manifest()
+            catalog_entries = policy_catalog.entries(manifest)
+            entry = next(
+                (item for item in catalog_entries if item.get("id") == payload["id"] and item.get("format") == "onnx-motion"),
+                None,
+            )
+            if entry is None:
+                raise HTTPException(404, f"Official motion policy not found: {payload['id']}")
+            check_python = _motion_policy_python(entry.get("robot", ""))
+            return start_official_motion_policy(
+                entry,
+                check_python=check_python,
+                conditions=payload.get("conditions", ""),
+                manifest=manifest,
+            )
+        except HTTPException:
+            raise
+        except (OSError, ValueError, KeyError) as error:
+            raise HTTPException(409, str(error)) from error
 
 
 @app.post('/api/motion-policies/{operation}')
@@ -385,12 +633,7 @@ def motion_policy_operation(operation: str, payload: dict):
             python = ''
             if operation == 'check':
                 record = inspect(paths.NERV_HOME, payload['id'], payload.get('revision'))
-                choices = {body.buses['sim'].python for body in nerv.registry.bodies.values()
-                           if body.policy_robot == record['robot'] and body.family == record['family']
-                           and 'sim' in body.buses and body.buses['sim'].enabled and body.buses['sim'].python}
-                if len(choices) != 1:
-                    raise ValueError('Install a compatible simulation component before checking this policy')
-                python = choices.pop()
+                python = _motion_policy_python(record['robot'], record['family'])
             result = manage(paths.NERV_HOME, operation, payload, python)
             if operation in ('import', 'check', 'select'):
                 from .registry import Registry
@@ -415,63 +658,13 @@ def setup_camera(provider: str, operation: str, payload: dict):
         try:
             from .runtime_management import manage
             installation = _setup_installation(provider)
-            descriptor = manage(installation["python"], provider, "describe", {})
+            descriptor = manage(installation["python"], installation["provider"], "describe", {})
             module = descriptor.get("camera_preview_module")
             if not module:
                 raise ValueError("This adapter does not provide camera setup")
             return preview.request(installation["python"], operation, payload.get("cameras"), module=module)
         except Exception as error:
             raise HTTPException(400, str(error))
-
-
-@app.get("/api/vlm")
-def vlm_models():
-    raise HTTPException(410, "Internal model services were retired; configure your external Agent")
-
-
-@app.put("/api/vlm/{model_id}")
-def vlm_save(model_id: str, model: dict):
-    raise HTTPException(410, "Internal model services were retired; configure your external Agent")
-
-
-class CredentialIn(BaseModel):
-    value: str | None = None
-
-
-@app.put("/api/credentials/{reference}")
-def credential_save(reference: str, payload: CredentialIn):
-    raise HTTPException(410, "Internal model services were retired; configure your external Agent")
-
-
-@app.post("/api/vlm/{model_id}/configure")
-async def vlm_configure(model_id: str, payload: CredentialIn, request: Request):
-    raise HTTPException(410, "Internal model services were retired; configure your external Agent")
-
-
-class SelectionIn(BaseModel):
-    effort: str | None = None
-
-
-@app.post("/api/vlm/{model_id}/select")
-def vlm_select(model_id: str, payload: SelectionIn):
-    raise HTTPException(410, "Internal model services were retired; configure your external Agent")
-
-
-class PhysicalAcceptanceIn(BaseModel):
-    binding_signature: str
-    signature: str
-    status: str
-    evidence: str
-
-
-@app.post("/api/vlm/{model_id}/acceptance")
-def vlm_acceptance(model_id: str, payload: PhysicalAcceptanceIn):
-    raise HTTPException(410, "Internal model services were retired; configure your external Agent")
-
-
-@app.post("/api/vlm/{model_id}/validate")
-def vlm_validate(model_id: str):
-    raise HTTPException(410, "Internal model services were retired; configure your external Agent")
 
 
 @app.post("/api/sessions/{sid}/runtime/{operation:path}")
@@ -523,7 +716,33 @@ def runtime_status(sid: str):
     return status
 
 
-# ---- registry / brains ---------------------------------------------------------------------
+# ---- registry ------------------------------------------------------------------------------
+def _official_policy_ids() -> list[str]:
+    from .. import installation, policy_catalog
+    candidates: list[dict] = []
+    try:
+        manifest, _ = installation.read_manifest()
+        candidates.append(manifest)
+    except (OSError, ValueError):
+        pass
+    catalog_file = Path(paths.REGISTRY_ROOT) / "release" / "policy-catalog.json"
+    if catalog_file.is_file():
+        try:
+            candidates.append({"policy_catalog": json.loads(catalog_file.read_text(encoding="utf-8"))})
+        except (OSError, ValueError):
+            pass
+    ids: list[str] = []
+    for doc in candidates:
+        try:
+            for item in policy_catalog.entries(doc):
+                pid = item.get("id")
+                if pid and pid not in ids:
+                    ids.append(pid)
+        except ValueError:
+            continue
+    return ids
+
+
 @app.get("/api/registry")
 def registry() -> dict:
     if not nerv._bound_runtime:
@@ -533,12 +752,8 @@ def registry() -> dict:
     out = nerv.registry.summary()
     out["brains"] = list_brains()
     out["default_brain"] = _default_brain()
+    out["official_policies"] = _official_policy_ids()
     return out
-
-
-@app.get("/api/brains")
-def brains() -> list:
-    return list_brains()
 
 
 @app.get("/api/worlds/{world}/explore")
@@ -565,9 +780,17 @@ def world_explore_asset(world: str, filename: str):
         raise HTTPException(409, str(error))
 
 
-@app.get("/api/check")
-def check(brain: str = Query(...)) -> dict:
-    raise HTTPException(410, "Internal model services were retired; configure your external Agent")
+@app.get("/api/worlds/{world}/media/{filename:path}")
+def world_media_asset(world: str, filename: str):
+    from ..world_packs import resolve_media_file
+    try:
+        spec = nerv.registry.world(world)
+        path, media_type = resolve_media_file(spec, filename)
+        return FileResponse(path, media_type=media_type, headers={"Cache-Control": "public, max-age=3600"})
+    except (KeyError, FileNotFoundError) as error:
+        raise HTTPException(404, str(error))
+    except ValueError as error:
+        raise HTTPException(400, str(error))
 
 
 # ---- nodes (control plane) ----------------------------------------------------------------
@@ -577,7 +800,7 @@ def nodes() -> list:
     for h in nerv.launcher.list():
         c = nerv.node_client(h["key"])
         item = dict(h)
-        world = nerv.registry.worlds.get(h["meta"].get("world", ""))
+        world = resolve_world_spec(nerv, h["meta"].get("world", ""))
         item["local_simulation"] = bool(h["kind"] == "body" and not h["attached"] and world and world.kind == "sim")
         if c is not None:
             item["online"] = c.online()
@@ -684,11 +907,6 @@ def node_status(key: str) -> dict:
 
 
 # ---- sessions -------------------------------------------------------------------------------
-@app.post("/api/sessions")
-def new_session(inp: NewSessionIn) -> dict:
-    raise HTTPException(410, "Create a Project and start a Run. Ordinary chat sessions were removed in 0.9.0.")
-
-
 @app.get("/api/sessions")
 def list_sessions() -> list:
     return nerv.store.list()
@@ -833,11 +1051,6 @@ def robot_events(sid: str, request: Request, after: int = Query(0, ge=0)):
                              headers={"Cache-Control": "no-cache"})
 
 
-@app.post("/api/sessions/{sid}/task-model")
-def task_model(sid: str, inp: TaskModelIn):
-    raise HTTPException(409, "Select a decision model in a control scheme")
-
-
 @app.post("/api/sessions/{sid}/estop")
 def estop_session(sid: str) -> dict:
     """Emergency stop that keeps the pose: the body latches its joints and stops thinking. Not a power cut."""
@@ -905,11 +1118,6 @@ def scene_test_operation(sid: str, operation: str, payload: dict):
         raise HTTPException(503, "The world is unavailable")
 
 
-@app.post("/api/sessions/{sid}/brain")
-def set_brain(sid: str, inp: BrainIn) -> dict:
-    raise HTTPException(410, "Internal model services were retired; configure your external Agent")
-
-
 @app.post("/api/sessions/{sid}/arm")
 def arm(sid: str, inp: ArmIn) -> dict:
     if not nerv.store.exists(sid):
@@ -947,30 +1155,51 @@ def teleop(sid: str, inp: TeleopIn) -> StreamingResponse:
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-def _chat_ready(sid):
-    raise HTTPException(410, "Internal model services were retired; configure your external Agent")
+_PERCEIVE_CACHE_TTL_S = 1.5
+_perceive_cache_lock = threading.Lock()
+_perceive_cache: dict[str, tuple[float, Any]] = {}
+_perceive_session_locks: dict[str, threading.Lock] = {}
 
 
-# ---- chat ------------------------------------------------------------------------------------
-@app.post("/api/chat")
-def chat(inp: ChatIn) -> dict:
-    raise HTTPException(410, "Built-in chat was removed. Open a Project and connect your Agent through MCP.")
-
-
-@app.post("/api/chat/stream")
-def chat_stream(inp: ChatIn):
-    raise HTTPException(410, "Built-in chat was removed. Open a Project and connect your Agent through MCP.")
+def _perceive_session_lock(sid: str) -> threading.Lock:
+    with _perceive_cache_lock:
+        lock = _perceive_session_locks.get(sid)
+        if lock is None:
+            lock = threading.Lock()
+            _perceive_session_locks[sid] = lock
+        return lock
 
 
 @app.get("/api/perceive")
-def perceive(session: str = Query(...)) -> dict:
+def perceive(
+    session: str = Query(...),
+    images: bool = Query(True),
+    fresh: bool = Query(False),
+) -> dict:
     if not nerv.store.exists(session):
         raise HTTPException(404, "no such session")
-    obs = nerv.perceive(session)
+    lock = _perceive_session_lock(session)
+    with lock:
+        now = time.monotonic()
+        cached = None if fresh else _perceive_cache.get(session)
+        if cached is not None and (now - cached[0]) <= _PERCEIVE_CACHE_TTL_S:
+            obs = cached[1]
+        else:
+            obs = nerv.perceive(session)
+            if obs is not None:
+                _perceive_cache[session] = (time.monotonic(), obs)
+            else:
+                _perceive_cache.pop(session, None)
     if obs is None:
         return {"images": [], "state": {}}
-    return {"state": obs.state,
-            "images": [{"name": i["name"], "b64": base64.b64encode(i["png"]).decode()} for i in obs.images]}
+    return {
+        "state": obs.state,
+        "images": (
+            [{"name": i["name"], "b64": base64.b64encode(i["png"]).decode()} for i in obs.images]
+            if images
+            else []
+        ),
+    }
 
 
 @app.get("/api/imgfile")
@@ -985,7 +1214,13 @@ def imgfile(ref: str = Query(...)) -> FileResponse:
 # ---- status / config / signals ------------------------------------------------------------
 @app.get("/api/status")
 def status() -> dict:
-    return {"version": __version__, "nodes": len(nerv.launcher.nodes), "data_root": paths.DATA_ROOT}
+    from .mcp_host import current_mode
+    return {
+        "version": __version__,
+        "mode": current_mode(),
+        "nodes": len(nerv.launcher.nodes),
+        "data_root": paths.DATA_ROOT,
+    }
 
 
 
@@ -1052,9 +1287,31 @@ def robot_image_reset():
     return reset_image()
 
 
-@app.post("/api/operator/workspace")
-def operator_workspace(inp: NewSessionIn):
-    raise HTTPException(410, "Open a Project for device and fixed-policy operations; no chat model is required.")
+@app.get("/api/robots/{body}/device")
+def robot_device_get(body: str):
+    if body not in nerv.registry.bodies:
+        raise HTTPException(404, "Unknown robot profile")
+    from .robot_profile import read_device
+    try:
+        return read_device(body)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
+
+
+@app.patch("/api/robots/{body}/device")
+def robot_device_patch(body: str, request: Request, payload: dict):
+    if request.headers.get("authorization"):
+        raise HTTPException(403, "Use the NERV operator interface")
+    if body not in nerv.registry.bodies:
+        raise HTTPException(404, "Unknown robot profile")
+    with nerv._node_lock:
+        if nerv._bound_runtime:
+            raise HTTPException(409, "Close the robot instance before changing its device configuration")
+        from .robot_profile import update_device
+        try:
+            return update_device(body, payload)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from None
 
 
 @app.get("/api/config")
@@ -1086,10 +1343,58 @@ def session_logs(session: str = "", limit: int = 300) -> dict:
     return {"sessions": slog.sessions(), "entries": slog.recent(limit=limit, session=session)}
 
 
+class UiFocusIn(BaseModel):
+    route: str
+    source: str = "agent"
+
+
+@app.get("/llms.txt")
+def llms_txt(request: Request) -> Response:
+    from .ai_guide import render_llms_txt
+    text = render_llms_txt(nerv, str(request.base_url).rstrip("/"))
+    return Response(text, media_type="text/plain; charset=utf-8")
+
+
+@app.get("/api/ai/manifest")
+def ai_manifest(request: Request) -> dict:
+    from .ai_guide import build_manifest
+    return build_manifest(nerv, str(request.base_url).rstrip("/"))
+
+
+@app.get("/api/ui/focus")
+def ui_focus_get() -> dict:
+    from .ai_guide import ui_focus
+    return ui_focus.get()
+
+
+@app.post("/api/ui/focus")
+def ui_focus_set(body: UiFocusIn, request: Request) -> dict:
+    if request.headers.get("authorization"):
+        raise HTTPException(403, "UI focus uses local workspace access")
+    from .ai_guide import ui_focus
+    try:
+        return ui_focus.set(body.route, source=body.source)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
+
+
 # ---- static web app (frontend/out) -------------------------------------------------------
+
+
+class _WebMount(Mount):
+    """Serve static UI files at / without shadowing /api/* 404/405 routing semantics."""
+
+    def matches(self, scope):
+        if scope.get("type") in {"http", "websocket"}:
+            path = scope.get("path", "")
+            if path == "/api" or path.startswith("/api/"):
+                return Match.NONE, {}
+        return super().matches(scope)
+
+
 _WEB = paths.WEB_ROOT
 if os.path.isdir(_WEB):
-    app.mount("/", StaticFiles(directory=_WEB, html=True), name="web")
+    app.router.routes.append(_WebMount("/", app=StaticFiles(directory=_WEB, html=True), name="web"))
 else:
     @app.get("/")
     def home() -> Response:

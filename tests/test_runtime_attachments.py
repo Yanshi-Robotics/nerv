@@ -2,11 +2,13 @@
 from types import SimpleNamespace
 from unittest.mock import Mock
 import pytest
-from test_project_mcp_integration import integrated  # noqa: F401
+from test_project_mcp_integration import integrated as _integrated_fixture
 from nerv.brain_core.core import BrainCore
 
+integrated = _integrated_fixture
 
-def test_two_device_attachments_and_run_end_leave_peer_and_world_alive(integrated, monkeypatch):
+
+def test_two_device_attachments_and_run_end_leave_peer_and_world_alive(integrated, monkeypatch):  # noqa: F811
     f = integrated
     core = BrainCore(f.hub, f.projects, f.gw.root)
     devices = {}
@@ -18,12 +20,15 @@ def test_two_device_attachments_and_run_end_leave_peer_and_world_alive(integrate
     f.hub.registry.bodies.update(profiles)
     original_body = f.hub.registry.body
     f.hub.registry.body = lambda name:profiles.get(name) or original_body(name)
-    def ensure(profile, mode):
+    def ensure(profile, mode, robot_profile=None):
         assert mode == 'real'
+        assert robot_profile in profiles
         device = dict(ready=False, closed=False, epoch=profile.name + '-epoch', completed=0)
         def post(path, payload):
-            if path == '/prepare': device['ready'] = True
-            if path == '/device/close': device['closed'] = True
+            if path == '/prepare':
+                device['ready'] = True
+            if path == '/device/close':
+                device['closed'] = True
             return {'ok':True}
         device['client'] = SimpleNamespace(post=post, health=lambda:{'epoch':device['epoch']})
         devices[profile.name] = device
@@ -57,7 +62,7 @@ def test_two_device_attachments_and_run_end_leave_peer_and_world_alive(integrate
         core.shutdown()
 
 
-def test_device_attachment_requires_operator_and_rejects_duplicate_profile(integrated, monkeypatch):
+def test_device_attachment_requires_operator_and_rejects_duplicate_profile(integrated, monkeypatch):  # noqa: F811
     f = integrated
     core = BrainCore(f.hub, f.projects, f.gw.root)
     try:
@@ -66,15 +71,18 @@ def test_device_attachment_requires_operator_and_rejects_duplicate_profile(integ
         f.hub.registry.body=lambda name:profile
         first=f.projects.store.create(dict(name='First',mode='real',robot=profile.name))
         second=f.projects.store.create(dict(name='Duplicate',mode='real',robot=profile.name))
-        with pytest.raises(PermissionError):core.attachments.connect(first['id'])
+        with pytest.raises(PermissionError):
+            core.attachments.connect(first['id'])
         assert not f.launcher.ensure_runtime.called
         core.attachments.connect(first['id'],operator=True)
-        with pytest.raises(ValueError,match='already attached'):core.attachments.connect(second['id'],operator=True)
+        with pytest.raises(ValueError,match='already attached'):
+            core.attachments.connect(second['id'],operator=True)
         assert f.launcher.ensure_runtime.call_count==1
-    finally:core.shutdown()
+    finally:
+        core.shutdown()
 
 
-def test_failed_preparation_requires_confirmed_close_before_reconnect(integrated):
+def test_failed_preparation_requires_confirmed_close_before_reconnect(integrated):  # noqa: F811
     f = integrated
     core = BrainCore(f.hub, f.projects, f.gw.root)
     try:

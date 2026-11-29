@@ -140,15 +140,15 @@ def test_binding_is_operator_owned_and_cannot_cross_projects(integrated):  # noq
         core.shutdown()
 
 
-def test_internal_provider_endpoints_are_tombstones(tmp_path, monkeypatch):
+def test_internal_provider_endpoints_are_removed(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     from nerv.platform import server
     client = TestClient(server.app)
     for url, payload in [('/api/vlm/model', {}), ('/api/credentials/key', {'value': 'private-test'})]:
         response = client.put(url, json=payload)
-        assert response.status_code == 410
+        assert response.status_code == 404
         assert 'private-test' not in response.text
-    assert client.get('/api/brains').json() == []
+    assert client.get('/api/brains').status_code == 404
 
 
 @pytest.mark.parametrize('world_state,robot_state', [('failed','ready'),('stopped','ready'),

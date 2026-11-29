@@ -101,26 +101,6 @@ def test_fixed_policy_does_not_create_model_and_outcome_stays_unknown(tmp_path, 
             hub.tasks.select_scheme(session.id, scheme.id)
 
 
-def test_agent_cannot_enumerate_or_invoke_motion(tmp_path, monkeypatch):
-    import threading
-    from nerv.platform.hub import Nerv
-    from nerv.platform.session import SessionStore
-    RoleTurn = pytest.importorskip("nerv.platform.role_turn", reason="nerv.platform.role_turn is retired from packaged distributions").RoleTurn
-    from nerv.nerve.body import Capabilities, ToolSpec
-    from nerv.nerve.brain import CallTool
-    hub = Nerv(store=SessionStore(str(tmp_path)))
-    session, _ = hub.store.new("fixture", "fixture", None)
-    session.mode = "real"
-    robot = SimpleNamespace(capabilities=lambda: Capabilities("fixture", "3", robot_actions=[
-        ToolSpec("move", "move", {"type": "object"}, "primitive"),
-        ToolSpec("read", "read", {"type": "object"}, "read")]))
-    monkeypatch.setattr(hub, "body_client", lambda _: robot)
-    turn = RoleTurn(hub, session, None, lambda _: None, threading.Event())
-    turn.tools()
-    assert not any(cap.name == "move" for cap in turn.catalog._entries.values())
-    assert not turn.call_tool(CallTool("1", "move", {})).ok
-
-
 def test_stop_does_not_deadlock_dispatch_and_rejects_new_claim():
     import threading
     node, client = node_fixture()

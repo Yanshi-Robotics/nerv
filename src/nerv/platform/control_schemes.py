@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import tempfile
 import uuid
 from pathlib import Path
@@ -120,3 +121,178 @@ def resolve(hub, session, scheme):
             manifest = json.loads(Path(skill["manifest"]).read_text(encoding="utf-8"))
             fingerprints[action] = manifest.get("sha256", {})
     return {**scheme.model_dump(), "structure": scheme.structure(), "policy_fingerprints": fingerprints}
+
+
+def _normalize_actions(items) -> list[dict]:
+    normalized: list[dict] = []
+    seen: set[str] = set()
+    for item in items or []:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "").strip()
+        kind = str(item.get("kind") or "").strip()
+        if not name or kind not in ("primitive", "skill") or name in seen:
+            continue
+        seen.add(name)
+        entry = {
+            "name": name,
+            "kind": kind,
+            "description": str(item.get("description") or ""),
+        }
+        if isinstance(item.get("parameters"), dict):
+            entry["parameters"] = item["parameters"]
+        normalized.append(entry)
+    return normalized
+
+
+def _live_trusted_actions(hub, body_name: str, mode: str) -> list[dict]:
+    launcher = getattr(hub, "launcher", None)
+    if launcher is None:
+        return []
+    for handle in list(getattr(launcher, "nodes", {}).values()):
+        if handle.kind != "body" or not handle.alive():
+            continue
+        handle_body = handle.name.removeprefix("body:")
+        profile = handle.meta.get("robot_profile") or handle_body
+        handle_mode = handle.meta.get("mode") or ""
+        if profile != body_name:
+            continue
+        if handle_mode and handle_mode != mode:
+            continue
+        client = hub.body_client(handle_body)
+        if client is None:
+            continue
+        try:
+            decision = client.trust_decision()
+            if getattr(decision, "state", "") != "trusted":
+                continue
+            caps = client.capabilities()
+            ops = [
+                {
+                    "name": op.name,
+                    "kind": op.kind,
+                    "description": op.description,
+                    "parameters": op.parameters,
+                }
+                for op in caps.operations
+                if op.kind in ("primitive", "skill")
+            ]
+            actions = _normalize_actions(ops)
+            if actions:
+                return actions
+        except Exception:
+            continue
+    return []
+
+
+def _provider_scheme_actions(body_spec, mode: str) -> list[dict]:
+    ep = body_spec.buses.get(mode)
+    if ep is None or not ep.enabled or not ep.provider or ep.provider == "builtin":
+        return []
+    from .runtime_management import installed_products, manage as manage_runtime
+    python = ""
+    if ep.python and Path(ep.python).is_file():
+        python = ep.python
+    else:
+        for sibling in body_spec.buses.values():
+            if sibling.provider == ep.provider and sibling.python and Path(sibling.python).is_file():
+                python = sibling.python
+                break
+    if not python:
+        for item in installed_products().values():
+            if item.get("provider") == ep.provider and Path(item["python"]).is_file():
+                python = item["python"]
+                break
+        if not python:
+            try:
+                from nerv_runtime_sdk.worker import providers
+                if ep.provider in providers():
+                    python = sys.executable
+            except Exception:
+                python = ""
+    if not python:
+        return []
+    try:
+        result = manage_runtime(
+            python,
+            ep.provider,
+            "scheme_options",
+            {"robot": body_spec.name, "mode": mode},
+            extra_env=getattr(ep, "env", None),
+        )
+    except Exception:
+        return []
+    if not isinstance(result, dict):
+        return []
+    return _normalize_actions(result.get("actions"))
+
+
+def _descriptor_actions(body_spec, mode: str) -> list[dict]:
+    raw: list[dict] = []
+    for item in getattr(body_spec, "actions", None) or []:
+        if not isinstance(item, dict):
+            continue
+        modes = item.get("modes")
+        if modes is not None and mode not in modes:
+            continue
+        raw.append(item)
+    actions = _normalize_actions(raw)
+    if actions:
+        return actions
+    # Fallback to declared skills when a third-party body descriptor omits top-level actions.
+    fallback = [
+        {"name": name, "kind": "skill", "description": skill.description}
+        for name, skill in (getattr(body_spec, "skills", None) or {}).items()
+        if mode in (getattr(skill, "modes", None) or ["sim", "real"])
+    ]
+    return _normalize_actions(fallback)
+
+
+def resolve_robot_actions(hub, body_name: str, mode: str = "sim") -> dict:
+    """Return normalized actions from live runtime -> provider scheme_options -> descriptor."""
+    if mode not in ("sim", "real"):
+        raise ValueError("Mode must be 'sim' or 'real'")
+    body_spec = hub.registry.body(body_name)
+    live = _live_trusted_actions(hub, body_name, mode)
+    if live:
+        return {"robot": body_name, "mode": mode, "source": "live", "actions": live}
+    provider_actions = _provider_scheme_actions(body_spec, mode)
+    if provider_actions:
+        return {"robot": body_name, "mode": mode, "source": "provider", "actions": provider_actions}
+    return {"robot": body_name, "mode": mode, "source": "descriptor", "actions": _descriptor_actions(body_spec, mode)}
+
+
+def ensure_default_scheme(hub, body_name: str, mode: str) -> Scheme | None:
+    """Create or reuse a safe default external control scheme so projects are never blocked."""
+    if not body_name or mode not in ("sim", "real") or body_name not in hub.registry.bodies:
+        return None
+    resolved = resolve_robot_actions(hub, body_name, mode)
+    actions = resolved["actions"]
+    primitives = [a["name"] for a in actions if a["kind"] == "primitive"]
+    skills = [a["name"] for a in actions if a["kind"] == "skill"]
+    if primitives:
+        desired_template = "external_vlm"
+        desired_actions = primitives
+    elif skills:
+        desired_template = "external_skills"
+        desired_actions = skills
+    else:
+        return None
+
+    desired_set = set(desired_actions)
+    for existing in hub.schemes.list():
+        if existing.robot != body_name or existing.mode != mode:
+            continue
+        if existing.template == desired_template and set(existing.actions) <= desired_set:
+            return existing
+
+    body_spec = hub.registry.body(body_name)
+    label = (body_spec.label or body_name)[:80]
+    name = f"Default · {label} ({mode})"
+    return hub.schemes.save({
+        "name": name,
+        "robot": body_name,
+        "mode": mode,
+        "template": desired_template,
+        "actions": desired_actions,
+    })

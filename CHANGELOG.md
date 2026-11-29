@@ -1,5 +1,64 @@
 # Changelog
 
+## [1.0.0] — 2026-11-30 (First Formal Release: AI-Native Control Plane, GPU HD/2K Workbench & World Packs v2)
+
+### GPU-accelerated HD/2K viewport, camera controls, minimap & teleop polish
+
+- **Manual GPU rendering & live 1080p / 2K quality switcher:** Add persistent rendering preferences (`src/nerv/rendering_prefs.py`, `GET/PUT /api/rendering/settings`) supporting manual `Auto / GPU / CPU` mode selection, discrete NVIDIA CUDA EGL auto-preference (`EGL_NV_device_cuda`), GPU/VRAM-aware quality presets (`450p`, `720p HD`, `1080p FHD`, `2K QHD`), live offscreen framebuffer lifting in an isolated `OperatorRenderService` (zero restart, keeping `640×480` robot sensors untouched), and synced top-right quality switchers in both the console header and simulation workbench plus **Settings → General**.
+- **Smooth third-person camera & multi-robot 2D minimap:** Replace per-client blocking MJPEG rendering with a single-producer broadcaster (`/operator/stream`) and lightweight drag-yielding PiP streams (`/operator/camera/{cam}?pip=1`); add Auto-Follow / Free View orbit, zero-jump right-drag / middle-drag / Shift-drag panning, smooth bounded wheel zoom (`0.45 m–14.0 m` humanoid, `0.20 m–4.5 m` tabletop), short-TTL `/api/perceive` coalescing, top-right quick language & theme buttons, and live multi-robot 2D floorplan minimap (`/api/world-instances/{wid}/{map,poses}`).
+- **Unitree G1 manual control & installer reliability:** Prevent idle teleop cancellation from latching `held=True` (`RobotTasks.cancel(..., only_if_active=True)`), avoid spurious agent `takeover` when switching to Manual mode, add 1-click **Release Hold & Resume Manual Control** in `TeleopPanel`, align `bodies/humanoid-unitree-g1/body.yaml` `skill_transitions.policy_sha256.release.yaml` with the published Hugging Face `release/policy-catalog.json` (preserving all 13 SHA-256 locked Python files), delegate `nerv policy import-onnx` validation to the capable runtime environment, and remove the unguarded `import yaml` in `installation._rebind()` so standalone `nerv-installer.pyz` in-place upgrades succeed cleanly.
+
+### Concurrency, deadlock & control-loop hardening (Option A — 13 G1 SHA-256 locked files untouched)
+
+- **Fix ROS 2 & LeRobot `supervise()` ABBA deadlock:** Release `self._frames` before invoking `self.execution.supervise()` in `packages/nerv-runtime-ros2` and `packages/nerv-runtime-lerobot`, enforcing an acyclic runtime lock DAG (`R0 -> R4`).
+- **Decouple `ManagedExecutions` finalizer:** Split `_finalizer_lock` from `_lock` in `packages/nerv-runtime-sdk/control.py` so `dispatch.revoke()` runs atomically under `_lock` while `on_stop()` runs once outside `_lock`, preventing slow actuator braking from blocking telemetry or concurrent queries.
+- **Non-blocking watchdog & isolated world health:** Dispatch expired-supervision HTTP stops asynchronously via a bounded `ThreadPoolExecutor` in `AgentGateway`, isolate `WorldInstances.check_health()` onto a dedicated `nerv-world-health` daemon thread in `BrainCore`, release `worlds.lock` during network stop RPCs in `WorldInstances.stop()`, serialize per-project launch/delete via level-`L0` mutexes in `project_api.py`, cancel timed-out `mcp_bridge` futures cleanly on shutdown, bound bridge thread join in `execution.py`, and shut down `RobotTasks` cleanly.
+- **Single-flight frontend polling:** Replace overlapping `setInterval` ticks in `frontend/app/page.tsx` with single-flight recursive `setTimeout` + `AbortController` + monotonic `refreshSeq` + `document.visibilityState` pause/resume; add `AbortController` teardown in `useOperatorSupervision.ts`.
+
+### AI-Native Control Plane & `For AI` page
+
+- **Workspace MCP (`nerv mcp --workspace`):** New decoupled loopback-HTTP stdio MCP server (`src/nerv/platform/mcp_workspace.py`) exposing 17 workspace tools (`nerv_status`, `nerv_registry`, `nerv_library_status`, project/world CRUD + sim launch, agent pairing/revocation, and `nerv_ui_focus`), strictly refusing physical hardware (`mode == "real"`) auto-launch and redacting raw bearer tokens.
+- **Self-discovery & Display Follow:** Add `GET /llms.txt`, `GET /api/ai/manifest`, and `GET/POST /api/ui/focus` (`src/nerv/platform/ai_guide.py`), paired with toggleable **AI Display Follow** in the console header so agents can steer the showcase view without hijacking open modals or focused inputs.
+- **Expanded CLI:** Add `nerv status`, `nerv projects create|launch|stop|delete`, `nerv worlds create|start|stop|delete`, `nerv pair`, `nerv policy list|catalog|install-official|import-onnx`, and `nerv ui focus <route>`.
+- **Top-level `For AI` page (`#for-ai`):** Dedicated AI-native hub featuring live `/llms.txt` & manifest URLs, 1-click Master AI Bootstrap Prompt, Workspace & Robot Brain MCP configs, CLI snippets, 17-tool reference, local disk map, and safety boundaries.
+
+### Showcase polish, Orchestrator consolidation & Library redesign
+
+- **Worlds media upgrade:** Swap Manhattan Duplex (`apt`) thumbnail to the sunlit Great Room sofa scene with G1, replace Real World cover with a curated robotics studio workbench visual, and ship seamless 10s looping H.264 hero videos (`hero.mp4`) for all five worlds (`apt`, `house`, `city-sandbox`, `tabletop-workbench`, `real-world`) with visibility/modal auto-pause and corner play/pause controls.
+- **Showroom flash fix:** Eliminate the 2D poster flash on `#robots` load by replacing it with a real determinate `0% -> 100%` 3D loading progress bar, synchronous first WebGL frame render before reveal, visibility-paused RAF, and `#robots/<name>` deep-linking.
+- **Orchestrator & Library:** Fold `Harness` into **Orchestrator** (`#orchestrator` | `#orchestrator/harness`, preserving `#harness` redirects), harden `src/nerv/policy_sources.py` to honor HTTPS `HF_ENDPOINT` mirrors and proxy environment settings, and convert **Library** into a clean read-only local inventory with exact 1-to-1 `<NERV_HOME>` folder mappings, official World Packs v2 status, and copyable EN/ZH AI-Agent install and customization prompts.
+- **World Packs v2 distribution & runtime stabilization:** Wire official World Packs v2 catalog validation and SHA-256 verified install into `src/nerv/world_packs.py`, `nerv worlds catalog|packs|install-pack|import-pack|remove-pack`, `/api/storage/world-packs`, Workspace MCP `nerv_library_status`, and `AssetLibrary.tsx`; preserve sidecar arena `.json` metadata (`city-sandbox` / `tabletop-workbench`) and materialize `spawn.source: "layout"` coordinates & multi-robot room presets at packaging time so pure-data `apt` and `house` World Packs launch cleanly without modifying any of the 13 G1 SHA-256 locked files.
+- **Regression & lint cleanup:** Update `tests/test_upgrade_regressions.py` to test behavioral `_finalizer_lock` serialization without leaking `_lock` on interpreter shutdown, and clear all 14 `ruff` lint errors across `tests/`.
+
+## [0.9.9] — Release-ready modular architecture (branch pushed, not yet published)
+
+### Architecture and modular runtimes
+
+- Retire `nerv preview`, dual-channel (`NERV_CHANNEL` / `profiles/preview`) plumbing, and the legacy npm launcher shim. Local development now runs completely outside the source checkout via `python3 -B scripts/dev.py` (`~/.nerv/dev/{venv,home,frontend}` with FastAPI `--reload` and shadow Next.js 16 Turbopack HMR, keeping `scripts/check_source_clean.py` clean).
+- Replace the monolithic `so101-sim` simulation bundle with declarative capability runtimes (`release/components.json`): `host`, `sim-mujoco`, `driver-ros2`, `driver-lerobot`, and `driver-lerobot-smolvla`.
+- Split MuJoCo-ROS 2 simulation bridge code (`world_bridge.py`, `traffic_light.py`, `lidar_sim.py`, `kinematics.py`) into standalone `packages/nerv-bridge-mujoco-ros2/`, leaving `packages/nerv-runtime-ros2/` pure Python with `filelock>=3.16` and offline `install_check.py`.
+- Package all six robot `bodies/*/body.yaml` descriptors in the Host wheel (stripping checkout-local file skills) and decouple the static frontend into content-addressed `nerv-web-0.9.9.zip` (`resources/web/<sha>`) so UI updates reuse Python environments.
+- Prune 19 retired LLM SDK dependencies from `release/constraints/host.txt` and add `release/constraints/ros2.txt`, while preserving the 13 SHA-256 locked G1 qualification files (`mujoco==3.12.0`, `numpy==2.5.2`, `onnxruntime==1.31.0`).
+
+### Worlds, robots, and Orchestrator console
+
+- Introduce pure-data **World Packs v2** (`src/nerv/world_packs.py`, `release/world-packs/*.json`, `scripts/package_scene.py --format world-pack`) with zero-code archive enforcement, SHA-256 verification, content-addressed storage under `~/.nerv/resources/worlds/<id>/<sha>/`, activation under `$NERV_HOME/world-packs/`, and media serving via `GET /api/worlds/{world}/media/{filename:path}`.
+- Move the `tabletop-workbench` procedural builder into built-in `nerv.world.plugins.tabletop_workbench` and retire redundant per-preset SO-101 asset recipes (`so101-hanoi-five`, `so101-pick-place`, `so101-sort-snacks`), leaving five clean maps (`real-world`, `tabletop-workbench`, `city-sandbox`, `apt`, `house`).
+- Polish all six 3D showroom robots (SO-101, LeKiwi, XLeRobot, Unitree G1, Unitree Go2, and Kite 1 quadcopter): add MIT `LICENSE` for Kite 1 CAD assets and `Downward ToF` / `Optical Flow` sensor badges.
+- Add top-level **`Orchestrator`** console tab (`#orchestrator`) with live readiness KPIs, 3-layer architecture overview, interactive 3-pattern playbook (Mode A single-robot attach, Mode B shared-world swarm, Mode C Python MCP SDK), exact 2-phase MCP tool contract reference (5 discovery + 16 active bound tools), and six production orchestration patterns; decouple generic Mode B UI copy from hardcoded `nerv-harness` and remove internal `Alice-Snack-Bar` copy.
+
+### Modern installer, upgrade path, and verification boundaries
+
+- Replace base64-concatenated `bootstrap.py` with stdlib zipapp **`nerv-installer.pyz`**, fix Windows `launch.py` synchronous execution and `CTRL_C` handling, add atomic `bootstrap/` swap/rollback to `install.sh` / `install.ps1`, drop unsupported `macos-x86_64`, and fix `install_plan.describe()` / `_update()` storage-root cache resolution.
+- Advance `CONFIG_SCHEMA` to `2` with versioned `RESTORE_PATHS` (including Brain Core state, `world-packs`, and `bootstrap/`), automatic legacy component migration (`so101-sim -> sim-mujoco`, `lerobot0.6.1 -> driver-lerobot`, `lerobot0.6.1-smolvla -> driver-lerobot-smolvla`), dual `manifest-v2.json` + `0.9.1`-compatible `release.json` emission, and full rollback recovery.
+- **Upgrade note from 0.9.1:** Existing `0.9.1` installations see `0.9.9` via `nerv update --check` and perform a one-time upgrade through `install.sh` / `install.ps1` (preserving credentials and rollback recovery); all subsequent `0.9.9+` upgrades use `nerv update`.
+- **Verification scope:** Automated CPU software/simulation suites, isolated `0.9.1 -> 0.9.9 -> rollback -> 0.9.9 -> 0.9.10` recovery tests, frontend unit/type/locale/static-build checks, and `scripts/dev.py --smoke-check` pass locally. Physical robot hardware trials, Windows/macOS live runners, Go2 motion deployment, and public GitHub release publishing remain separate unverified gates.
+
+## [0.9.2] — Unreleased local convergence candidate
+
+- Converge the 0.9.0 optional `lerobot0.6.1-smolvla` spoken handover workflow, legacy runtime discovery protection, `handover-v3` three-snack partition validation, and private archive backup routing onto the 0.9.1 Brain Core / Runtime SDK 0.8.3 / LeRobot 0.8.4 baseline.
+- Keep `n_action_steps` alignment with multi-step course rollouts, managed candidate packaging, and operator-run physical SO-101 voice handover acceptance as separate pending gates.
+
 ## [0.9.1] — 2026-11-22 (development release; compatibility change)
 
 ### Capabilities and execution

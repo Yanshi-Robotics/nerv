@@ -18,8 +18,11 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+
+from filelock import FileLock
 
 from .. import paths
 
@@ -102,7 +105,13 @@ class TrustStore:
     def __init__(self, path: str | None = None):
         home = os.environ.get("NERV_HOME") or os.path.dirname(paths.TRUST_FILE)
         self.path = path or os.path.join(home, os.path.basename(paths.TRUST_FILE))
-        self._data = self._load()
+        self._lock = FileLock(self.path + ".lock")
+        with self._acquire():
+            self._data = self._load()
+
+    def _acquire(self) -> FileLock:
+        os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
+        return self._lock
 
     def _load(self) -> dict:
         try:
@@ -116,18 +125,27 @@ class TrustStore:
         return data
 
     def _save(self) -> None:
-        os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
-        tmp = self.path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(self._data, f, ensure_ascii=False, indent=2)
-        os.replace(tmp, self.path)
+        with self._acquire():
+            directory = os.path.dirname(self.path) or "."
+            fd, tmp = tempfile.mkstemp(dir=directory, suffix=".tmp")
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    json.dump(self._data, f, ensure_ascii=False, indent=2)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp, self.path)
+            finally:
+                if os.path.exists(tmp):
+                    os.unlink(tmp)
 
     def check(self, key: str, tools, guidance: str, url: str = "") -> TrustDecision:
-        """`key` is the node's identity (`body:<name>` / `tool:<name>`); `url` is only recorded."""
+        """`key` is the node's trust identity (`body:<profile>:<mode>`, `body:<name>`, `tool:<name>`)."""
         m = manifest(url, tools, guidance)
         if trust_all_enabled():
             return TrustDecision(TRUSTED, m, reason=f"{TRUST_ALL_ENV} is on — development only")
-        rec = self._data["nodes"].get(key)
+        with self._acquire():
+            self._data = self._load()
+            rec = self._data["nodes"].get(key)
         if rec is None:
             return TrustDecision(UNKNOWN, m, reason="this node has not been approved yet")
         if rec.get("hash") == manifest_hash(m):
@@ -138,22 +156,30 @@ class TrustStore:
                              changes=manifest_diff(old, m))
 
     def approved_record(self, key: str) -> dict | None:
-        return self._data["nodes"].get(key)
+        with self._acquire():
+            self._data = self._load()
+            return self._data["nodes"].get(key)
 
     def list_approved(self) -> dict:
-        return dict(self._data["nodes"])
+        with self._acquire():
+            self._data = self._load()
+            return dict(self._data["nodes"])
 
     def approve(self, key: str, tools, guidance: str, label: str = "", url: str = "") -> str:
         m = manifest(url, tools, guidance)
         h = manifest_hash(m)
-        self._data["nodes"][key] = {"hash": h, "label": label or key,
-                                    "approved_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                                    "manifest": m}
-        self._save()
+        with self._acquire():
+            self._data = self._load()
+            self._data["nodes"][key] = {"hash": h, "label": label or key,
+                                        "approved_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                        "manifest": m}
+            self._save()
         return h
 
     def revoke(self, key: str) -> bool:
-        if self._data["nodes"].pop(key, None) is None:
-            return False
-        self._save()
+        with self._acquire():
+            self._data = self._load()
+            if self._data["nodes"].pop(key, None) is None:
+                return False
+            self._save()
         return True

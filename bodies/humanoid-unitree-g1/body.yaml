@@ -4,6 +4,28 @@ family: humanoid
 policy_robot: unitree/g1/dof29
 label: Unitree G1 humanoid (29 DoF)
 version: "1"
+tagline: Full-body 29-DoF bipedal humanoid with qualified standing balance and locomotion skills
+tagline_zh: 29 自由度全尺寸双足人形机器人，具备经验证的站立平衡与移动技能
+description: Simulated 29-DoF bipedal humanoid running ONNX locomotion policies with LQR standing balance, multi-level obstacle clearance scanning, and head/ground cameras across multi-robot indoor scenes.
+description_zh: 搭载 ONNX 步态策略与 LQR 站立平衡的 29 自由度双足人形仿真机器人，配备多层净空探测与头部/地面双视角相机，支持多机共享室内场景协同。
+preview:
+  model: /robots/g1/model.glb
+  view: /robots/g1/view.json
+  poster: /robots/g1/poster.webp
+  idle: humanoid
+actions:
+  - name: move_forward
+    kind: skill
+    modes: [sim]
+    description: Walk forward a bounded distance using the qualified locomotion policy and clearance scanner.
+  - name: turn_left
+    kind: skill
+    modes: [sim]
+    description: Turn left on the spot by a bounded angle under standing-balance supervision.
+  - name: turn_right
+    kind: skill
+    modes: [sim]
+    description: Turn right on the spot by a bounded angle under standing-balance supervision.
 sensors:
   - {name: "camera:head", camera: "head_front", description: "forward camera on the head"}
   # Declared simulation sensor; not a claim about the stock G1 hardware camera.
@@ -112,7 +134,7 @@ buses:
         policy_sha256:
           policy.onnx: 07400671a8fffae172d261688bc84f0e60d3d656156b564dbdc0a4638fb695c6
           contract.json: 1fdbe2ecc5d60945b5b630074425b053dbbca058b6a55be91833697083c8d6ef
-          release.yaml: 139f756341d744416b6823b9d99f6811dd1f9d85c6ca926a01729a2838c19ff8
+          release.yaml: 3d539d49fa143b8049bb3f860fc99766bd3c5a6dc26301427dd4b9683fe93715
     kind: zmq                      # runs in the same venv as NERV
   real:
     enabled: false                 # real hardware integration is outside 0.6

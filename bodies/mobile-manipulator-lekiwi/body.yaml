@@ -1,0 +1,189 @@
+# NERV body · LeKiwi mobile manipulator (3-omni base + 6-DoF arm + LD19 LiDAR + front/wrist cameras).
+name: mobile-manipulator-lekiwi
+family: mobile_manipulator
+label: LeKiwi mobile manipulator (3-omni + 6-DoF arm + LD19 + dual cameras)
+version: "1"
+tagline: Holonomic mobile base paired with an onboard 6-DoF arm and dual cameras
+tagline_zh: 全向移动底盘搭配车载 6 自由度机械臂与前视/腕部双目相机
+description: Combined mobile manipulation platform uniting the 3-omni LeKiwi chassis, LD19 LiDAR, 6-axis IMU, nose and wrist RGB cameras, and a mounted 6-DoF manipulator over ROS 2 for navigation and tabletop reach workflows.
+description_zh: 融合三全向轮 LeKiwi 移动底盘、LD19 激光雷达、6 轴 IMU、前视与腕部双 RGB 相机及车载 6 自由度机械臂的移动操作平台，经由 ROS 2 统一接入仿真与真机。
+preview:
+  model: /robots/lekiwi-full/model.glb
+  view: /robots/lekiwi-full/view.json
+  poster: /robots/lekiwi-full/poster.webp
+  idle: rover_arm
+actions:
+  - name: drive_velocity
+    kind: primitive
+    modes: [sim, real]
+    description: Drive with bounded body-frame velocity (vx, vy, wz) with live directional LiDAR braking.
+  - name: move_relative
+    kind: primitive
+    modes: [sim, real]
+    description: Execute a closed-loop odometry displacement (dx, dy, dyaw) with live LiDAR braking.
+  - name: stop_base
+    kind: primitive
+    modes: [sim, real]
+    description: Publish a zero-velocity burst and confirm a quiet odometry window.
+sensors:
+  - name: "camera:front"
+    camera: "front_camera"
+    description: "forward RGB camera on the chassis nose (640x480, 65 deg vertical FOV, lossless rgb8)"
+    width: 640
+    height: 480
+  - name: "camera:wrist"
+    camera: "wrist_camera"
+    description: "wrist-mounted RGB camera on the manipulator end-effector (640x480)"
+    width: 640
+    height: 480
+  - name: "lidar:scan"
+    description: "360-degree 2D planar LiDAR (LD19, 0.02-12.0 m)"
+  - name: "imu:base"
+    description: "chassis 6-axis IMU (angular velocity and linear acceleration)"
+skills: {}
+actuators:
+  start_height: 0.0
+  foot_bodies: [base_left_wheel_link, base_back_wheel_link, base_right_wheel_link]
+  chase_body: lekiwi_full
+  chase_back_m: 1.05
+  chase_up_m: 0.62
+  wheels: [base_left_wheel, base_back_wheel, base_right_wheel]
+  arm_joints: [arm_shoulder_pan, arm_shoulder_lift, arm_elbow_flex, arm_wrist_flex, arm_wrist_roll, arm_gripper]
+  wheel_radius_m: 0.050797
+  robot_radius_m: 0.132700
+  max_wheel_rad_s: 6.0
+locomotion:
+  max_linear_x_m_s: 0.25
+  max_linear_y_m_s: 0.25
+  max_angular_z_rad_s: 1.20
+  default_linear_m_s: 0.15
+  default_angular_rad_s: 0.50
+  max_move_m: 1.50
+  max_turn_deg: 180.0
+  min_duration_s: 0.1
+  max_duration_s: 10.0
+  lidar_brake_margin_m: 0.25
+  lidar_brake_cone_deg: 60.0
+  hold_linear_m_s: 0.03
+  hold_angular_rad_s: 0.08
+  hold_still_s: 0.20
+  hold_settle_s: 2.0
+buses:
+  sim:
+    enabled: true
+    kind: ros2
+    provider: ros2
+    verified: true
+    env:
+      AMENT_PREFIX_PATH: "/opt/ros/jazzy"
+      ROS_DISTRO: "jazzy"
+      ROS_PYTHON_VERSION: "3"
+      PYTHONPATH: "/opt/ros/jazzy/lib/python3.12/site-packages"
+      LD_LIBRARY_PATH: "/opt/ros/jazzy/lib:/opt/ros/jazzy/lib/x86_64-linux-gnu"
+      ROS_DOMAIN_ID: "${ROS_DOMAIN_ID}"
+    settings:
+      use_sim_time: true
+      topic_prefix: ""
+      cmd_vel_topic: "/base_controller/cmd_vel"
+      cmd_vel_type: "twist_stamped"
+      cmd_vel_frame_id: "base_link"
+      odom_topic: "/base_controller/odom"
+      scan_topic: "/scan"
+      imu_topic: "/imu/data"
+      joint_states_topic: "/joint_states"
+      cameras:
+        "camera:front":
+          image_topic: "/front_camera/image_raw"
+          info_topic: "/front_camera/camera_info"
+        "camera:wrist":
+          image_topic: "/wrist_camera/image_raw"
+          info_topic: "/wrist_camera/camera_info"
+      supervision_cameras: ["camera:front"]
+      control_rate_hz: 20.0
+      max_linear_x_m_s: 0.25
+      max_linear_y_m_s: 0.25
+      max_angular_z_rad_s: 1.20
+      default_linear_m_s: 0.15
+      default_angular_rad_s: 0.50
+      max_move_m: 1.50
+      max_turn_deg: 180.0
+      min_duration_s: 0.1
+      max_duration_s: 10.0
+      lidar_brake_margin_m: 0.25
+      lidar_brake_cone_deg: 60.0
+      hold_linear_m_s: 0.03
+      hold_angular_rad_s: 0.08
+      hold_still_s: 0.20
+      hold_settle_s: 2.0
+      hold_burst_count: 5
+      supervision_timeout_s: 20.0
+      max_observation_age_s: 20.0
+      watchdog_poll_s: 0.05
+      cancel_timeout_s: 5.0
+      max_sensor_age_s: 2.0
+      jpeg_quality: 85
+      enable_nav2_skill: true
+      nav2_action_name: "/navigate_to_pose"
+      external_supervision:
+        timeout_s: 20.0
+        max_observation_age_s: 20.0
+        poll_s: 0.05
+  real:
+    enabled: true
+    kind: ros2
+    provider: ros2
+    verified: false
+    env:
+      AMENT_PREFIX_PATH: "/opt/ros/jazzy"
+      ROS_DISTRO: "jazzy"
+      ROS_PYTHON_VERSION: "3"
+      PYTHONPATH: "/opt/ros/jazzy/lib/python3.12/site-packages"
+      LD_LIBRARY_PATH: "/opt/ros/jazzy/lib:/opt/ros/jazzy/lib/x86_64-linux-gnu"
+      ROS_DOMAIN_ID: "${ROS_DOMAIN_ID}"
+    settings:
+      use_sim_time: false
+      topic_prefix: ""
+      cmd_vel_topic: "/base_controller/cmd_vel"
+      cmd_vel_type: "twist_stamped"
+      cmd_vel_frame_id: "base_link"
+      odom_topic: "/base_controller/odom"
+      scan_topic: "/scan"
+      imu_topic: "/imu/data"
+      joint_states_topic: "/joint_states"
+      cameras:
+        "camera:front":
+          image_topic: "/front_camera/image_raw"
+          info_topic: "/front_camera/camera_info"
+        "camera:wrist":
+          image_topic: "/wrist_camera/image_raw"
+          info_topic: "/wrist_camera/camera_info"
+      supervision_cameras: ["camera:front"]
+      control_rate_hz: 20.0
+      max_linear_x_m_s: 0.20
+      max_linear_y_m_s: 0.20
+      max_angular_z_rad_s: 1.00
+      default_linear_m_s: 0.12
+      default_angular_rad_s: 0.45
+      max_move_m: 1.00
+      max_turn_deg: 180.0
+      min_duration_s: 0.1
+      max_duration_s: 8.0
+      lidar_brake_margin_m: 0.25
+      lidar_brake_cone_deg: 60.0
+      hold_linear_m_s: 0.03
+      hold_angular_rad_s: 0.08
+      hold_still_s: 0.20
+      hold_settle_s: 2.0
+      hold_burst_count: 5
+      supervision_timeout_s: 20.0
+      max_observation_age_s: 20.0
+      watchdog_poll_s: 0.05
+      cancel_timeout_s: 5.0
+      max_sensor_age_s: 2.0
+      jpeg_quality: 85
+      enable_nav2_skill: true
+      nav2_action_name: "/navigate_to_pose"
+      external_supervision:
+        timeout_s: 20.0
+        max_observation_age_s: 20.0
+        poll_s: 0.05

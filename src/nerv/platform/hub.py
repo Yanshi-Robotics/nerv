@@ -29,6 +29,34 @@ from .session import log as slog
 from .scene_tests import SceneTests
 
 
+def resolve_world_spec(hub, world_id: str | None):
+    """Resolve a static scene name or Brain Core world_<hex> instance ID to its WorldSpec."""
+    if not world_id:
+        return None
+    spec = hub.registry.worlds.get(world_id)
+    if spec is not None:
+        return spec
+    projects = getattr(hub, "project_service", None)
+    if projects is not None and getattr(projects, "worlds", None) is not None:
+        try:
+            record = projects.worlds.get(world_id)
+            scene = record.get("world") if isinstance(record, dict) else ""
+            if scene and scene in hub.registry.worlds:
+                return hub.registry.worlds[scene]
+        except (KeyError, ValueError, OSError):
+            pass
+    for handle in hub.launcher.nodes.values():
+        if (handle.name == f"shared_world:{world_id}"
+                or handle.name.startswith(f"world:{world_id}/")
+                or handle.meta.get("world") == world_id):
+            scene = (handle.meta.get("scene")
+                     or (handle.meta.get("configuration") or {}).get("world")
+                     or "")
+            if scene and scene in hub.registry.worlds:
+                return hub.registry.worlds[scene]
+    return None
+
+
 def _node_lifecycle(method):
     """Serialize launch/stop operations without delaying emergency controls."""
     @wraps(method)
@@ -47,8 +75,6 @@ class Nerv:
         self.store = store or SessionStore()
         from .projects import ProjectStore
         self.project_store = ProjectStore()
-        from .control_schemes import SchemeStore
-        self.project_store.migrate(self.store, SchemeStore())
         self.gate = gate or SafetyGate()
         self.launcher = launcher or Launcher(self.registry)
         self._bodies: dict[str, RemoteBody] = {}
@@ -62,6 +88,7 @@ class Nerv:
         self._shutting_down = False
         self._runs: dict[str, threading.Event] = {}
         self._runs_lock = threading.RLock()
+        self._voice_confirmations: set[tuple[str, str]] = set()
         self._bound_runtime: tuple | None = None
         self._control_owner = uuid.uuid4().hex
         self._control_generation = 0
@@ -141,9 +168,16 @@ class Nerv:
         h = self.launcher.nodes.get(f"body:{name}")
         if h is None:
             return None
+        trust_key = None
+        if not h.attached:
+            robot_profile = h.meta.get("robot_profile")
+            mode = h.meta.get("mode")
+            if robot_profile and mode:
+                trust_key = f"body:{robot_profile}:{mode}"
+        expected_trust_key = trust_key or f"body:{name}"
         c = self._bodies.get(name)
-        if c is None or c.base != h.url:
-            c = RemoteBody(name, h.url)
+        if c is None or c.base != h.url or c.trust_key != expected_trust_key:
+            c = RemoteBody(name, h.url, trust_key=trust_key)
             self._bodies[name] = c
         return c
 
@@ -194,7 +228,8 @@ class Nerv:
             session = self.store.get(session_id)
             if session.body != body or session.world != world or self._control_error(session):
                 raise ValueError("this session no longer controls the simulation; refresh the page")
-        if not world or self.registry.world(world).kind != "sim":
+        world_spec = resolve_world_spec(self, world)
+        if not world or world_spec is None or world_spec.kind != "sim":
             raise ValueError("only a local simulated body and world can be stopped here")
         world_key = f"world:{world}/{body}"
         pair = [key, world_key]
@@ -430,7 +465,7 @@ class Nerv:
 
     def reset_world(self, sid: str) -> dict:
         """Reset the entire simulated scene, including passive objects, preserving its time phase."""
-        interrupt.request(sid)
+        import httpx
         s = self.store.get(sid)
         if error := self._control_error(s):
             return error
@@ -438,14 +473,29 @@ class Nerv:
             return {"ok": False, "message": "this session has no world to reset"}
         if s.mode != "sim":
             return {"ok": False, "message": "World control is simulation-only"}
+        spec = resolve_world_spec(self, s.world)
+        if spec is not None and self.world_controls._is_multi_robot_shared_world(s, spec):
+            return {"ok": False, "message": "Per-robot reset is not supported in a shared multi-robot world; stop and restart the world instance instead."}
+        interrupt.request(sid)
         self.tasks.cancel(sid, reason="World reset", strict=True)
         self.scene_tests.cancel(sid)
         wc = self.world_client(s.world, s.body)
         if wc is None:
             return {"ok": False, "message": f"the world `{s.world}` is not reachable"}
-        descriptor = wc.control_get()
-        res = wc.control_post({"instance_id": s.epoch, "revision": descriptor["revision"],
-                               "request_id": uuid.uuid4().hex, "command": "reset", "arguments": {}})
+        try:
+            descriptor = wc.control_get()
+            res = wc.control_post({"instance_id": s.epoch, "revision": descriptor["revision"],
+                                   "request_id": uuid.uuid4().hex, "command": "reset", "arguments": {}})
+        except httpx.HTTPError as error:
+            detail = ""
+            if isinstance(error, httpx.HTTPStatusError):
+                try:
+                    detail = str((error.response.json() or {}).get("detail") or "")
+                except ValueError:
+                    detail = error.response.text.strip()
+            msg = detail or f"World reset refused ({type(error).__name__})"
+            slog.record("operator", {"event": "reset_refused", "session": sid, "error": msg})
+            return {"ok": False, "message": msg, "body": None}
         body = None
         if res.get("ok"):
             c = self.body_client(s.body)
@@ -604,8 +654,32 @@ class Nerv:
         turn = self._turn(sid, manual_event, token, operator=True)
         turn.tools()
         route = turn._routes.get(name)
+        if (route and route[0] == "body" and "confirmation_id" in arguments
+                and route[2].parameters.get("properties", {}).get("confirmation_id", {}).get("x-operator-transcript")):
+            # Claim a voice confirmation before takeover. A repeated HTTP request must
+            # never stop the execution it just started, even across overlapping requests.
+            fields = route[2].parameters.get("properties", {})
+            speech = fields.get("task", {}).get("x-speech-aliases", {})
+            token_id, transcript = arguments.get("confirmation_id"), arguments.get("spoken_text")
+            valid = (isinstance(token_id, str) and len(token_id) == 36 and isinstance(transcript, str)
+                     and speech.get(transcript.strip().rstrip("。.!！?？").strip()) == arguments.get("task")
+                     and arguments.get("task") in fields.get("task", {}).get("enum", []))
+            if valid:
+                try:
+                    valid = str(uuid.UUID(token_id)) == token_id
+                except ValueError:
+                    valid = False
+            with self._runs_lock:
+                already_seen = valid and (sid, token_id) in self._voice_confirmations
+                if valid and not already_seen:
+                    self._voice_confirmations.add((sid, token_id))
+            if not valid or already_seen:
+                yield {"type": op.EV_TOOL_RESULT, "name": name, "ok": False,
+                       "message": "Voice confirmation already received" if already_seen else "Invalid voice confirmation"}
+                yield {"type": op.EV_DONE}
+                return
         if route and route[0] == "body" and route[2].kind != "read":
-            stopped = self.tasks.cancel(sid, reason="Manual control takeover")
+            stopped = self.tasks.cancel(sid, reason="Manual control takeover", only_if_active=True)
             if not stopped.get("ok"):
                 yield {"type": op.EV_TOOL_RESULT, "name": name, "ok": False, "message": stopped.get("message", "")}
                 yield {"type": op.EV_DONE}
@@ -681,4 +755,5 @@ class Nerv:
         self.request_shutdown()
         from .project_api import shutdown as shutdown_projects
         shutdown_projects(self)
+        self.tasks.shutdown()
         self.launcher.stop_all()

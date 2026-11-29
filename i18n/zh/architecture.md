@@ -27,7 +27,7 @@ Project／Run／Task 日志继续作为事实来源。观测确认是客户端�
 
 ![执行监督](../../assets/readme/diagrams/zh/supervision-091.svg)
 
-安装包排除旧 nerv.brain、nerv.harness、nerv.vlm 和内部决策模块。源码与历史保留。旧模型、密钥和聊天接口退役，旧内部决策方案必须显式重选；固定策略继续支持。这是兼容性变化，不是普通补丁。
+安装包排除旧内部 `nerv.brain`、`nerv.vlm` 与内置决策模块（`nerv-harness` 等多机编排器位于独立仓库）。旧模型、密钥和聊天接口退役，旧内部决策方案必须显式重选；固定策略继续支持。这是兼容性变化，不是普通补丁。
 
 ![未来部署](../../assets/readme/diagrams/zh/deployments-091.svg)
 
