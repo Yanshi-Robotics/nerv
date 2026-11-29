@@ -29,4 +29,13 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: candidate-${{ matrix.os }}
-          path: ${{ steps.candidate.outputs.bundle }}/nerv-*-bundle.zip
+          path: |
+            ${{ steps.candidate.outputs.bundle }}/manifest-v2.json
+            ${{ steps.candidate.outputs.bundle }}/release.json
+            ${{ steps.candidate.outputs.bundle }}/nerv-installer.pyz
+            ${{ steps.candidate.outputs.bundle }}/nerv-web-*.zip
+            ${{ steps.candidate.outputs.bundle }}/*.whl
+            ${{ steps.candidate.outputs.bundle }}/*.lock
+            ${{ steps.candidate.outputs.bundle }}/install.*
+            ${{ steps.candidate.outputs.bundle }}/launch.py
+            ${{ steps.candidate.outputs.bundle }}/seed-*

@@ -18,7 +18,7 @@ def hydrate(archive, destination):
         sources = json.loads(bundle.read('sources.json'))
         for name, record in sources.items():
             name = relative(name)
-            target = destination / name
+            target = destination.joinpath(*name.parts)
             if not target.resolve().is_relative_to(destination):
                 raise ValueError('Fixture path escapes its source snapshot')
             if target.exists():
@@ -44,5 +44,8 @@ def prepare(source, storage, env):
         entry = next(item for item in catalog if item['id'] == fixture['asset'])
         item = entry['archive']
         files = download_all(storage, [item], env=env, preferences=DEFAULTS)
-        result[entry['id']] = hydrate(files[item['sha256']], source / relative(fixture['destination']))
+        result[entry['id']] = hydrate(
+            files[item['sha256']],
+            source.joinpath(*relative(fixture['destination']).parts),
+        )
     return result
