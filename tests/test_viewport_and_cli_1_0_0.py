@@ -251,3 +251,37 @@ def test_cancel_only_if_active_stops_when_runtime_reports_running():
     assert res.get("already_idle") is not True
     robot.post.assert_called_once_with("/executions/status")
     hub.stop_robot.assert_called_once()
+
+
+def test_installer_rebind_works_without_yaml_in_bootstrap(monkeypatch, tmp_path):
+    import builtins
+    import json
+    from nerv import installation
+
+    monkeypatch.setenv("NERV_HOME", str(tmp_path))
+    real_import = builtins.__import__
+
+    def no_yaml_import(name, *args, **kwargs):
+        if name == "yaml":
+            raise ModuleNotFoundError("No module named 'yaml'")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", no_yaml_import)
+
+    # Case 1: no custom bodies/ directory -> succeeds without importing yaml
+    installation._rebind(
+        {"sim-mujoco": {"python": "/old/py"}},
+        {"sim-mujoco": {"python": "/new/py"}, "host": {"python": __import__("sys").executable}},
+    )
+
+    # Case 2: JSON-formatted body.yaml -> rebinds cleanly without yaml
+    body_dir = tmp_path / "bodies" / "custom-arm"
+    body_dir.mkdir(parents=True)
+    body_file = body_dir / "body.yaml"
+    body_file.write_text(json.dumps({"buses": {"sim": {"python": "/old/py"}}}), encoding="utf-8")
+    installation._rebind(
+        {"sim-mujoco": {"python": "/old/py"}},
+        {"sim-mujoco": {"python": "/new/py"}, "host": {"python": __import__("sys").executable}},
+    )
+    updated = json.loads(body_file.read_text(encoding="utf-8"))
+    assert updated["buses"]["sim"]["python"] == "/new/py"
