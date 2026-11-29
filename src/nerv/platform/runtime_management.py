@@ -42,7 +42,8 @@ def installations(home: Path | str | None = None):
 
 
 def installed_products(home: Path | str | None = None):
-    return {item["product"]: item for item in installations(home) if "product" in item}
+    items = installations() if home is None else installations(home)
+    return {item["product"]: item for item in items if "product" in item}
 
 
 def _inferred_capabilities(item: dict) -> set[str]:
