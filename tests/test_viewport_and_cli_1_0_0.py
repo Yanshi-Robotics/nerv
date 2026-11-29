@@ -285,3 +285,18 @@ def test_installer_rebind_works_without_yaml_in_bootstrap(monkeypatch, tmp_path)
     )
     updated = json.loads(body_file.read_text(encoding="utf-8"))
     assert updated["buses"]["sim"]["python"] == "/new/py"
+
+
+def test_g1_skill_transition_policy_hashes_match_official_catalog():
+    import json
+    from pathlib import Path
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    body = yaml.safe_load((root / "bodies/humanoid-unitree-g1/body.yaml").read_text(encoding="utf-8"))
+    catalog = json.loads((root / "release/policy-catalog.json").read_text(encoding="utf-8"))
+    g1_cat = next(p for p in catalog["policies"] if p["id"] == "g1-29dof-turn")
+    cat_hashes = {f["path"]: f["sha256"] for f in g1_cat["files"]}
+    st_hashes = body["buses"]["sim"]["settings"]["skill_transitions"]["policy_sha256"]
+    for name, expected in st_hashes.items():
+        assert cat_hashes[name] == expected, f"{name} mismatch between body.yaml and policy-catalog.json"
