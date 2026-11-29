@@ -300,3 +300,95 @@ def test_g1_skill_transition_policy_hashes_match_official_catalog():
     st_hashes = body["buses"]["sim"]["settings"]["skill_transitions"]["policy_sha256"]
     for name, expected in st_hashes.items():
         assert cat_hashes[name] == expected, f"{name} mismatch between body.yaml and policy-catalog.json"
+
+
+def test_rendering_prefs_gpu_tiers_and_env_override(tmp_path):
+    from nerv import rendering_prefs
+
+    discrete_16g = {
+        "tier": "discrete_gpu",
+        "has_gpu": True,
+        "name": "RTX 5070 Ti",
+        "vram_mb": 16303,
+        "driver": "580.178",
+        "devices": [],
+    }
+    integrated = {
+        "tier": "integrated_gpu",
+        "has_gpu": True,
+        "name": "Hardware DRM GPU",
+        "vram_mb": 0,
+        "driver": "",
+        "devices": [],
+    }
+    cpu_only = {
+        "tier": "cpu_only",
+        "has_gpu": False,
+        "name": "",
+        "vram_mb": 0,
+        "driver": "",
+        "devices": [],
+    }
+
+    assert rendering_prefs.recommended_quality("gpu", discrete_16g) == "1080p"
+    assert rendering_prefs.resolve_render_profile("2k", backend="hardware_egl", gpu_info=discrete_16g)[:4] == (
+        "2k", 2560, 1440, 24.0
+    )
+    assert rendering_prefs.resolve_render_profile("1080p", backend="hardware_egl", gpu_info=discrete_16g)[:4] == (
+        "1080p", 1920, 1080, 30.0
+    )
+    # Integrated GPU supports up to 1080p; 2k clamps cleanly to 1080p
+    assert rendering_prefs.recommended_quality("gpu", integrated) == "720p"
+    assert rendering_prefs.resolve_render_profile("2k", backend="hardware_egl", gpu_info=integrated)[0] == "1080p"
+    # Software CPU clamps 2k down to 720p and recommends 450p
+    assert rendering_prefs.recommended_quality("cpu", cpu_only) == "450p"
+    assert rendering_prefs.resolve_render_profile("2k", backend="software_egl", gpu_info=cpu_only)[0] == "720p"
+
+    # Persistence + subprocess env overrides
+    rendering_prefs.save_settings(tmp_path, {"mode": "cpu", "quality": "720p"})
+    env = {"MUJOCO_EGL_DEVICE_ID": "0"}
+    rendering_prefs.apply_env(env, tmp_path)
+    assert env["NERV_RENDER_MODE"] == "cpu"
+    assert env["NERV_VIEWPORT_QUALITY"] == "720p"
+    assert env["LIBGL_ALWAYS_SOFTWARE"] == "1"
+    assert "MUJOCO_EGL_DEVICE_ID" not in env
+
+    rendering_prefs.save_settings(tmp_path, {"mode": "gpu", "quality": "2k"})
+    env2 = {"LIBGL_ALWAYS_SOFTWARE": "1", "CUDA_VISIBLE_DEVICES": "-1"}
+    rendering_prefs.apply_env(env2, tmp_path)
+    assert env2["NERV_RENDER_MODE"] == "gpu"
+    assert env2["NERV_VIEWPORT_QUALITY"] == "2k"
+    assert "LIBGL_ALWAYS_SOFTWARE" not in env2
+    assert "CUDA_VISIBLE_DEVICES" not in env2
+
+
+def test_rendering_settings_api_roundtrip(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    from nerv import paths, rendering_prefs
+
+    monkeypatch.setattr(paths, "NERV_HOME", str(tmp_path))
+    monkeypatch.setattr(
+        rendering_prefs,
+        "detect_gpu",
+        lambda refresh=False: {
+            "tier": "discrete_gpu",
+            "has_gpu": True,
+            "name": "Test GPU",
+            "vram_mb": 12288,
+            "driver": "580.0",
+            "devices": [],
+        },
+    )
+    client = TestClient(platform_server.app)
+    r0 = client.get("/api/rendering/settings")
+    assert r0.status_code == 200
+    d0 = r0.json()
+    assert d0["mode"] == "auto" and d0["resolved_quality"] == "1080p"
+
+    r1 = client.put("/api/rendering/settings", json={"mode": "gpu", "quality": "2k"})
+    assert r1.status_code == 200
+    d1 = r1.json()
+    assert d1["mode"] == "gpu" and d1["quality"] == "2k" and d1["width"] == 2560 and d1["height"] == 1440
+
+    r_bad = client.put("/api/rendering/settings", json={"quality": "8k"})
+    assert r_bad.status_code == 400

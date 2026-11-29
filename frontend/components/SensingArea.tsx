@@ -23,6 +23,7 @@ import {
   worldCameraStreamUrl,
   type ChaseView,
   type NodeInfo,
+  type OperatorViewState,
   type OperatorViewUpdate,
   type Perception,
   type SensorDecl,
@@ -47,6 +48,7 @@ import {
 } from "@/lib/workbench";
 import { useI18n } from "@/lib/i18n";
 import NavigationIcon from "./NavigationIcon";
+import RenderingQualityMenu from "./RenderingQualityMenu";
 import WorldMinimap from "./WorldMinimap";
 
 const VIEW_WORLD = "world";
@@ -412,14 +414,20 @@ export default function SensingArea({
 
   const isChasePrimary = Boolean(primaryTile?.isChase && worldOnline && worldNode);
 
-  // Sync initial operator camera state on shared worlds.
+  const [operatorView, setOperatorViewState] = useState<OperatorViewState | null>(null);
+
+  // Sync initial operator camera & rendering state on shared worlds.
   useEffect(() => {
-    if (!isSharedWorld || !worldUrl || !worldOnline) return;
+    if (!isSharedWorld || !worldUrl || !worldOnline) {
+      setOperatorViewState(null);
+      return;
+    }
     let alive = true;
     getOperatorView(worldUrl)
       .then((st) => {
         if (!alive) return;
         setAutoFollow(st.follow);
+        setOperatorViewState(st);
       })
       .catch(() => {});
     return () => {
@@ -804,6 +812,15 @@ export default function SensingArea({
               ⟲ {t("Reset")}
             </button>
           </div>
+        )}
+
+        {session?.mode === "sim" && worldOnline && (
+          <RenderingQualityMenu
+            variant="stage"
+            worldUrl={isSharedWorld ? worldUrl : undefined}
+            liveView={operatorView}
+            onViewUpdated={(view) => setOperatorViewState(view)}
+          />
         )}
 
         <div className="relative" ref={camerasMenuRef}>

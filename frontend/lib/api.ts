@@ -499,6 +499,11 @@ export type OperatorViewState = {
   lookat?: [number, number, number];
   dragging?: boolean;
   backend?: string;
+  quality?: ViewportQuality;
+  resolved_quality?: string;
+  width?: number;
+  height?: number;
+  target_fps?: number;
   measured_fps?: number;
   render_ms?: number;
 };
@@ -517,7 +522,78 @@ export type OperatorViewUpdate = {
   preset?: "behind" | "top" | "side" | "front";
   reset?: boolean;
   instant?: boolean;
+  quality?: ViewportQuality;
 };
+
+export type RenderMode = "auto" | "gpu" | "cpu";
+export type ViewportQuality = "auto" | "450p" | "720p" | "1080p" | "2k";
+
+export type GpuDeviceInfo = {
+  name: string;
+  vram_mb: number;
+  driver: string;
+  vendor: string;
+};
+
+export type GpuHardwareInfo = {
+  tier: "discrete_gpu" | "integrated_gpu" | "cpu_only";
+  has_gpu: boolean;
+  name: string;
+  vram_mb: number;
+  driver: string;
+  devices: GpuDeviceInfo[];
+};
+
+export type QualityPresetInfo = {
+  id: ViewportQuality;
+  label: string;
+  resolved_id?: string;
+  width: number;
+  height: number;
+  fps: number;
+  available: boolean;
+  recommended: boolean;
+  reason: string;
+};
+
+export type RenderingSettings = {
+  mode: RenderMode;
+  quality: ViewportQuality;
+  effective_mode: "gpu" | "cpu";
+  resolved_quality: string;
+  width: number;
+  height: number;
+  fps: number;
+  gpu: GpuHardwareInfo;
+  presets: QualityPresetInfo[];
+  running_worlds: number;
+  restart_required?: boolean;
+  applied_live?: number;
+};
+
+export async function getRenderingSettings(refresh = false): Promise<RenderingSettings> {
+  const qs = refresh ? "?refresh=1" : "";
+  const r = await fetch(`${BASE}/api/rendering/settings${qs}`);
+  if (!r.ok) throw await parseErrorResponse(r);
+  return (await r.json()) as RenderingSettings;
+}
+
+export async function updateRenderingSettings(patch: {
+  mode?: RenderMode;
+  quality?: ViewportQuality;
+}): Promise<RenderingSettings> {
+  const r = await fetch(`${BASE}/api/rendering/settings`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  if (!r.ok) throw await parseErrorResponse(r);
+  const updated = (await r.json()) as RenderingSettings;
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("nerv-rendering-change", { detail: updated }));
+  }
+  return updated;
+}
 
 export async function getOperatorView(worldUrl: string): Promise<OperatorViewState> {
   const r = await fetch(`${worldUrl}/operator/view`);

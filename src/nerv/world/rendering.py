@@ -46,13 +46,18 @@ def _query_egl_device_extensions() -> list[str]:
 
 
 def configure_software_egl() -> None:
-    """Apply explicit CPU EGL selection, or graceful CPU fallback if no hardware DRM device exists."""
+    """Apply explicit CPU/GPU EGL selection, or graceful CPU fallback if no hardware DRM device exists."""
     global _ACTIVE_BACKEND
     if os.environ.get("MUJOCO_GL", "egl").lower() != "egl":
         _ACTIVE_BACKEND = os.environ.get("MUJOCO_GL", "egl").lower()
         return
 
-    if os.environ.get("LIBGL_ALWAYS_SOFTWARE", "").lower() in {"1", "true", "yes"}:
+    render_mode = os.environ.get("NERV_RENDER_MODE", "auto").strip().lower()
+    want_cpu = render_mode == "cpu" or (
+        render_mode != "gpu"
+        and os.environ.get("LIBGL_ALWAYS_SOFTWARE", "").lower() in {"1", "true", "yes"}
+    )
+    if want_cpu:
         extensions = _query_egl_device_extensions()
         index = software_device_index(extensions, os.environ.get("MUJOCO_EGL_DEVICE_ID"))
         os.environ["MUJOCO_EGL_DEVICE_ID"] = str(index)
