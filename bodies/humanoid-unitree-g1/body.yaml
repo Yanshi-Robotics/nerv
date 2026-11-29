@@ -134,7 +134,7 @@ buses:
         policy_sha256:
           policy.onnx: 07400671a8fffae172d261688bc84f0e60d3d656156b564dbdc0a4638fb695c6
           contract.json: 1fdbe2ecc5d60945b5b630074425b053dbbca058b6a55be91833697083c8d6ef
-          release.yaml: 139f756341d744416b6823b9d99f6811dd1f9d85c6ca926a01729a2838c19ff8
+          release.yaml: 3d539d49fa143b8049bb3f860fc99766bd3c5a6dc26301427dd4b9683fe93715
     kind: zmq                      # runs in the same venv as NERV
   real:
     enabled: false                 # real hardware integration is outside 0.6
