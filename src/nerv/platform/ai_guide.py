@@ -81,6 +81,11 @@ def disk_layout(home: Path, storage: Path) -> list[dict[str, str]]:
             "purpose": "Imported external manipulation checkpoints (artifact.json, check.json)",
         },
         {
+            "id": "world_packs",
+            "folder": f"{h}/world-packs/ and {s}/resources/worlds/<id>/<sha256>/",
+            "purpose": "Official pure-data World Packs v2 activation pointers and content-addressed scene storage",
+        },
+        {
             "id": "scene_assets",
             "folder": f"{h}/assets/ and {h}/workspaces/assets/",
             "purpose": "Downloaded scene packages, immutable revisions, and editable personal copies",
@@ -143,6 +148,30 @@ def _installed_motion_policies(home: Path) -> list[dict[str, Any]]:
         return []
 
 
+def _world_pack_inventory(home: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    try:
+        from .. import world_packs
+        catalog, _ = world_packs.load_world_catalog(home)
+        installed = world_packs.list_installed_packs(home)
+    except Exception:
+        return [], []
+    installed_ids = {row.get("id") for row in installed}
+    official = [
+        {
+            "id": item.get("id", ""),
+            "version": item.get("version", ""),
+            "label": item.get("label", item.get("id", "")),
+            "label_zh": item.get("label_zh", ""),
+            "supports": sorted((item.get("supports") or {}).keys()),
+            "required_capabilities": list(item.get("required_capabilities") or []),
+            "installed": item.get("id") in installed_ids,
+            "archive_bytes": (item.get("archive") or {}).get("bytes"),
+        }
+        for item in catalog
+    ]
+    return official, installed
+
+
 def build_manifest(hub: Any, base_url: str) -> dict[str, Any]:
     """Build a dynamic, zero-secret machine-readable manifest for AI agents."""
     from ..brain_core.core import OPERATIONS
@@ -188,6 +217,7 @@ def build_manifest(hub: Any, base_url: str) -> dict[str, Any]:
         }
         for p in _installed_motion_policies(home)
     ]
+    official_world_packs, installed_world_packs = _world_pack_inventory(home)
 
     return {
         "schema": 1,
@@ -202,6 +232,8 @@ def build_manifest(hub: Any, base_url: str) -> dict[str, Any]:
         "disk_layout": disk_layout(home, storage),
         "robots": robots,
         "worlds": worlds,
+        "official_world_packs": official_world_packs,
+        "installed_world_packs": installed_world_packs,
         "official_policies": official_policies,
         "installed_policies": installed_policies,
         "mcp": {
@@ -224,7 +256,8 @@ def build_manifest(hub: Any, base_url: str) -> dict[str, Any]:
         "cli": {
             "status": f"nerv status{' --home ' + str(home) if mode == 'dev' else ''}",
             "projects": f"nerv projects list|create|launch|stop|delete{' --home ' + str(home) if mode == 'dev' else ''}",
-            "worlds": f"nerv worlds list|create|start|stop|delete{' --home ' + str(home) if mode == 'dev' else ''}",
+            "worlds": f"nerv worlds list|create|start|stop|delete|packs|catalog|install-pack{' --home ' + str(home) if mode == 'dev' else ''}",
+            "worlds_install_all": f"nerv worlds install-pack --all{' --home ' + str(home) if mode == 'dev' else ''}",
             "pair": f"nerv pair --name <agent> (--project <pid> | --world <wid>){' --home ' + str(home) if mode == 'dev' else ''}",
             "policy_catalog": "nerv policy catalog",
             "policy_install": f"nerv policy install-official <policy-id>{' --home ' + str(home) if mode == 'dev' else ''}",
@@ -236,6 +269,7 @@ def build_manifest(hub: Any, base_url: str) -> dict[str, Any]:
             "manifest": "GET /api/ai/manifest",
             "status": "GET /api/status",
             "registry": "GET /api/registry",
+            "world_packs": "GET /api/storage/world-packs",
             "projects": "GET/POST /api/projects",
             "world_instances": "GET/POST /api/world-instances",
             "ui_focus": "GET/POST /api/ui/focus",
@@ -287,6 +321,8 @@ def render_llms_txt(hub: Any, base_url: str) -> str:
         "## CLI Automation",
         "```bash",
         f"nerv status{home_flag}",
+        f"nerv worlds catalog{home_flag}",
+        f"nerv worlds install-pack --all{home_flag}",
         f"nerv projects list{home_flag}",
         f"nerv worlds list{home_flag}",
         "nerv policy catalog",

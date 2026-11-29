@@ -2,7 +2,7 @@
 
 [English](../../guides/mcp.md) · [NERV](README.md)
 
-0.9.9 Host 通过本地 stdio MCP 桥接器连接已经运行的 Host。桥接器使用配对凭据，仅允许访问指定项目或授权的共享仿真世界，不另起 Host、不连接电机、不安装资源，也不读取模型密钥。
+1.0.0 Host 通过本地 stdio MCP 桥接器（`nerv mcp --workspace` 工作区编排与 `nerv mcp --client ID` 机器人大脑控制）连接已经运行的 Host。桥接器使用配对凭据，仅允许访问指定项目或授权的共享仿真世界，不另起 Host、不连接电机、不安装资源，也不读取模型密钥。
 
 ## 配对客户端
 
@@ -18,7 +18,7 @@
 }
 ```
 
-将 `CLIENT_ID` 与 `BRAIN_ID` 替换为配对 ID（第一阶段共享世界发现模式省略 `--brain`；连接本地 `scripts/dev.py` 开发实例时附加 `"--home", "~/.nerv/dev/home"`）。旧 `--channel` 参数已在 0.9.9 退役（`--channel stable` 保留静默兼容）。如果桌面客户端找不到 `nerv`，填写已安装启动器的绝对路径；不要在命令行中传 token。
+将 `CLIENT_ID` 与 `BRAIN_ID` 替换为配对 ID（第一阶段共享世界发现模式省略 `--brain`；连接本地 `scripts/dev.py` 开发实例时附加 `"--home", "~/.nerv/dev/home"`）。旧 `--channel` 参数已在 1.0.0 退役（`--channel stable` 保留静默兼容）。如果桌面客户端找不到 `nerv`，填写已安装启动器的绝对路径；不要在命令行中传 token。
 
 对应的终端命令是：
 

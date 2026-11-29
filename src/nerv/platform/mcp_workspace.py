@@ -256,6 +256,8 @@ class WorkspaceBridge:
                 "nerv_home": manifest.get("nerv_home"),
                 "storage_root": manifest.get("storage_root"),
                 "disk_layout": manifest.get("disk_layout"),
+                "official_world_packs": manifest.get("official_world_packs", []),
+                "installed_world_packs": manifest.get("installed_world_packs", []),
                 "installed_policies": manifest.get("installed_policies"),
                 "official_policies": manifest.get("official_policies"),
                 "assets": assets.get("assets", []),
@@ -304,7 +306,7 @@ class WorkspaceBridge:
             return {"worlds": items if isinstance(items, list) else items}
         if name == "nerv_world_create":
             payload: dict[str, Any] = {
-                "world": args["world"],
+                "scene": args["world"],
                 "robot_profile": args["robot_profile"],
             }
             if "max_robots" in args:

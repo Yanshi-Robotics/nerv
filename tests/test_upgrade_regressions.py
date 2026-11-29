@@ -72,25 +72,52 @@ def test_cancel_finalization_blocks_new_start_until_its_hold_is_done():
     manager = ManagedExecutions(dispatch, supervision_timeout_s=2, cancel_timeout_s=.01, poll_s=.01)
     holding, finish_hold, finish_inference = threading.Event(), threading.Event(), threading.Event()
     holds = []
+
     def hold():
         holding.set()
         assert finish_hold.wait(2)
         holds.append("held-old")
+
     manager.on_stop = hold
     old = manager.start("old", lambda *_: finish_inference.wait(2))
-    canceller = threading.Thread(target=lambda: manager.cancel(old["execution_id"]))
+    canceller = threading.Thread(target=lambda: manager.cancel(old["execution_id"]), daemon=True)
     canceller.start()
-    assert holding.wait(1)
-    # The old cancellation owns the lifecycle lock until its hold is acknowledged.
-    assert not manager._lock.acquire(blocking=False)
-    finish_hold.set()
-    finish_inference.set()
-    canceller.join(2)
-    manager.wait(old["execution_id"], 1)
-    manager.on_stop = lambda: holds.append("held-new")
-    new = manager.start("new", lambda token, stop: stop.wait(1))
-    assert new["running"] and holds == ["held-old"]
-    manager.cancel(new["execution_id"])
+    started: list[dict] = []
+    start_done = threading.Event()
+    starter = None
+    try:
+        assert holding.wait(1)
+        # status() and supervise() remain non-blocking while hardware on_stop() holds _finalizer_lock.
+        assert manager.status()["execution_id"] == old["execution_id"]
+        manager.supervise()
+        # Let the old worker finish so only the in-flight on_stop() finalizer can block a new start.
+        finish_inference.set()
+        if manager._worker:
+            manager._worker.join(1)
+        # A concurrent start() must wait for _finalizer_lock until the old hold finishes.
+        def try_start():
+            try:
+                started.append(manager.start("new", lambda token, stop: stop.wait(1)))
+            finally:
+                start_done.set()
+
+        starter = threading.Thread(target=try_start, daemon=True)
+        starter.start()
+        assert not start_done.wait(0.08)
+        assert holds == []
+        finish_hold.set()
+        canceller.join(2)
+        assert start_done.wait(2)
+        assert len(started) == 1 and started[0]["running"]
+        assert holds == ["held-old"]
+        manager.on_stop = lambda: holds.append("held-new")
+        manager.cancel(started[0]["execution_id"])
+    finally:
+        finish_hold.set()
+        finish_inference.set()
+        canceller.join(2)
+        if starter is not None:
+            starter.join(2)
 
 
 def test_late_control_request_rejected_after_stop_and_after_new_claim():

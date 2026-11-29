@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 import threading
 import time
 from types import SimpleNamespace

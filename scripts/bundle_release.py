@@ -122,7 +122,7 @@ def build_installer_zipapp(root: Path, output_path: Path) -> Path:
 
 
 def write_compat_release_pointer(output: Path, manifest_v2: dict) -> dict:
-    """Emit a 0.9.1-compatible release.json pointer so older clients see 0.9.9 cleanly."""
+    """Emit a 0.9.1-compatible release.json pointer so older clients detect 1.0.0 cleanly."""
     v2_path = output / "manifest-v2.json"
     v2_bytes = v2_path.read_bytes()
     compat_files = {
@@ -292,6 +292,8 @@ def bundle(output=None):
         "web_assets": web_assets,
         "files": files,
     }
+    from nerv.world_packs import catalog_entries as validate_world_catalog
+    validate_world_catalog(value, require_archive=False)
     catalog_path = ROOT / "release/asset-catalog.json"
     if catalog_path.exists():
         from nerv.asset_catalog import entries

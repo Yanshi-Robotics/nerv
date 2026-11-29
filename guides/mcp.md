@@ -2,7 +2,7 @@
 
 [中文](../i18n/zh/mcp.md) · [NERV](../README.md)
 
-The 0.9.9 Host exposes a local stdio MCP bridge to an already running Host. The bridge uses a paired credential and grants access only to selected projects or authorized shared simulation worlds. It does not launch another Host, connect motors, install resources or reveal model keys.
+The 1.0.0 Host exposes local stdio MCP bridges (`nerv mcp --workspace` for workspace orchestration and `nerv mcp --client ID` for Robot Brain control) to an already running Host. The bridge uses a paired credential and grants access only to selected projects or authorized shared simulation worlds. It does not launch another Host, connect motors, install resources or reveal model keys.
 
 ## Pair a client
 
@@ -18,7 +18,7 @@ The 0.9.9 Host exposes a local stdio MCP bridge to an already running Host. The 
 }
 ```
 
-Replace `CLIENT_ID` and `BRAIN_ID` with the paired IDs (omit `--brain` for Phase 1 dynamic world discovery; append `"--home", "~/.nerv/dev/home"` when connecting to a local `scripts/dev.py` dev server). The legacy `--channel` flag was retired in 0.9.9 (`--channel stable` remains a silent no-op for transition). If a desktop client cannot resolve `nerv`, use the installed launcher's absolute path. Do not put a token on the command line.
+Replace `CLIENT_ID` and `BRAIN_ID` with the paired IDs (omit `--brain` for Phase 1 dynamic world discovery; append `"--home", "~/.nerv/dev/home"` when connecting to a local `scripts/dev.py` dev server). The legacy `--channel` flag was retired in 1.0.0 (`--channel stable` remains a silent no-op for transition). If a desktop client cannot resolve `nerv`, use the installed launcher's absolute path. Do not put a token on the command line.
 
 The corresponding terminal command is:
 

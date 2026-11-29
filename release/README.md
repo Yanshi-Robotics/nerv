@@ -10,7 +10,7 @@ Local development runs directly from a checkout via `python3 -B scripts/dev.py` 
 
 Packaging emits:
 - `manifest-v2.json` (`schema: 2`, `config_schema: 2`, modular components, `world_catalog`, decoupled `nerv-web-<ver>.zip`, platform download plans, and SHA-256 receipts)
-- `release.json` (`schema: 1`, `config_schema: 2` upgrade pointer so `0.9.1` clients running `nerv update --check` detect `0.9.9` cleanly and guide a one-time `install.sh` / `install.ps1` upgrade)
+- `release.json` (`schema: 1`, `config_schema: 2` upgrade pointer so `0.9.1` clients running `nerv update --check` detect `1.0.0` cleanly and guide a one-time `install.sh` / `install.ps1` upgrade)
 - `nerv-installer.pyz` (deterministic stdlib zipapp installer), `launch.py`, `install.sh`, `install.ps1`, and `seed-<target>.{sh,ps1}`
 
 A successful build does not install, activate, publish, or restart NERV. Keep hardware and user acceptance separate from CI and package checks.

@@ -76,6 +76,6 @@ Archived assets section to restore it. The equivalent commands are `nerv assets 
 --id <saved-id>` and `nerv assets restore --id <saved-id>`. Permanent asset deletion is not
 provided in this release.
 
-## Official World Packs v2 (0.9.9)
+## Official World Packs v2 (1.0.0)
 
-NERV 0.9.9 ships four official pure-data World Packs alongside `real-world`: `tabletop-workbench`, `city-sandbox`, `apt`, and `house` (declared in `release/world-packs/*.json`). Official World Packs contain only MJCF XML, meshes, textures, JSON data, and preview media—executable `.py` files are strictly rejected during install. Verified packs extract into content-addressed storage (`~/.nerv/resources/worlds/<id>/<sha>/`) and activate under `$NERV_HOME/world-packs/<id>.json` (never `$NERV_HOME/worlds/`). Procedural scenes such as `tabletop-workbench` execute through built-in engine plugins (`nerv.world.plugins.tabletop_workbench`) inside `sim-mujoco`.
+NERV 1.0.0 ships four official pure-data World Packs alongside `real-world`: `tabletop-workbench`, `city-sandbox`, `apt`, and `house` (declared in `release/world-packs/*.json`, installable via `nerv worlds install-pack --all` or `nerv worlds install-pack <id>`). Official World Packs contain only MJCF XML, meshes, textures, JSON data, and preview media—executable `.py` files are strictly rejected during install. Verified packs extract into content-addressed storage (`~/.nerv/resources/worlds/<id>/<sha>/`) and activate under `$NERV_HOME/world-packs/<id>.json` (never `$NERV_HOME/worlds/`). Procedural scenes such as `tabletop-workbench` execute through built-in engine plugins (`nerv.world.plugins.tabletop_workbench`) inside `sim-mujoco`.

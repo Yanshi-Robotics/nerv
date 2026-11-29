@@ -2,8 +2,17 @@
   "schema": 2,
   "id": "city-sandbox",
   "version": "1.0.0",
+  "label": "Virtual City Sandbox",
+  "label_zh": "虚拟城市沙盘（地面环路与屋顶停机坪）",
+  "source_commit": "fdbcf5b6c839f37304b847b0dd5f57781f7e13f0",
   "scene_profile": "city-sandbox",
   "required_capabilities": ["sim:mujoco", "sim:mujoco-ros2-bridge", "bus:ros2"],
+  "archive": {
+    "name": "city-sandbox-1.0.0.zip",
+    "bytes": 46361833,
+    "sha256": "e200472d7301304e43817c2c4ad168174e6d8a0536a4dfd57c223491a5855538",
+    "url": "https://github.com/Yanshi-Robotics/nerv-assets/releases/download/worlds-v1.0.0/city-sandbox-1.0.0.zip"
+  },
   "supports": {
     "mobile-lekiwi": "build/city-sandbox-lekiwi.xml",
     "mobile-manipulator-lekiwi": "build/city-sandbox-lekiwi-full.xml",

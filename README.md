@@ -16,7 +16,7 @@ Selected original camera frames from the formal 0.9.1 CPU simulation, arranged f
 
 [Connect an Agent](guides/mcp.md) · [Architecture](guides/architecture.md) · [SO-101 setup](guides/so101-setup.md) · [Assets](guides/assets.md) · [Roadmap](ROADMAP.md) · [Development history](guides/brain-core-091.md#development-history)
 
-The commands below install the latest published GitHub release (currently **0.9.1** until **0.9.9** is published; physical robot acceptance, Windows/macOS live hardware trials, and Go2 motion deployment remain separate unverified gates).
+The commands below install the latest published GitHub release (**1.0.0** once published; Linux CPU simulation, Workspace/Robot Brain MCP, modular capability runtimes, and pure-data World Packs v2 are qualified, while physical robot hardware trials, Windows/macOS live hardware trials, and Go2 motion deployment remain separate operator-gated acceptance tracks).
 
 <div align="center"><img src="assets/readme/diagrams/en/platform-091.svg" alt="External Agents use NERV Brain Core for identity and authority while Runtime controls devices and shared simulation" width="960"></div>
 
@@ -38,11 +38,11 @@ irm https://github.com/Yanshi-Robotics/nerv/releases/latest/download/install.ps1
 
 Open a new terminal and run `nerv`, which opens [http://127.0.0.1:8170](http://127.0.0.1:8170). Startup does not connect motors, authorize motion or resume interrupted tasks. Use `nerv serve --no-browser` for a terminal without a desktop; Ctrl+C requests orderly shutdown.
 
-Upgrading from **0.9.1** to **0.9.9** uses a one-time run of `install.sh` (or `install.ps1`), which migrates legacy runtime names (`so101-sim → sim-mujoco`, `lerobot0.6.1 → driver-lerobot`) while preserving credentials and full `nerv rollback` recovery. All subsequent `0.9.9+` upgrades use `nerv update`. Source developers run `python3 -B scripts/dev.py` out-of-tree under `~/.nerv/dev/` without touching their installed `~/.nerv`; see [CONTRIBUTING.md](CONTRIBUTING.md).
+Upgrading from **0.9.1** to **1.0.0** uses a one-time run of `install.sh` (or `install.ps1`), which migrates legacy runtime names (`so101-sim → sim-mujoco`, `lerobot0.6.1 → driver-lerobot`) while preserving credentials and full `nerv rollback` recovery. All subsequent `1.0.0+` upgrades use `nerv update`. Source developers run `python3 -B scripts/dev.py` out-of-tree under `~/.nerv/dev/` without touching their installed `~/.nerv`; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Create a project and connect your Agent
 
-1. Open the console. Install modular capability runtimes (`sim-mujoco`, `driver-ros2`, `driver-lerobot`) and World Packs from **Library → Components**, or register physical hardware from **Robots**.
+1. Open the console. Install modular capability runtimes (`sim-mujoco`, `driver-ros2`, `driver-lerobot`) via `nerv runtime install <component>` (or **Library → Components**) and install pure-data simulation maps via `nerv worlds install-pack --all`, or register physical hardware from **Robots**.
 2. Create a Sim or Real Project by choosing a robot, map, and execution structure. A NERV chat key is not required.
 3. Open **Orchestrator** (`#orchestrator`) or **Agents** (`#agents`) to choose Mode A (single-robot project attach), Mode B (multi-robot shared-world dynamic allocation), or a custom Python MCP SDK client, and copy zero-placeholder credentials.
 4. Configure your MCP client to launch the local stdio bridge:
