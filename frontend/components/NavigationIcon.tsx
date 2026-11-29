@@ -20,7 +20,13 @@ export type NavigationIconName =
   | "plus"
   | "trash"
   | "refresh"
-  | "spark";
+  | "spark"
+  | "globe"
+  | "sun"
+  | "moon"
+  | "monitor"
+  | "map"
+  | "target";
 
 export default function NavigationIcon({
   name,
@@ -142,6 +148,41 @@ export default function NavigationIcon({
     ),
     spark: (
       <path d="M12 2 14.4 9.6 22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4Z" />
+    ),
+    globe: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <ellipse cx="12" cy="12" rx="3.8" ry="9" />
+        <path d="M3.5 9h17 M3.5 15h17" />
+      </>
+    ),
+    sun: (
+      <>
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 2.5v2.2 M12 19.3v2.2 M4.9 4.9l1.6 1.6 M17.5 17.5l1.6 1.6 M2.5 12h2.2 M19.3 12h2.2 M4.9 19.1l1.6-1.6 M17.5 6.5l1.6-1.6" />
+      </>
+    ),
+    moon: (
+      <path d="M20.2 14.8A8.5 8.5 0 1 1 9.2 3.8a6.8 6.8 0 0 0 11 11Z" />
+    ),
+    monitor: (
+      <>
+        <rect x="3" y="4" width="18" height="12" rx="2" />
+        <path d="M8 20h8 M12 16v4" />
+      </>
+    ),
+    map: (
+      <>
+        <polygon points="3 6 9 3.5 15 6 21 3.5 21 18 15 20.5 9 18 3 20.5 3 6" />
+        <path d="M9 3.5V18 M15 6v14.5" />
+      </>
+    ),
+    target: (
+      <>
+        <circle cx="12" cy="12" r="7" />
+        <circle cx="12" cy="12" r="2.2" />
+        <path d="M12 2.5v3 M12 18.5v3 M2.5 12h3 M18.5 12h3" />
+      </>
     ),
     close: <path d="m6 6 12 12 M18 6 6 18" />,
   };

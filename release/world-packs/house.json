@@ -4,13 +4,15 @@
   "version": "1.0.0",
   "label": "Beverly Hills Villa",
   "label_zh": "比弗利山坡豪宅",
-  "source_commit": "fdbcf5b6c839f37304b847b0dd5f57781f7e13f0",
+  "source_commit": "cb90a9398b30c5750b50e0f715b925f75cad3355",
   "scene_profile": "house",
-  "required_capabilities": ["sim:mujoco"],
+  "required_capabilities": [
+    "sim:mujoco"
+  ],
   "archive": {
     "name": "house-1.0.0.zip",
-    "bytes": 54102243,
-    "sha256": "6fcaddaee389a18ae6f9245ce8bcd896c39c368a110f7660b5108c864df1fdbd",
+    "bytes": 54102262,
+    "sha256": "22b9b58e66eb99fe069dae71debbac4f4d36113bfa8614292b11d97e726e07d6",
     "url": "https://github.com/Yanshi-Robotics/nerv-assets/releases/download/worlds-v1.0.0/house-1.0.0.zip"
   },
   "supports": {
@@ -23,15 +25,29 @@
         "robots/g1/g1.xml": "2170db4ad90406d45ed71a8df3083ab1200c263b1f40d0ec15f7198e320e02a5"
       }
     },
-    {"glob": "robots/g1/meshes/**"}
+    {
+      "glob": "robots/g1/meshes/**"
+    }
   ],
   "media": [
     "frontend/public/worlds/house/cover.webp"
   ],
   "licenses": [
-    {"license": "MIT", "notice": "LICENSE"},
-    {"license": "BSD-3-Clause", "notice": "robots/g1/G1_MODEL_LICENSE"},
-    {"license": "CC0-1.0", "notice": "textures/house3/ATTRIBUTION.md"},
-    {"license": "CC-BY-4.0", "notice": "decor/ATTRIBUTION.md"}
+    {
+      "license": "MIT",
+      "notice": "LICENSE"
+    },
+    {
+      "license": "BSD-3-Clause",
+      "notice": "robots/g1/G1_MODEL_LICENSE"
+    },
+    {
+      "license": "CC0-1.0",
+      "notice": "textures/house3/ATTRIBUTION.md"
+    },
+    {
+      "license": "CC-BY-4.0",
+      "notice": "decor/ATTRIBUTION.md"
+    }
   ]
 }

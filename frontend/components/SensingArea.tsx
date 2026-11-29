@@ -5,18 +5,25 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import {
   DEFAULT_CHASE_VIEW,
-  POLL_PERCEIVE_MS,
+  getOperatorView,
   getPerception,
   getWorldSensors,
+  operatorCameraStreamUrl,
+  operatorStreamUrl,
+  setOperatorInteraction,
+  setOperatorView,
   setWorldChaseView,
+  worldCameraSnapshotUrl,
   worldCameraStreamUrl,
   type ChaseView,
   type NodeInfo,
+  type OperatorViewUpdate,
   type Perception,
   type SensorDecl,
   type SessionSummary,
@@ -27,6 +34,7 @@ import {
   saveProjectLayout,
   type Project,
   type ProjectLayout,
+  type WorldInstance,
 } from "@/lib/projects";
 import {
   CHASE_PRESETS,
@@ -39,12 +47,15 @@ import {
 } from "@/lib/workbench";
 import { useI18n } from "@/lib/i18n";
 import NavigationIcon from "./NavigationIcon";
+import WorldMinimap from "./WorldMinimap";
 
 const VIEW_WORLD = "world";
 const CAM_VIEW_PREFIX = "cam:";
 const RUNTIME_VIEW_PREFIX = "runtime:";
 const OBS_VIEW_PREFIX = "obs:";
-const CHASE_THROTTLE_MS = 66;
+const CHASE_THROTTLE_MS = 30;
+const HUD_POLL_MS = 5000;
+const SINGLE_NODE_PIP_POLL_MS = 450;
 
 type CameraTile = {
   id: string;
@@ -52,6 +63,8 @@ type CameraTile = {
   operatorOnly: boolean;
   isChase?: boolean;
   streamUrl: string | null;
+  pipStreamUrl?: string | null;
+  snapshotUrl?: string | null;
   dataUrl?: string;
   missingText: string;
 };
@@ -62,10 +75,12 @@ export default function SensingArea({
   session,
   bodyNode,
   worldNode,
+  sharedWorld = null,
   robotSensors = [],
   project,
   onLayoutSaved,
   onPerception,
+  onSelectProject,
 }: {
   inactive?: boolean;
   refreshToken?: number;
@@ -74,8 +89,10 @@ export default function SensingArea({
   onLayoutSaved?: (p: Project) => void;
   bodyNode: NodeInfo | null;
   worldNode: NodeInfo | null;
+  sharedWorld?: WorldInstance | null;
   robotSensors?: SensorDecl[];
   onPerception?: (perc: Perception | null) => void;
+  onSelectProject?: (projectId: string) => void;
 }) {
   const { t, lang } = useI18n();
   const tRef = useRef(t);
@@ -125,7 +142,6 @@ export default function SensingArea({
           setLayoutError("");
           onLayoutSaved?.(saved);
         } catch (e) {
-          // Concurrent external revision bump: transparently re-fetch fresh revision and retry once
           if (e instanceof ProjectApiError && e.status === 409) {
             try {
               const fresh = await getProject(id);
@@ -156,22 +172,35 @@ export default function SensingArea({
   const bodyOnline = active && !!bodyNode?.online;
   const worldOnline = active && !!worldNode?.online;
   const worldUrl = worldNode?.url ?? "";
+  const isSharedWorld = Boolean(worldNode?.meta?.shared_owner || sharedWorld);
 
-  // ---- Perception polling (shared with TelemetryHudStrip & Agent Snapshot modal) ----
-  const loadPerception = useCallback(async () => {
-    if (!sid || !hasBody || !active) return;
-    setPercBusy(true);
-    try {
-      const next = await getPerception(sid);
-      setPerc(next);
-      onPerceptionRef.current?.(next);
-      setPercErr("");
-    } catch (e) {
-      setPercErr(localizeError(e, tRef.current));
-    } finally {
-      setPercBusy(false);
-    }
-  }, [sid, hasBody, active]);
+  const [dragging, setDragging] = useState(false);
+  const draggingRef = useRef(false);
+  draggingRef.current = dragging;
+  const lastSharedPercRef = useRef<number>(0);
+
+  // ---- Perception polling (deduplicated with useOperatorSupervision; light when Snapshot closed) ----
+  const loadPerception = useCallback(
+    async (opts?: { images?: boolean; fresh?: boolean }) => {
+      if (!sid || !hasBody || !active) return;
+      setPercBusy(true);
+      try {
+        const next = await getPerception(sid, opts);
+        setPerc((prev) =>
+          opts?.images === false && prev?.images?.length
+            ? { state: next.state, images: prev.images }
+            : next,
+        );
+        onPerceptionRef.current?.(next);
+        setPercErr("");
+      } catch (e) {
+        setPercErr(localizeError(e, tRef.current));
+      } finally {
+        setPercBusy(false);
+      }
+    },
+    [sid, hasBody, active],
+  );
 
   useEffect(() => {
     setPerc(null);
@@ -179,21 +208,46 @@ export default function SensingArea({
     setPercErr("");
   }, [sid, hasBody, active]);
 
+  // Share fresh perception observations broadcast by useOperatorSupervision to avoid double renders.
+  useEffect(() => {
+    if (!sid) return;
+    const onShared = (event: Event) => {
+      const detail = (event as CustomEvent<{ sessionId: string; perception: Perception }>).detail;
+      if (detail?.sessionId !== sid || !detail.perception) return;
+      lastSharedPercRef.current = performance.now();
+      setPerc((prev) =>
+        prev?.images?.length && !detail.perception.images?.length
+          ? { state: detail.perception.state, images: prev.images }
+          : detail.perception,
+      );
+      onPerceptionRef.current?.(detail.perception);
+    };
+    window.addEventListener("nerv-perception", onShared);
+    return () => window.removeEventListener("nerv-perception", onShared);
+  }, [sid]);
+
   useEffect(() => {
     if (inactive || !sid || !hasBody || !active) return;
-    void loadPerception();
+    // Initial light telemetry fetch; only request heavy PNG images when Snapshot modal is open or in real-no-stream mode.
+    const needImages = snapshotOpen || session?.mode === "real";
+    void loadPerception({ images: needImages });
     if (!livePerc) return;
-    const timer = setInterval(() => void loadPerception(), POLL_PERCEIVE_MS);
+    const interval = snapshotOpen ? 3000 : HUD_POLL_MS;
+    const timer = setInterval(() => {
+      if (draggingRef.current || document.visibilityState !== "visible") return;
+      if (!snapshotOpen && performance.now() - lastSharedPercRef.current < HUD_POLL_MS - 400) return;
+      void loadPerception({ images: snapshotOpen || session?.mode === "real" });
+    }, interval);
     return () => clearInterval(timer);
-  }, [inactive, sid, hasBody, active, livePerc, loadPerception]);
+  }, [inactive, sid, hasBody, active, livePerc, snapshotOpen, session?.mode, loadPerception]);
 
   useEffect(() => {
     if (refreshToken > 0 && !inactive && sid && hasBody && active) {
-      void loadPerception();
+      void loadPerception({ images: snapshotOpen, fresh: true });
     }
-  }, [refreshToken, inactive, sid, hasBody, active, loadPerception]);
+  }, [refreshToken, inactive, sid, hasBody, active, snapshotOpen, loadPerception]);
 
-  // ---- World sensors list (strictly filtered to `camera:*` below) ----
+  // ---- World sensors list (strictly filtered to `camera:*`) ----
   const relayed = worldNode?.sensors;
   useEffect(() => {
     if (!worldUrl || !worldOnline) {
@@ -210,10 +264,10 @@ export default function SensingArea({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [worldUrl, worldOnline, (relayed ?? []).join("|")]);
 
-  // ---- Camera ownership (both `sensor.name` and `camera:<sensor.camera>`) ----
+  // ---- Camera ownership ----
   const robotCameraSet = useMemo(() => buildRobotCameraSet(robotSensors), [robotSensors]);
 
-  // ---- Build tiles (strictly `camera:*` streams in BOTH sim and real modes — C4 / BUG-6) ----
+  // ---- Build tiles ----
   const tiles = useMemo<CameraTile[]>(() => {
     if (!session || !hasBody || !active) return [];
     const out: CameraTile[] = [];
@@ -232,7 +286,6 @@ export default function SensingArea({
           missingText: t("No fresh camera frame"),
         });
       }
-      // Graceful fallback when a real runtime publishes images via /api/perceive without /streams/*
       if (out.length === 0 && perc?.images?.length) {
         for (const img of perc.images) {
           out.push({
@@ -248,7 +301,6 @@ export default function SensingArea({
       return out;
     }
 
-    // Simulation mode: robot cameras + ambient `camera:*` + Chase operator view
     if (session.world) {
       const simCams = orderCameraSensors(worldSensors, robotSensors);
       for (const name of simCams) {
@@ -256,7 +308,20 @@ export default function SensingArea({
           id: `${CAM_VIEW_PREFIX}${name}`,
           label: name,
           operatorOnly: !isRobotOwnedCamera(name, robotCameraSet),
-          streamUrl: worldOnline && worldNode ? worldCameraStreamUrl(worldNode.url, name) : null,
+          streamUrl:
+            worldOnline && worldNode
+              ? isSharedWorld
+                ? operatorCameraStreamUrl(worldNode.url, name, false)
+                : worldCameraStreamUrl(worldNode.url, name)
+              : null,
+          pipStreamUrl:
+            worldOnline && worldNode && isSharedWorld
+              ? operatorCameraStreamUrl(worldNode.url, name, true)
+              : null,
+          snapshotUrl:
+            worldOnline && worldNode && !isSharedWorld
+              ? worldCameraSnapshotUrl(worldNode.url, name)
+              : null,
           missingText: worldNode ? t("World node offline") : t("World node not launched"),
         });
       }
@@ -265,7 +330,12 @@ export default function SensingArea({
         label: t("Chase camera"),
         operatorOnly: true,
         isChase: true,
-        streamUrl: worldOnline && worldNode ? `${worldNode.url}/stream` : null,
+        streamUrl:
+          worldOnline && worldNode
+            ? isSharedWorld
+              ? operatorStreamUrl(worldNode.url)
+              : `${worldNode.url}/stream`
+            : null,
         missingText: worldNode ? t("World node offline") : t("World node not launched"),
       });
     } else if (bodyNode) {
@@ -289,6 +359,7 @@ export default function SensingArea({
     bodyOnline,
     worldNode,
     worldOnline,
+    isSharedWorld,
     worldSensors,
     robotSensors,
     robotCameraSet,
@@ -313,14 +384,100 @@ export default function SensingArea({
   );
   const pipCollapsed = Boolean(layout.pipCollapsed);
 
-  // ---- Chase camera orbit/zoom with ~66ms throttle (C3: POST /view on worldNode.url) ----
+  // ---- Operator third-person camera state (Auto-Follow + instant drag orbit/pan/zoom) ----
   const [chase, setChase] = useState<ChaseView>(DEFAULT_CHASE_VIEW);
   const chaseRef = useRef<ChaseView>(DEFAULT_CHASE_VIEW);
+  const [autoFollow, setAutoFollow] = useState(true);
+  const [operatorModified, setOperatorModified] = useState(false);
+
   const lastSentRef = useRef<number>(0);
   const pendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [dragging, setDragging] = useState(false);
-  const dragOriginRef = useRef<{ x: number; y: number; view: ChaseView } | null>(null);
+  const pendingDeltaRef = useRef<{
+    delta_yaw: number;
+    delta_pitch: number;
+    pan_right_m: number;
+    pan_forward_m: number;
+    zoom_factor: number;
+  }>({ delta_yaw: 0, delta_pitch: 0, pan_right_m: 0, pan_forward_m: 0, zoom_factor: 1 });
+
+  const dragStateRef = useRef<{
+    mode: "orbit" | "pan";
+    lastX: number;
+    lastY: number;
+    startX: number;
+    startY: number;
+    view: ChaseView;
+  } | null>(null);
   const stageCanvasRef = useRef<HTMLDivElement | null>(null);
+
+  const isChasePrimary = Boolean(primaryTile?.isChase && worldOnline && worldNode);
+
+  // Sync initial operator camera state on shared worlds.
+  useEffect(() => {
+    if (!isSharedWorld || !worldUrl || !worldOnline) return;
+    let alive = true;
+    getOperatorView(worldUrl)
+      .then((st) => {
+        if (!alive) return;
+        setAutoFollow(st.follow);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [isSharedWorld, worldUrl, worldOnline, sid]);
+
+  const flushOperatorDelta = useCallback(
+    (immediate = false) => {
+      if (!worldUrl || !worldOnline || !isSharedWorld) return;
+      const dispatch = () => {
+        lastSentRef.current = performance.now();
+        if (pendingTimerRef.current) {
+          clearTimeout(pendingTimerRef.current);
+          pendingTimerRef.current = null;
+        }
+        const d = pendingDeltaRef.current;
+        const payload: OperatorViewUpdate = { instant: true };
+        let hasWork = false;
+        if (Math.abs(d.delta_yaw) > 1e-4) {
+          payload.delta_yaw = d.delta_yaw;
+          d.delta_yaw = 0;
+          hasWork = true;
+        }
+        if (Math.abs(d.delta_pitch) > 1e-4) {
+          payload.delta_pitch = d.delta_pitch;
+          d.delta_pitch = 0;
+          hasWork = true;
+        }
+        if (Math.abs(d.pan_right_m) > 1e-5 || Math.abs(d.pan_forward_m) > 1e-5) {
+          payload.pan_right_m = d.pan_right_m;
+          payload.pan_forward_m = d.pan_forward_m;
+          d.pan_right_m = 0;
+          d.pan_forward_m = 0;
+          hasWork = true;
+        }
+        if (Math.abs(d.zoom_factor - 1) > 1e-4) {
+          payload.zoom_factor = d.zoom_factor;
+          d.zoom_factor = 1;
+          hasWork = true;
+        }
+        if (!hasWork) return;
+        setOperatorView(worldUrl, payload)
+          .then((st) => {
+            setAutoFollow(st.follow);
+          })
+          .catch(() => {});
+      };
+
+      const elapsed = performance.now() - lastSentRef.current;
+      if (immediate || elapsed >= CHASE_THROTTLE_MS) {
+        dispatch();
+      } else if (!pendingTimerRef.current) {
+        pendingTimerRef.current = setTimeout(dispatch, CHASE_THROTTLE_MS - elapsed);
+      }
+    },
+    [worldUrl, worldOnline, isSharedWorld],
+  );
 
   const sendChaseThrottled = useCallback(
     (nextView: ChaseView, immediate = false) => {
@@ -348,9 +505,31 @@ export default function SensingArea({
     [worldUrl, worldOnline],
   );
 
+  const sendOperatorAction = useCallback(
+    (update: OperatorViewUpdate) => {
+      if (!worldUrl || !worldOnline) return;
+      if (isSharedWorld) {
+        if (update.reset) setOperatorModified(false);
+        else setOperatorModified(true);
+        setOperatorView(worldUrl, update)
+          .then((st) => setAutoFollow(st.follow))
+          .catch(() => {});
+        return;
+      }
+      if (update.reset) {
+        sendChaseThrottled(DEFAULT_CHASE_VIEW, true);
+      } else if (update.preset && update.preset in CHASE_PRESETS) {
+        sendChaseThrottled(CHASE_PRESETS[update.preset as keyof typeof CHASE_PRESETS], true);
+      }
+    },
+    [worldUrl, worldOnline, isSharedWorld, sendChaseThrottled],
+  );
+
   useEffect(() => {
     chaseRef.current = DEFAULT_CHASE_VIEW;
     setChase(DEFAULT_CHASE_VIEW);
+    setAutoFollow(true);
+    setOperatorModified(false);
     return () => {
       if (pendingTimerRef.current) {
         clearTimeout(pendingTimerRef.current);
@@ -359,54 +538,113 @@ export default function SensingArea({
     };
   }, [sid]);
 
-  const isChasePrimary = Boolean(primaryTile?.isChase && worldOnline && worldNode);
-
-  // Non-passive wheel listener for smooth zoom without page scroll or passive warnings
+  // Non-passive wheel listener for smooth zoom without page scroll
   useEffect(() => {
     const el = stageCanvasRef.current;
     if (!el || !isChasePrimary) return;
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       const factor = event.deltaY > 0 ? 1.12 : 1 / 1.12;
-      sendChaseThrottled({
-        ...chaseRef.current,
-        zoom: chaseRef.current.zoom * factor,
-      });
+      if (isSharedWorld) {
+        setOperatorModified(true);
+        pendingDeltaRef.current.zoom_factor *= factor;
+        flushOperatorDelta(false);
+      } else {
+        sendChaseThrottled({
+          ...chaseRef.current,
+          zoom: chaseRef.current.zoom * factor,
+        });
+      }
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [isChasePrimary, sendChaseThrottled]);
+  }, [isChasePrimary, isSharedWorld, flushOperatorDelta, sendChaseThrottled]);
 
   function onStagePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
-    if (!isChasePrimary || e.button !== 0) return;
-    if ((e.target as HTMLElement).closest("button, [role='dialog'], .stage-floating-bar, .stage-pip-dock")) {
+    if (!isChasePrimary) return;
+    if (e.button !== 0 && e.button !== 2) return;
+    if (
+      (e.target as HTMLElement).closest(
+        "button, [role='dialog'], .stage-floating-bar, .stage-pip-dock, .stage-minimap-dock",
+      )
+    ) {
       return;
     }
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     setDragging(true);
-    dragOriginRef.current = { x: e.clientX, y: e.clientY, view: { ...chaseRef.current } };
+    const mode: "orbit" | "pan" =
+      isSharedWorld && (e.button === 2 || e.shiftKey) ? "pan" : "orbit";
+    dragStateRef.current = {
+      mode,
+      lastX: e.clientX,
+      lastY: e.clientY,
+      startX: e.clientX,
+      startY: e.clientY,
+      view: { ...chaseRef.current },
+    };
+    if (isSharedWorld && worldUrl && worldOnline) {
+      setOperatorInteraction(worldUrl, true).catch(() => {});
+    }
   }
 
   function onStagePointerMove(e: ReactPointerEvent<HTMLDivElement>) {
-    if (!dragOriginRef.current) return;
-    const dx = e.clientX - dragOriginRef.current.x;
-    const dy = e.clientY - dragOriginRef.current.y;
-    const origin = dragOriginRef.current.view;
+    const st = dragStateRef.current;
+    if (!st) return;
+    const stepX = e.clientX - st.lastX;
+    const stepY = e.clientY - st.lastY;
+    st.lastX = e.clientX;
+    st.lastY = e.clientY;
+
+    if (isSharedWorld) {
+      setOperatorModified(true);
+      if (st.mode === "pan") {
+        // Horizontal ground-plane pan in camera basis
+        pendingDeltaRef.current.pan_right_m -= stepX * 0.008;
+        pendingDeltaRef.current.pan_forward_m += stepY * 0.008;
+        setAutoFollow(false);
+      } else {
+        pendingDeltaRef.current.delta_yaw -= stepX * 0.45;
+        pendingDeltaRef.current.delta_pitch -= stepY * 0.35;
+      }
+      flushOperatorDelta(false);
+      return;
+    }
+
+    const dx = e.clientX - st.startX;
+    const dy = e.clientY - st.startY;
     sendChaseThrottled({
-      zoom: origin.zoom,
-      yaw: origin.yaw + dx * 0.45,
-      pitch: origin.pitch - dy * 0.35,
+      zoom: st.view.zoom,
+      yaw: st.view.yaw + dx * 0.45,
+      pitch: st.view.pitch - dy * 0.35,
     });
   }
 
   function onStagePointerUp(e: ReactPointerEvent<HTMLDivElement>) {
-    if (!dragOriginRef.current) return;
-    dragOriginRef.current = null;
+    if (!dragStateRef.current) return;
+    dragStateRef.current = null;
     setDragging(false);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
+    if (isSharedWorld) {
+      flushOperatorDelta(true);
+      if (worldUrl && worldOnline) {
+        setOperatorInteraction(worldUrl, false).catch(() => {});
+      }
+    }
+  }
+
+  function onStageDoubleClick(e: ReactMouseEvent<HTMLDivElement>) {
+    if (!isChasePrimary) return;
+    if (
+      (e.target as HTMLElement).closest(
+        "button, [role='dialog'], .stage-floating-bar, .stage-pip-dock, .stage-minimap-dock",
+      )
+    ) {
+      return;
+    }
+    sendOperatorAction({ reset: true });
   }
 
   // Close popovers/modals on Escape or outside click
@@ -446,10 +684,11 @@ export default function SensingArea({
     );
   }
 
-  const isDefaultChase =
-    Math.abs(chase.zoom - DEFAULT_CHASE_VIEW.zoom) < 0.01 &&
-    Math.abs(chase.yaw - DEFAULT_CHASE_VIEW.yaw) < 0.5 &&
-    Math.abs(chase.pitch - DEFAULT_CHASE_VIEW.pitch) < 0.5;
+  const isDefaultChase = isSharedWorld
+    ? autoFollow && !operatorModified
+    : Math.abs(chase.zoom - DEFAULT_CHASE_VIEW.zoom) < 0.01 &&
+      Math.abs(chase.yaw - DEFAULT_CHASE_VIEW.yaw) < 0.5 &&
+      Math.abs(chase.pitch - DEFAULT_CHASE_VIEW.pitch) < 0.5;
 
   return (
     <section
@@ -460,6 +699,10 @@ export default function SensingArea({
       onPointerMove={onStagePointerMove}
       onPointerUp={onStagePointerUp}
       onPointerCancel={onStagePointerUp}
+      onDoubleClick={onStageDoubleClick}
+      onContextMenu={(e) => {
+        if (isChasePrimary && isSharedWorld) e.preventDefault();
+      }}
     >
       {/* Primary Full-Viewport Camera (`object-fit: contain`, zero cropping) */}
       <div className="stage-primary-frame">
@@ -479,7 +722,7 @@ export default function SensingArea({
         )}
       </div>
 
-      {/* Top-Left Unambiguous Ownership Badge (C10) */}
+      {/* Top-Left Unambiguous Ownership Badge */}
       {primaryTile && (
         <div className="stage-floating-bar stage-badge-tl">
           <span
@@ -505,14 +748,32 @@ export default function SensingArea({
         </div>
       )}
 
-      {/* Top-Right Chase Presets + Cameras Popover */}
+      {/* Top-Right Auto-Follow + Chase Presets + Cameras Popover */}
       <div className="stage-floating-bar stage-controls-tr">
         {isChasePrimary && (
           <div className="stage-chase-presets" role="group" aria-label={t("Chase camera presets")}>
+            {isSharedWorld && (
+              <button
+                type="button"
+                className={`nerv-control stage-pill-btn stage-follow-btn ${
+                  autoFollow ? "stage-follow-btn-on" : ""
+                }`}
+                aria-pressed={autoFollow}
+                onClick={() => sendOperatorAction({ follow: !autoFollow })}
+                title={
+                  autoFollow
+                    ? t("Auto-tracking robot position (click to inspect freely)")
+                    : t("Free inspect mode (click to auto-track robot)")
+                }
+              >
+                <NavigationIcon name="target" className="h-3.5 w-3.5" />
+                <span>{autoFollow ? t("Auto-Follow") : t("Free View")}</span>
+              </button>
+            )}
             <button
               type="button"
               className="nerv-control stage-pill-btn"
-              onClick={() => sendChaseThrottled(CHASE_PRESETS.behind, true)}
+              onClick={() => sendOperatorAction({ preset: "behind" })}
               title={t("Behind view")}
             >
               {t("Behind")}
@@ -520,7 +781,7 @@ export default function SensingArea({
             <button
               type="button"
               className="nerv-control stage-pill-btn"
-              onClick={() => sendChaseThrottled(CHASE_PRESETS.top, true)}
+              onClick={() => sendOperatorAction({ preset: "top" })}
               title={t("Top-down view")}
             >
               {t("Top")}
@@ -528,7 +789,7 @@ export default function SensingArea({
             <button
               type="button"
               className="nerv-control stage-pill-btn"
-              onClick={() => sendChaseThrottled(CHASE_PRESETS.side, true)}
+              onClick={() => sendOperatorAction({ preset: "side" })}
               title={t("Side view")}
             >
               {t("Side")}
@@ -537,7 +798,7 @@ export default function SensingArea({
               type="button"
               className="nerv-control stage-pill-btn"
               disabled={isDefaultChase}
-              onClick={() => sendChaseThrottled(DEFAULT_CHASE_VIEW, true)}
+              onClick={() => sendOperatorAction({ reset: true })}
               title={t("Reset camera")}
             >
               ⟲ {t("Reset")}
@@ -625,7 +886,7 @@ export default function SensingArea({
                   onClick={() => {
                     setCamerasOpen(false);
                     setSnapshotOpen(true);
-                    void loadPerception();
+                    void loadPerception({ images: true, fresh: true });
                   }}
                 >
                   {t("Agent Snapshot")}
@@ -638,9 +899,24 @@ export default function SensingArea({
 
       {/* Subtle Chase Drag Hint */}
       {isChasePrimary && (
-        <div className="stage-chase-hint" aria-hidden="true">
-          {t("Drag to orbit · Scroll to zoom")}
+        <div
+          className={`stage-chase-hint ${sharedWorld && worldOnline ? "stage-chase-hint-with-map" : ""}`}
+          aria-hidden="true"
+        >
+          {isSharedWorld
+            ? t("Drag to orbit · Right-drag to pan · Scroll to zoom · Double-click to reset")
+            : t("Drag to orbit · Scroll to zoom")}
         </div>
+      )}
+
+      {/* Multi-Robot 2D Tactical Minimap (auto-expanded when >= 2 robots; toggleable for 1 robot) */}
+      {sharedWorld && worldOnline && project && (
+        <WorldMinimap
+          inactive={inactive}
+          sharedWorld={sharedWorld}
+          activeProjectId={project.id}
+          onSelectProject={onSelectProject}
+        />
       )}
 
       {/* Layout Error Banner (non-blocking, dismissible) */}
@@ -658,7 +934,7 @@ export default function SensingArea({
         </div>
       )}
 
-      {/* Bottom-Left Collapsible 4:3 PiP Strip (160x120) */}
+      {/* Bottom-Left Collapsible 4:3 PiP Strip (lightweight low-FPS feeds paused during drag) */}
       {pipTiles.length > 0 && (
         <div className="stage-pip-dock">
           {!pipCollapsed && (
@@ -673,7 +949,19 @@ export default function SensingArea({
                   onClick={() => changeLayout({ primary: tile.id })}
                 >
                   <div className="stage-pip-media">
-                    <StreamFrame tile={tile} nonce={nonce} />
+                    {tile.snapshotUrl ? (
+                      <SnapshotPollerFrame
+                        url={tile.snapshotUrl}
+                        label={tile.label}
+                        paused={inactive || dragging}
+                        nonce={nonce}
+                      />
+                    ) : (
+                      <StreamFrame
+                        tile={tile.pipStreamUrl ? { ...tile, streamUrl: tile.pipStreamUrl } : tile}
+                        nonce={nonce}
+                      />
+                    )}
                   </div>
                   <div className="stage-pip-label">
                     <span
@@ -744,7 +1032,7 @@ export default function SensingArea({
                   type="button"
                   className="nerv-control action action-xs"
                   disabled={percBusy || !active}
-                  onClick={() => void loadPerception()}
+                  onClick={() => void loadPerception({ images: true, fresh: true })}
                 >
                   {percBusy ? t("Refreshing…") : t("Capture Snapshot Now")}
                 </button>
@@ -795,6 +1083,69 @@ export default function SensingArea({
         </div>
       )}
     </section>
+  );
+}
+
+/** Low-rate snapshot poller for single-node PiP thumbnails so they never starve the main viewport stream. */
+function SnapshotPollerFrame({
+  url,
+  label,
+  paused,
+  nonce,
+}: {
+  url: string;
+  label: string;
+  paused: boolean;
+  nonce: number;
+}): ReactNode {
+  const { t } = useI18n();
+  const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    let currentObjUrl: string | null = null;
+    let inFlight = false;
+
+    const fetchFrame = async () => {
+      if (!alive || inFlight || paused || document.visibilityState !== "visible") return;
+      inFlight = true;
+      try {
+        const res = await fetch(`${url}${url.includes("?") ? "&" : "?"}_t=${Date.now()}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) throw new Error("snapshot unavailable");
+        const blob = await res.blob();
+        if (!alive) return;
+        const nextUrl = URL.createObjectURL(blob);
+        if (currentObjUrl) URL.revokeObjectURL(currentObjUrl);
+        currentObjUrl = nextUrl;
+        setBlobUrl(nextUrl);
+        setFailed(false);
+      } catch {
+        if (alive && !currentObjUrl) setFailed(true);
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    void fetchFrame();
+    const timer = setInterval(() => void fetchFrame(), SINGLE_NODE_PIP_POLL_MS);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      if (currentObjUrl) URL.revokeObjectURL(currentObjUrl);
+    };
+  }, [url, paused, nonce]);
+
+  if (blobUrl) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={blobUrl} alt={label} draggable={false} className="stage-media-img" />;
+  }
+  return (
+    <div className="stage-stream-fallback">
+      <span>{failed ? t("Camera feed unavailable") : t("Waiting for camera stream…")}</span>
+    </div>
   );
 }
 

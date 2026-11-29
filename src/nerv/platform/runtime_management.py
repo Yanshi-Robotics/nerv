@@ -13,10 +13,11 @@ from .. import paths
 MANAGEMENT_TIMEOUT_S = 180  # Bounded model load; no hardware work is allowed here.
 
 
-def installations():
+def installations(home: Path | str | None = None):
     """Read launcher-installed environments without importing or starting a provider."""
+    base = Path(home) if home is not None else Path(paths.NERV_HOME)
     result = []
-    for record in sorted((Path(paths.NERV_HOME) / "runtimes").glob("*.json")):
+    for record in sorted((base / "runtimes").glob("*.json")):
         try:
             value = json.loads(record.read_text(encoding="utf-8"))
             if (isinstance(value, dict)
@@ -40,8 +41,8 @@ def installations():
     return result
 
 
-def installed_products():
-    return {item["product"]: item for item in installations() if "product" in item}
+def installed_products(home: Path | str | None = None):
+    return {item["product"]: item for item in installations(home) if "product" in item}
 
 
 def _inferred_capabilities(item: dict) -> set[str]:

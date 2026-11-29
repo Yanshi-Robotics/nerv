@@ -4,13 +4,17 @@
   "version": "1.0.0",
   "label": "Virtual City Sandbox",
   "label_zh": "虚拟城市沙盘（地面环路与屋顶停机坪）",
-  "source_commit": "fdbcf5b6c839f37304b847b0dd5f57781f7e13f0",
+  "source_commit": "cb90a9398b30c5750b50e0f715b925f75cad3355",
   "scene_profile": "city-sandbox",
-  "required_capabilities": ["sim:mujoco", "sim:mujoco-ros2-bridge", "bus:ros2"],
+  "required_capabilities": [
+    "sim:mujoco",
+    "sim:mujoco-ros2-bridge",
+    "bus:ros2"
+  ],
   "archive": {
     "name": "city-sandbox-1.0.0.zip",
-    "bytes": 46361833,
-    "sha256": "e200472d7301304e43817c2c4ad168174e6d8a0536a4dfd57c223491a5855538",
+    "bytes": 46361839,
+    "sha256": "fddbda43afe2448b4dd62dbf80e6f393496f767fb257e172b479bd0ab644c457",
     "url": "https://github.com/Yanshi-Robotics/nerv-assets/releases/download/worlds-v1.0.0/city-sandbox-1.0.0.zip"
   },
   "supports": {
@@ -19,15 +23,27 @@
     "drone-kite1": "build/city-sandbox-kite1.xml"
   },
   "data_files": [
-    {"src": "build/city-sandbox-lekiwi.json"},
-    {"src": "build/city-sandbox-lekiwi-full.json"},
-    {"src": "build/city-sandbox-kite1.json"}
+    {
+      "src": "build/city-sandbox-lekiwi.json"
+    },
+    {
+      "src": "build/city-sandbox-lekiwi-full.json"
+    },
+    {
+      "src": "build/city-sandbox-kite1.json"
+    }
   ],
   "media": [
     "frontend/public/worlds/city-sandbox/cover.webp"
   ],
   "licenses": [
-    {"license": "MIT", "notice": "LICENSE"},
-    {"license": "Apache-2.0", "notice": "robots/lekiwi/LICENSE"}
+    {
+      "license": "MIT",
+      "notice": "LICENSE"
+    },
+    {
+      "license": "Apache-2.0",
+      "notice": "robots/lekiwi/LICENSE"
+    }
   ]
 }

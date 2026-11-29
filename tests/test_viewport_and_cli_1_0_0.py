@@ -1,0 +1,194 @@
+"""Phase 5.5 regression tests: operator viewport broadcaster, camera follow/pan, CLI policy check, perceive cache."""
+from __future__ import annotations
+
+import asyncio
+import threading
+import time
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from nerv.platform import cli as platform_cli
+from nerv.platform import server as platform_server
+from nerv.world import rendering
+from nerv.world.viewport_stream import OperatorCameraController, SharedFrameBroadcaster
+
+
+def _make_fake_owner():
+    class FakeView:
+        def __init__(self):
+            self._lock = threading.RLock()
+            self.chase_body = 0
+            self.data = SimpleNamespace(xpos=np.array([[1.0, 2.0, 0.8]]))
+            self.spawn_extra = {"chase_back_m": 2.0, "chase_up_m": 1.0}
+            self.phys = {"chase_back_m": 2.0, "chase_up_m": 1.0, "chase_min_m": 0.5, "chase_clear_m": 0.15}
+            self.spawned = True
+
+        def _base_pose(self):
+            return np.array([1.0, 2.0, 0.8]), np.array([1.0, 0.0, 0.0, 0.0]), 0.5
+
+    view = FakeView()
+    owner = SimpleNamespace(
+        _access=threading.Condition(),
+        _changing=False,
+        _readers=0,
+        view=lambda rid: view,
+    )
+    return owner, view
+
+
+def test_operator_camera_follow_orbit_pan_reset():
+    owner, _ = _make_fake_owner()
+    ctrl = OperatorCameraController(owner, "robot_1")
+
+    st0 = ctrl.update({"delta_yaw": 15.0, "delta_pitch": -10.0, "instant": True})
+    assert st0["follow"] is True
+    assert ctrl.is_dragging() is False
+
+    # Dragging watchdog pauses secondary PiP producers
+    assert ctrl.set_dragging(True)["dragging"] is True
+    assert ctrl.is_dragging() is True
+    assert ctrl.set_dragging(False)["dragging"] is False
+
+    # Panning automatically switches to Free View (follow=False)
+    st_pan = ctrl.update({"pan_right_m": 0.5, "pan_forward_m": 0.25, "instant": True})
+    assert st_pan["follow"] is False
+
+    # Preset and reset restore Auto-Follow
+    st_top = ctrl.update({"preset": "top"})
+    assert st_top["follow"] is True
+    assert st_top["pitch"] == -78.0
+
+    st_reset = ctrl.update({"reset": True})
+    assert st_reset["follow"] is True
+    assert st_reset["zoom"] == 1.0
+
+
+def test_shared_frame_broadcaster_single_producer_and_pause():
+    renders = {"count": 0}
+    paused = {"value": False}
+
+    def render_fn() -> bytes:
+        renders["count"] += 1
+        return f"jpeg-{renders['count']}".encode()
+
+    bc = SharedFrameBroadcaster(
+        render_fn,
+        target_fps=40.0,
+        pause_check=lambda: paused["value"],
+        name="test-broadcaster",
+    )
+
+    async def run():
+        async def take_two():
+            out = []
+            gen = bc.stream_generator()
+            try:
+                async for chunk in gen:
+                    out.append(chunk)
+                    if len(out) >= 2:
+                        break
+            finally:
+                await gen.aclose()
+            return out
+
+        c1, c2 = await asyncio.gather(take_two(), take_two())
+        assert len(c1) == 2 and len(c2) == 2
+        assert b"Content-Type: image/jpeg" in c1[0]
+
+    asyncio.run(run())
+    # Single producer rendered only a handful of frames for both concurrent clients
+    assert 1 <= renders["count"] <= 10
+
+
+def test_cli_check_onnx_policy_delegates_to_capable_runtime(monkeypatch, tmp_path):
+    fake_py = tmp_path / "sim_python"
+    fake_py.write_text("#!/bin/sh\n", encoding="utf-8")
+    runtimes_dir = tmp_path / "runtimes"
+    runtimes_dir.mkdir()
+    (runtimes_dir / "sim-engine.json").write_text(
+        '{"provider":"sim-engine","product":"sim-engine","label":"Sim","python":"'
+        + str(fake_py)
+        + '","provides":["policy:onnx-motion"]}',
+        encoding="utf-8",
+    )
+
+    calls = []
+
+    def fake_manage(home, op, payload, python=""):
+        calls.append((str(home), op, payload, python))
+        return {"state": "loaded", "revision": payload["revision"]}
+
+    from nerv import motion_policies
+
+    monkeypatch.setattr(motion_policies, "manage", fake_manage)
+    res = platform_cli._check_onnx_policy(tmp_path, "demo-policy", "rev123")
+    assert res["state"] == "loaded"
+    assert calls == [(str(tmp_path), "check", {"id": "demo-policy", "revision": "rev123"}, str(fake_py))]
+
+
+def test_perceive_endpoint_coalesces_and_respects_images_and_fresh(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    calls = {"n": 0}
+    fake_obs = SimpleNamespace(
+        state={"frame_seq": 42, "held": False},
+        images=[{"name": "camera:head", "png": b"\x89PNG\r\n\x1a\n"}],
+    )
+
+    monkeypatch.setattr(platform_server.nerv.store, "exists", lambda sid: sid == "s-cache-test")
+
+    def fake_perceive(sid):
+        calls["n"] += 1
+        return fake_obs
+
+    monkeypatch.setattr(platform_server.nerv, "perceive", fake_perceive)
+    platform_server._perceive_cache.pop("s-cache-test", None)
+
+    client = TestClient(platform_server.app)
+    r1 = client.get("/api/perceive?session=s-cache-test&images=0")
+    assert r1.status_code == 200
+    assert r1.json() == {"state": {"frame_seq": 42, "held": False}, "images": []}
+    assert calls["n"] == 1
+
+    # Immediate second call reuses short cache without re-rendering cameras
+    r2 = client.get("/api/perceive?session=s-cache-test&images=1")
+    assert r2.status_code == 200
+    assert len(r2.json()["images"]) == 1
+    assert calls["n"] == 1
+
+    # Explicit fresh=1 bypasses cache
+    r3 = client.get("/api/perceive?session=s-cache-test&fresh=1")
+    assert r3.status_code == 200
+    assert calls["n"] == 2
+    platform_server._perceive_cache.pop("s-cache-test", None)
+
+
+def test_rendering_auto_fallback_to_software_when_no_drm_device(monkeypatch):
+    monkeypatch.setenv("MUJOCO_GL", "egl")
+    monkeypatch.delenv("LIBGL_ALWAYS_SOFTWARE", raising=False)
+    monkeypatch.delenv("MUJOCO_EGL_DEVICE_ID", raising=False)
+    monkeypatch.setattr(
+        rendering,
+        "_query_egl_device_extensions",
+        lambda: ["EGL_MESA_device_software"],
+    )
+    rendering.configure_software_egl()
+    assert rendering.active_gl_backend() == "software_egl"
+    assert time.monotonic() > 0
+
+
+def test_rendering_prefers_hardware_when_drm_present(monkeypatch):
+    monkeypatch.setenv("MUJOCO_GL", "egl")
+    monkeypatch.delenv("LIBGL_ALWAYS_SOFTWARE", raising=False)
+    monkeypatch.delenv("MUJOCO_EGL_DEVICE_ID", raising=False)
+    monkeypatch.setattr(
+        rendering,
+        "_query_egl_device_extensions",
+        lambda: ["EGL_EXT_device_drm", "EGL_MESA_device_software"],
+    )
+    rendering.configure_software_egl()
+    assert rendering.active_gl_backend() == "hardware_egl"
+    with pytest.raises(KeyError):
+        _ = __import__("os").environ["MUJOCO_EGL_DEVICE_ID"]

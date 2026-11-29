@@ -4,13 +4,15 @@
   "version": "1.0.0",
   "label": "Tabletop Workbench",
   "label_zh": "桌面操作台",
-  "source_commit": "fdbcf5b6c839f37304b847b0dd5f57781f7e13f0",
+  "source_commit": "cb90a9398b30c5750b50e0f715b925f75cad3355",
   "scene_profile": "tabletop-workbench",
-  "required_capabilities": ["sim:mujoco"],
+  "required_capabilities": [
+    "sim:mujoco"
+  ],
   "archive": {
     "name": "tabletop-workbench-1.0.0.zip",
-    "bytes": 14425392,
-    "sha256": "8f856f9ab072c4c781d525cc03ccb29ffad3d7df41dc4d1b138ff021d09b0d66",
+    "bytes": 14425401,
+    "sha256": "f94abdabcc4f70f25562b9b441a9384b39e55ebf3815420efc9149e2e57a0f70",
     "url": "https://github.com/Yanshi-Robotics/nerv-assets/releases/download/worlds-v1.0.0/tabletop-workbench-1.0.0.zip"
   },
   "supports": {
@@ -21,9 +23,15 @@
     "function": "build_configured"
   },
   "data_files": [
-    {"src": "scenes/tabletop_workbench/config.json"},
-    {"src": "scenes/tabletop_workbench/objects.json"},
-    {"src": "robots/so101/**"}
+    {
+      "src": "scenes/tabletop_workbench/config.json"
+    },
+    {
+      "src": "scenes/tabletop_workbench/objects.json"
+    },
+    {
+      "src": "robots/so101/**"
+    }
   ],
   "media": [
     "frontend/public/worlds/tabletop-workbench/cover.webp",
@@ -33,7 +41,13 @@
     "frontend/public/worlds/tabletop-workbench/preset-empty.webp"
   ],
   "licenses": [
-    {"license": "MIT", "notice": "LICENSE"},
-    {"license": "Apache-2.0", "notice": "robots/so101/LICENSE"}
+    {
+      "license": "MIT",
+      "notice": "LICENSE"
+    },
+    {
+      "license": "Apache-2.0",
+      "notice": "robots/so101/LICENSE"
+    }
   ]
 }

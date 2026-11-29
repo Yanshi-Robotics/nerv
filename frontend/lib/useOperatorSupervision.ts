@@ -85,8 +85,13 @@ export function useOperatorSupervision(
         }
 
         if (!gone && !ac.signal.aborted && operatorOwned && document.visibilityState === "visible") {
-          const obs = await getPerception(session.id);
+          const obs = await getPerception(session.id, { images: false });
           if (!gone && !ac.signal.aborted && document.visibilityState === "visible") {
+            window.dispatchEvent(
+              new CustomEvent("nerv-perception", {
+                detail: { sessionId: session.id, perception: obs },
+              }),
+            );
             await runtimeOperation(session.id, "operator/supervise", {
               frame_seq: obs.state.frame_seq,
             });

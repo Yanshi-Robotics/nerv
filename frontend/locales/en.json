@@ -2148,6 +2148,17 @@
     "NERV provides pre-trained motion policies (such as {policy}), with more actions coming soon. Copy the AI install prompt or follow the CLI guide in Library to install reliably.": "NERV provides pre-trained motion policies (such as {policy}), with more actions coming soon. Copy the AI install prompt or follow the CLI guide in Library to install reliably.",
     "Install and verify a compatible policy via CLI or your AI Agent in Library before launching motion tasks.": "Install and verify a compatible policy via CLI or your AI Agent in Library before launching motion tasks.",
     "Prompt Copied!": "Prompt Copied!",
-    "Install Guide": "Install Guide"
+    "Install Guide": "Install Guide",
+    "Auto-Follow": "Auto-Follow",
+    "Free View": "Free View",
+    "Auto-tracking robot position (click to inspect freely)": "Auto-tracking robot position (click to inspect freely)",
+    "Free inspect mode (click to auto-track robot)": "Free inspect mode (click to auto-track robot)",
+    "Drag to orbit · Right-drag to pan · Scroll to zoom · Double-click to reset": "Drag to orbit · Right-drag to pan · Scroll to zoom · Double-click to reset",
+    "World map": "World map",
+    "World Map": "World Map",
+    "Hide map": "Hide map",
+    "Show world map": "Show world map",
+    "Currently viewing": "Currently viewing",
+    "Click to view {name} (does not transfer control)": "Click to view {name} (does not transfer control)"
   }
 }
