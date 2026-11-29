@@ -8,8 +8,10 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
+  armSession,
   getPerception,
   getSessionTools,
+  releaseSession,
   robotTaskOperation,
   streamTeleop,
   type ChatEvent,
@@ -104,6 +106,48 @@ export default function TeleopPanel({
   const [running, setRunning] = useState<string | null>(null);
   const [lines, setLines] = useState<Record<string, Line[]>>({});
   const [trustModalOpen, setTrustModalOpen] = useState(false);
+  const [recoveringHold, setRecoveringHold] = useState(false);
+  const [holdNotice, setHoldNotice] = useState("");
+
+  const isHeld = percState?.held === true;
+  const isFallen = percState?.fallen === true;
+  const holdReason = typeof percState?.hold_reason === "string" ? percState.hold_reason : "";
+
+  async function handleReleaseAndResume() {
+    if (recoveringHold || isFallen) return;
+    if (
+      projectMode === "real" &&
+      !manualArmed &&
+      !window.confirm(
+        t("Arming permits real hardware motion. Confirm the work area is ready."),
+      )
+    ) {
+      return;
+    }
+    setRecoveringHold(true);
+    setHoldNotice("");
+    setErr("");
+    try {
+      const res = await releaseSession(sessionId);
+      if (!res.ok) {
+        setHoldNotice(res.message ? t(res.message) : t("Could not release safety hold"));
+        onChanged();
+        return;
+      }
+      window.dispatchEvent(
+        new CustomEvent("nerv-manual-control", {
+          detail: { sessionId, manual: true },
+        }),
+      );
+      await armSession(sessionId, true);
+      setLines({});
+      onChanged();
+    } catch (e) {
+      setHoldNotice(localizeError(e, t));
+    } finally {
+      setRecoveringHold(false);
+    }
+  }
 
   // Fix C5: Include `bodyTrust` in dependencies so tools populate the instant trust is approved!
   useEffect(() => {
@@ -194,9 +238,10 @@ export default function TeleopPanel({
         push({ kind: "bad", text: localizeError(e, t) });
       } finally {
         setRunning(null);
+        onChanged();
       }
     },
-    [running, sessionId, byName, t],
+    [running, sessionId, byName, t, onChanged],
   );
 
   const hasPrimaryController = Boolean(
@@ -299,6 +344,36 @@ export default function TeleopPanel({
       {bodyTrust === "offline" && (
         <div className="state-banner state-banner-danger text-[11px]">
           {t("The robot node is offline. Reconnect or restart this run to restore controls.")}
+        </div>
+      )}
+
+      {/* Inline Safety Hold Recovery Banner (1-click release + manual arm when held) */}
+      {isHeld && bodyTrust !== "offline" && (
+        <div className="state-banner state-banner-danger space-y-2 text-[11px]" role="alert">
+          <div className="flex items-center justify-between gap-2">
+            <strong className="state-banner-title">
+              {isFallen ? t("ROBOT FALLEN") : t("SAFETY HOLD ACTIVE")}
+            </strong>
+            {holdReason && <span className="font-mono text-[10px] opacity-80">{holdReason}</span>}
+          </div>
+          <p className="leading-relaxed">
+            {isFallen
+              ? t("The robot fell. Reset the simulation scene before resuming motion.")
+              : t("Motion is paused under safety hold. Release the hold to resume manual control.")}
+          </p>
+          {holdNotice && <p className="error-text">{holdNotice}</p>}
+          {!isFallen && (
+            <button
+              type="button"
+              className="nerv-control nerv-primary action action-sm w-full"
+              disabled={recoveringHold || Boolean(modeBusy)}
+              onClick={() => void handleReleaseAndResume()}
+            >
+              {recoveringHold
+                ? t("Releasing hold…")
+                : t("Release Hold & Resume Manual Control")}
+            </button>
+          )}
         </div>
       )}
 

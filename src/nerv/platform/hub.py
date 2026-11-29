@@ -679,7 +679,7 @@ class Nerv:
                 yield {"type": op.EV_DONE}
                 return
         if route and route[0] == "body" and route[2].kind != "read":
-            stopped = self.tasks.cancel(sid, reason="Manual control takeover")
+            stopped = self.tasks.cancel(sid, reason="Manual control takeover", only_if_active=True)
             if not stopped.get("ok"):
                 yield {"type": op.EV_TOOL_RESULT, "name": name, "ok": False, "message": stopped.get("message", "")}
                 yield {"type": op.EV_DONE}

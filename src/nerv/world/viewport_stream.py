@@ -1,12 +1,14 @@
-"""High-FPS single-producer operator viewport streamer and follow/free camera controller.
+"""High-FPS HD single-producer operator viewport streamer and follow/free camera controller.
 
 Mounted by ``shared_node.py`` (outside the SHA-256 locked Unitree G1 core files) to provide:
-1. Single-producer MJPEG frame fan-out so multiple browser clients never multiply render load.
-2. Responsive third-person operator camera supporting Auto-Follow (track focused robot position
+1. Dedicated HD ``OperatorRenderService`` (1280x720 16:9 MSAA on GPU EGL, 800x450 on CPU
+   software EGL) running on its own EGL thread completely isolated from 640x480 robot sensors.
+2. Single-producer MJPEG frame fan-out at up to 30 FPS with 4:4:4 JPEG (quality 90 on GPU).
+3. Responsive third-person operator camera supporting Auto-Follow (track focused robot position
    while allowing free orbit/zoom) and Free-Inspect (pan anywhere, orbit, zoom, snap back).
-3. Zero-lag dragging (``instant: true``) plus frame-rate-independent time-based easing for
+4. Zero-lag dragging (``instant: true``) plus frame-rate-independent time-based easing for
    presets and camera resets.
-4. Lightweight PiP camera streaming that skips unused ``calibration()`` / ``own_camera_geometry``
+5. Lightweight PiP camera streaming that skips unused ``calibration()`` / ``own_camera_geometry``
    computations, downscales thumbnails, throttles to low FPS, and yields during active drag.
 """
 from __future__ import annotations
@@ -14,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import io
 import math
+import queue
 import threading
 import time
 from typing import Any, Callable
@@ -23,34 +26,122 @@ import numpy as np
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from .rendering import active_gl_backend
+from .rendering import active_gl_backend, configure_software_egl
 
-DEFAULT_PRIMARY_FPS = 28.0
+DEFAULT_GPU_FPS = 30.0
+DEFAULT_CPU_FPS = 15.0
 DEFAULT_PIP_FPS = 3.0
-DEFAULT_JPEG_QUALITY = 72
-DEFAULT_PIP_JPEG_QUALITY = 62
+DEFAULT_HD_WIDTH = 1280
+DEFAULT_HD_HEIGHT = 720
+DEFAULT_CPU_WIDTH = 800
+DEFAULT_CPU_HEIGHT = 450
+DEFAULT_GPU_JPEG_QUALITY = 90
+DEFAULT_CPU_JPEG_QUALITY = 82
+DEFAULT_PIP_JPEG_QUALITY = 64
 IDLE_STOP_S = 1.5
 EASE_TAU_S = 0.12
 DRAG_WATCHDOG_S = 2.0
 
 
-def _encode_jpeg(rgb: np.ndarray, quality: int, width: int | None = None, height: int | None = None) -> bytes:
+def operator_render_profile(backend: str | None = None) -> tuple[int, int, float, int, int]:
+    """Return (width, height, target_fps, jpeg_quality, subsampling) for the active GL backend."""
+    mode = backend or active_gl_backend()
+    if mode == "software_egl":
+        return (DEFAULT_CPU_WIDTH, DEFAULT_CPU_HEIGHT, DEFAULT_CPU_FPS, DEFAULT_CPU_JPEG_QUALITY, 2)
+    return (DEFAULT_HD_WIDTH, DEFAULT_HD_HEIGHT, DEFAULT_GPU_FPS, DEFAULT_GPU_JPEG_QUALITY, 0)
+
+
+def _encode_jpeg(
+    rgb: np.ndarray,
+    quality: int,
+    *,
+    subsampling: int = 2,
+    width: int | None = None,
+    height: int | None = None,
+) -> bytes:
     from PIL import Image
 
     img = Image.fromarray(rgb)
     if width and height and (img.width != width or img.height != height):
         img = img.resize((int(width), int(height)), Image.Resampling.BILINEAR)
     buf = io.BytesIO()
-    img.save(buf, format="JPEG", quality=int(quality), subsampling=2)
+    img.save(buf, format="JPEG", quality=int(quality), subsampling=int(subsampling))
     return buf.getvalue()
+
+
+class OperatorRenderService:
+    """Dedicated EGL thread rendering high-resolution operator views without contending with robot sensors."""
+
+    def __init__(self, timeout_s: float = 10.0) -> None:
+        self._timeout = float(timeout_s)
+        self._q: queue.Queue = queue.Queue()
+        self._renderer: mujoco.Renderer | None = None
+        self._bound_model_id: int | None = None
+        self._width = 0
+        self._height = 0
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._loop, name="nerv-op-hd-render", daemon=True)
+        self._thread.start()
+
+    @property
+    def dimensions(self) -> tuple[int, int]:
+        return self._width, self._height
+
+    def _close_renderer(self) -> None:
+        if self._renderer is not None:
+            try:
+                self._renderer.close()
+            except Exception:
+                pass
+            self._renderer = None
+            self._bound_model_id = None
+
+    def _loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                model, want_w, want_h, fn, done, slot = self._q.get(timeout=0.25)
+            except queue.Empty:
+                continue
+            try:
+                mid = id(model)
+                off_w = int(getattr(model.vis.global_, "offwidth", 640)) or 640
+                off_h = int(getattr(model.vis.global_, "offheight", 480)) or 480
+                w = min(int(want_w), off_w)
+                h = min(int(want_h), off_h)
+                if self._renderer is None or self._bound_model_id != mid or self._width != w or self._height != h:
+                    self._close_renderer()
+                    configure_software_egl()
+                    self._renderer = mujoco.Renderer(model, h, w)
+                    self._bound_model_id = mid
+                    self._width = w
+                    self._height = h
+                slot["result"] = fn(self._renderer)
+            except Exception as exc:
+                slot["error"] = exc
+            done.set()
+        self._close_renderer()
+
+    def run(self, model: mujoco.MjModel, want_w: int, want_h: int, fn: Callable[[mujoco.Renderer], Any]) -> Any:
+        done, slot = threading.Event(), {}
+        self._q.put((model, want_w, want_h, fn, done, slot))
+        if not done.wait(self._timeout):
+            raise TimeoutError(f"operator render did not finish within {self._timeout:g}s")
+        if "error" in slot:
+            raise slot["error"]
+        return slot["result"]
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._thread.join(timeout=2)
 
 
 class OperatorCameraController:
     """Thread-safe Follow/Free orbit camera for one robot in a SharedWorld."""
 
-    def __init__(self, owner: Any, robot_id: str) -> None:
+    def __init__(self, owner: Any, robot_id: str, render_service: OperatorRenderService | None = None) -> None:
         self._owner = owner
         self._robot_id = robot_id
+        self._render_service = render_service
         self._lock = threading.Lock()
         self._initialized = False
 
@@ -72,7 +163,7 @@ class OperatorCameraController:
         # Drag priority watchdog (pauses PiP streams while user drags main viewport)
         self._dragging_until = 0.0
 
-        # MuJoCo camera object (owned by RenderService thread)
+        # MuJoCo camera object (owned by operator render thread)
         self._cam = mujoco.MjvCamera()
         self._cam.type = mujoco.mjtCamera.mjCAMERA_FREE
 
@@ -124,6 +215,7 @@ class OperatorCameraController:
             return time.monotonic() < self._dragging_until
 
     def snapshot(self, *, measured_fps: float = 0.0, render_ms: float = 0.0) -> dict[str, Any]:
+        w, h = self._render_service.dimensions if self._render_service is not None else (0, 0)
         with self._lock:
             return {
                 "follow": self._follow,
@@ -134,6 +226,8 @@ class OperatorCameraController:
                 "lookat": [round(float(v), 3) for v in self._lookat_now],
                 "dragging": time.monotonic() < self._dragging_until,
                 "backend": active_gl_backend(),
+                "width": w,
+                "height": h,
                 "measured_fps": round(measured_fps, 1),
                 "render_ms": round(render_ms, 1),
             }
@@ -228,7 +322,9 @@ class OperatorCameraController:
                 "lookat": [round(float(v), 3) for v in (pos if self._follow else self._free_lookat)],
             }
 
-    def render_frame(self, *, quality: int = DEFAULT_JPEG_QUALITY) -> bytes:
+    def render_frame(self) -> bytes:
+        want_w, want_h, _fps, quality, subsampling = operator_render_profile()
+
         def _capture(view: Any) -> bytes:
             cam = self._cam
             opt = view._chase_opt
@@ -288,8 +384,11 @@ class OperatorCameraController:
                     renderer.update_scene(view.data, camera=cam, scene_option=opt)
                 return renderer.render().copy()
 
-            rgb = view.render.run(job)
-            return _encode_jpeg(rgb, quality)
+            if self._render_service is not None:
+                rgb = self._render_service.run(view.model, want_w, want_h, job)
+            else:
+                rgb = view.render.run(job)
+            return _encode_jpeg(rgb, quality, subsampling=subsampling)
 
         return self._with_view(_capture)
 
@@ -367,8 +466,7 @@ class SharedFrameBroadcaster:
                 continue
 
             elapsed = time.perf_counter() - started
-            # Always yield >= 5ms so physics and ZMQ control bus stay responsive even on slow CPU EGL.
-            sleep_s = max(0.005, period - elapsed)
+            sleep_s = max(0.004, period - elapsed)
             time.sleep(sleep_s)
 
     def _wait_next(self, last_seq: int, timeout: float = 1.0) -> tuple[int, bytes | None]:
@@ -395,7 +493,16 @@ class SharedFrameBroadcaster:
                 self._subscribers = max(0, self._subscribers - 1)
 
 
-def _fast_camera_render(owner: Any, robot_id: str, camera: str, *, quality: int, width: int | None, height: int | None) -> bytes:
+def _fast_camera_render(
+    owner: Any,
+    robot_id: str,
+    camera: str,
+    *,
+    quality: int,
+    subsampling: int = 2,
+    width: int | None,
+    height: int | None,
+) -> bytes:
     """Render a robot camera for operator viewing without running agent geometry/calibration metadata."""
     with owner._access:
         if owner._changing:
@@ -411,21 +518,30 @@ def _fast_camera_render(owner: Any, robot_id: str, camera: str, *, quality: int,
             return renderer.render().copy()
 
         rgb = view.render.run(job)
-        return _encode_jpeg(rgb, quality, width=width, height=height)
+        return _encode_jpeg(rgb, quality, subsampling=subsampling, width=width, height=height)
     finally:
         with owner._access:
             owner._readers -= 1
             owner._access.notify_all()
 
 
-def attach_operator_viewport(app: FastAPI, owner: Any, robot_id: str) -> OperatorCameraController:
-    """Attach high-FPS operator third-person & lightweight PiP stream routes onto a robot sub-app."""
-    controller = OperatorCameraController(owner, robot_id)
-    chase_fps = max(12.0, min(30.0, float(owner.physics.get("stream_fps", DEFAULT_PRIMARY_FPS))))
-    chase_quality = int(owner.physics.get("jpeg_quality", DEFAULT_JPEG_QUALITY))
+def attach_operator_viewport(
+    app: FastAPI,
+    owner: Any,
+    robot_id: str,
+    render_service: OperatorRenderService | None = None,
+) -> OperatorCameraController:
+    """Attach HD high-FPS operator third-person & lightweight PiP stream routes onto a robot sub-app."""
+    controller = OperatorCameraController(owner, robot_id, render_service=render_service)
+    _w, _h, profile_fps, profile_quality, profile_subsampling = operator_render_profile()
+    configured_fps = float(owner.physics.get("stream_fps", profile_fps))
+    if active_gl_backend() == "software_egl":
+        chase_fps = max(12.0, min(profile_fps, configured_fps))
+    else:
+        chase_fps = max(24.0, min(30.0, max(configured_fps, profile_fps)))
 
     chase_broadcaster = SharedFrameBroadcaster(
-        lambda: controller.render_frame(quality=chase_quality),
+        controller.render_frame,
         target_fps=chase_fps,
         name=f"nerv-op-chase-{robot_id[:8]}",
     )
@@ -442,7 +558,7 @@ def attach_operator_viewport(app: FastAPI, owner: Any, robot_id: str) -> Operato
             if pip:
                 bc = SharedFrameBroadcaster(
                     lambda c=camera: _fast_camera_render(
-                        owner, robot_id, c, quality=DEFAULT_PIP_JPEG_QUALITY, width=320, height=240
+                        owner, robot_id, c, quality=DEFAULT_PIP_JPEG_QUALITY, subsampling=2, width=320, height=240
                     ),
                     target_fps=DEFAULT_PIP_FPS,
                     pause_check=controller.is_dragging,
@@ -451,7 +567,7 @@ def attach_operator_viewport(app: FastAPI, owner: Any, robot_id: str) -> Operato
             else:
                 bc = SharedFrameBroadcaster(
                     lambda c=camera: _fast_camera_render(
-                        owner, robot_id, c, quality=chase_quality, width=None, height=None
+                        owner, robot_id, c, quality=profile_quality, subsampling=profile_subsampling, width=None, height=None
                     ),
                     target_fps=min(24.0, chase_fps),
                     name=f"nerv-op-cam-{robot_id[:8]}-{camera[:12]}",

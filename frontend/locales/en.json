@@ -2159,6 +2159,12 @@
     "Hide map": "Hide map",
     "Show world map": "Show world map",
     "Currently viewing": "Currently viewing",
-    "Click to view {name} (does not transfer control)": "Click to view {name} (does not transfer control)"
+    "Click to view {name} (does not transfer control)": "Click to view {name} (does not transfer control)",
+    "Could not release safety hold": "Could not release safety hold",
+    "The robot fell. Reset the simulation scene before resuming motion.": "The robot fell. Reset the simulation scene before resuming motion.",
+    "Motion is paused under safety hold. Release the hold to resume manual control.": "Motion is paused under safety hold. Release the hold to resume manual control.",
+    "Releasing hold…": "Releasing hold…",
+    "Release Hold & Resume Manual Control": "Release Hold & Resume Manual Control",
+    "The Runtime is held; explicit control recovery is required before motion.": "The Runtime is held; explicit control recovery is required before motion."
   }
 }

@@ -6,7 +6,9 @@ import {
   apiErrorCode,
   armSession,
   estopSession,
+  getPerception,
   localizedField,
+  releaseSession,
   robotTaskOperation,
   setupDevice,
   userApi,
@@ -384,6 +386,7 @@ export default function Workbench({
     try {
       const res = await robotTaskOperation(session.id, "cancel");
       setStatusNotice(res.message ? t(res.message) : t("Task stop requested"));
+      setPercRefreshToken((n) => n + 1);
       refresh();
     } catch (e) {
       setError(localizeError(e, t));
@@ -397,9 +400,29 @@ export default function Workbench({
     try {
       const res = await estopSession(session.id);
       setStatusNotice(res.message ? t(res.message) : t("Emergency stop engaged"));
+      setPercRefreshToken((n) => n + 1);
       refresh();
     } catch (e) {
       setError(localizeError(e, t));
+    }
+  }
+
+  // Only auto-clear holds that originated from benign mode transitions (Observe disarm or
+  // prior task cancellation). Never silently clear an operator E-STOP ("operator") or a
+  // fall safety hold ("fallen").
+  async function releaseBenignTransitionHold(sessionId: string): Promise<void> {
+    let state: Record<string, unknown> | undefined = perc?.state;
+    try {
+      const latest = await getPerception(sessionId, { images: false, fresh: true });
+      state = latest.state;
+      setPerc((prev) => (prev ? { ...prev, state: latest.state } : latest));
+    } catch {
+      // Fall back to the last known perception state if live read fails.
+    }
+    if (state?.held !== true || state?.fallen === true) return;
+    const reason = String(state.hold_reason ?? "").trim().toLowerCase();
+    if (reason === "disarmed" || reason === "cancelled" || reason === "") {
+      await releaseSession(sessionId);
     }
   }
 
@@ -423,12 +446,14 @@ export default function Workbench({
         action: "resume",
         owner_id: agentId,
       });
+      await releaseBenignTransitionHold(session.id);
       await armSession(session.id, true);
       window.dispatchEvent(
         new CustomEvent("nerv-manual-control", {
           detail: { sessionId: session.id, manual: false },
         }),
       );
+      setPercRefreshToken((n) => n + 1);
       await refreshControl();
       refresh();
     } catch (e) {
@@ -445,15 +470,18 @@ export default function Workbench({
     setModeBusy(true);
     setError("");
     try {
-      await projectRequest(`projects/${encodeURIComponent(project.id)}/control`, "POST", {
-        action: "takeover",
-      });
+      if (control?.accepting || control?.owner_id) {
+        await projectRequest(`projects/${encodeURIComponent(project.id)}/control`, "POST", {
+          action: "takeover",
+        });
+      }
       await armSession(session.id, false);
       window.dispatchEvent(
         new CustomEvent("nerv-manual-control", {
           detail: { sessionId: session.id, manual: false },
         }),
       );
+      setPercRefreshToken((n) => n + 1);
       await refreshControl();
       refresh();
     } catch (e) {
@@ -502,15 +530,19 @@ export default function Workbench({
     setModeBusy(true);
     setError("");
     try {
-      await projectRequest(`projects/${encodeURIComponent(project.id)}/control`, "POST", {
-        action: "takeover",
-      });
+      if (control?.accepting || control?.owner_id) {
+        await projectRequest(`projects/${encodeURIComponent(project.id)}/control`, "POST", {
+          action: "takeover",
+        });
+      }
+      await releaseBenignTransitionHold(session.id);
       window.dispatchEvent(
         new CustomEvent("nerv-manual-control", {
           detail: { sessionId: session.id, manual: true },
         }),
       );
       await armSession(session.id, true);
+      setPercRefreshToken((n) => n + 1);
       await refreshControl();
       refresh();
     } catch (e) {
@@ -1051,7 +1083,10 @@ export default function Workbench({
             onSwitchToReal={() => onSwitchModeProject("real", project.robot)}
             onSwitchToSim={() => onSwitchModeProject("sim", project.robot)}
             onProjectChanged={onProjectChanged}
-            onChanged={refresh}
+            onChanged={() => {
+              setPercRefreshToken((n) => n + 1);
+              refresh();
+            }}
             onAgentsChanged={refreshAgents}
           />
         </div>

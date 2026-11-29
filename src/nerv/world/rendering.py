@@ -64,13 +64,23 @@ def configure_software_egl() -> None:
         _ACTIVE_BACKEND = "hardware_egl"
         return
 
-    # Auto-detect: prefer hardware DRM EGL device; gracefully fall back to software EGL on CPU-only Linux hosts.
+    # Auto-detect: prefer discrete CUDA/NVIDIA hardware EGL, then other hardware DRM EGL,
+    # and gracefully fall back to software EGL on CPU-only Linux hosts.
     try:
         extensions = _query_egl_device_extensions()
+        cuda_candidates = [
+            idx for idx, ext in enumerate(extensions)
+            if SOFTWARE_DEVICE_EXTENSION not in ext.split()
+            and "EGL_NV_device_cuda" in ext.split()
+        ]
+        if cuda_candidates:
+            os.environ["MUJOCO_EGL_DEVICE_ID"] = str(cuda_candidates[0])
+            _ACTIVE_BACKEND = "hardware_egl"
+            return
         hw_candidates = [
             idx for idx, ext in enumerate(extensions)
             if SOFTWARE_DEVICE_EXTENSION not in ext.split()
-            and (HARDWARE_DRM_EXTENSION in ext.split() or "EGL_NV_device_cuda" in ext.split())
+            and HARDWARE_DRM_EXTENSION in ext.split()
         ]
         if hw_candidates:
             _ACTIVE_BACKEND = "hardware_egl"

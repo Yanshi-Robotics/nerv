@@ -2180,7 +2180,13 @@ export const LOCALES: Record<string, Locale> = {
       "Hide map": "Hide map",
       "Show world map": "Show world map",
       "Currently viewing": "Currently viewing",
-      "Click to view {name} (does not transfer control)": "Click to view {name} (does not transfer control)"
+      "Click to view {name} (does not transfer control)": "Click to view {name} (does not transfer control)",
+      "Could not release safety hold": "Could not release safety hold",
+      "The robot fell. Reset the simulation scene before resuming motion.": "The robot fell. Reset the simulation scene before resuming motion.",
+      "Motion is paused under safety hold. Release the hold to resume manual control.": "Motion is paused under safety hold. Release the hold to resume manual control.",
+      "Releasing hold…": "Releasing hold…",
+      "Release Hold & Resume Manual Control": "Release Hold & Resume Manual Control",
+      "The Runtime is held; explicit control recovery is required before motion.": "The Runtime is held; explicit control recovery is required before motion."
     }
   },
   "zh": {
@@ -4344,7 +4350,13 @@ export const LOCALES: Record<string, Locale> = {
       "Hide map": "隐藏地图",
       "Show world map": "显示世界地图",
       "Currently viewing": "当前查看",
-      "Click to view {name} (does not transfer control)": "点击查看 {name}（不转移控制权）"
+      "Click to view {name} (does not transfer control)": "点击查看 {name}（不转移控制权）",
+      "Could not release safety hold": "无法解除安全锁定",
+      "The robot fell. Reset the simulation scene before resuming motion.": "机器人已摔倒，请先重置仿真场景后再恢复运动。",
+      "Motion is paused under safety hold. Release the hold to resume manual control.": "当前处于安全锁定状态，运动已暂停。解除锁定后即可恢复手动控制。",
+      "Releasing hold…": "正在解除锁定…",
+      "Release Hold & Resume Manual Control": "解除锁定并恢复手动控制",
+      "The Runtime is held; explicit control recovery is required before motion.": "运行时处于安全锁定状态，需先解除锁定后才可执行运动。"
     }
   }
 };

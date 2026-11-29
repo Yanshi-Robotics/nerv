@@ -11,8 +11,9 @@ import pytest
 
 from nerv.platform import cli as platform_cli
 from nerv.platform import server as platform_server
+from nerv.platform.robot_tasks import RobotTasks
 from nerv.world import rendering
-from nerv.world.viewport_stream import OperatorCameraController, SharedFrameBroadcaster
+from nerv.world.viewport_stream import OperatorCameraController, SharedFrameBroadcaster, operator_render_profile
 
 
 def _make_fake_owner():
@@ -192,3 +193,61 @@ def test_rendering_prefers_hardware_when_drm_present(monkeypatch):
     assert rendering.active_gl_backend() == "hardware_egl"
     with pytest.raises(KeyError):
         _ = __import__("os").environ["MUJOCO_EGL_DEVICE_ID"]
+
+
+def test_rendering_prefers_discrete_cuda_gpu_over_integrated_drm(monkeypatch):
+    monkeypatch.setenv("MUJOCO_GL", "egl")
+    monkeypatch.delenv("LIBGL_ALWAYS_SOFTWARE", raising=False)
+    monkeypatch.delenv("MUJOCO_EGL_DEVICE_ID", raising=False)
+    monkeypatch.setattr(
+        rendering,
+        "_query_egl_device_extensions",
+        lambda: [
+            "EGL_EXT_device_drm",
+            "EGL_NV_device_cuda EGL_EXT_device_drm",
+            "EGL_MESA_device_software",
+        ],
+    )
+    rendering.configure_software_egl()
+    assert rendering.active_gl_backend() == "hardware_egl"
+    assert __import__("os").environ["MUJOCO_EGL_DEVICE_ID"] == "1"
+
+
+def test_operator_render_profile_hd_gpu_vs_cpu():
+    assert operator_render_profile("hardware_egl") == (1280, 720, 30.0, 90, 0)
+    assert operator_render_profile("software_egl") == (800, 450, 15.0, 82, 2)
+
+
+def test_cancel_only_if_active_skips_spurious_stop_when_idle():
+    from unittest.mock import MagicMock
+
+    robot = MagicMock()
+    robot.post.return_value = {"ok": True, "running": False}
+    hub = MagicMock()
+    hub.store.get.return_value = SimpleNamespace(body="test-body", mode="sim")
+    hub.body_client.return_value = robot
+    tasks = RobotTasks(hub)
+
+    res = tasks.cancel("sid-idle", reason="Manual control takeover", only_if_active=True)
+    assert res["ok"] is True
+    assert res.get("already_idle") is True
+    robot.post.assert_called_once_with("/executions/status")
+    hub.stop_robot.assert_not_called()
+
+
+def test_cancel_only_if_active_stops_when_runtime_reports_running():
+    from unittest.mock import MagicMock
+
+    robot = MagicMock()
+    robot.post.return_value = {"ok": True, "running": True}
+    hub = MagicMock()
+    hub.store.get.return_value = SimpleNamespace(body="test-body", mode="sim")
+    hub.body_client.return_value = robot
+    hub.stop_robot.return_value = {"ok": True, "stop_confirmed": True, "message": "stopped"}
+    tasks = RobotTasks(hub)
+
+    res = tasks.cancel("sid-busy", reason="Manual control takeover", only_if_active=True)
+    assert res["ok"] is True
+    assert res.get("already_idle") is not True
+    robot.post.assert_called_once_with("/executions/status")
+    hub.stop_robot.assert_called_once()
