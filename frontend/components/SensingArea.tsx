@@ -410,7 +410,8 @@ export default function SensingArea({
     startY: number;
     view: ChaseView;
   } | null>(null);
-  const stageCanvasRef = useRef<HTMLDivElement | null>(null);
+  const stageCanvasRef = useRef<HTMLElement | null>(null);
+  const operatorInFlightRef = useRef(false);
 
   const isChasePrimary = Boolean(primaryTile?.isChase && worldOnline && worldNode);
 
@@ -439,6 +440,7 @@ export default function SensingArea({
     (immediate = false) => {
       if (!worldUrl || !worldOnline || !isSharedWorld) return;
       const dispatch = () => {
+        if (operatorInFlightRef.current) return;
         lastSentRef.current = performance.now();
         if (pendingTimerRef.current) {
           clearTimeout(pendingTimerRef.current);
@@ -470,11 +472,25 @@ export default function SensingArea({
           hasWork = true;
         }
         if (!hasWork) return;
+        operatorInFlightRef.current = true;
         setOperatorView(worldUrl, payload)
           .then((st) => {
             setAutoFollow(st.follow);
           })
-          .catch(() => {});
+          .catch(() => {})
+          .finally(() => {
+            operatorInFlightRef.current = false;
+            const rem = pendingDeltaRef.current;
+            if (
+              Math.abs(rem.delta_yaw) > 1e-4 ||
+              Math.abs(rem.delta_pitch) > 1e-4 ||
+              Math.abs(rem.pan_right_m) > 1e-5 ||
+              Math.abs(rem.pan_forward_m) > 1e-5 ||
+              Math.abs(rem.zoom_factor - 1) > 1e-4
+            ) {
+              dispatch();
+            }
+          });
       };
 
       const elapsed = performance.now() - lastSentRef.current;
@@ -546,17 +562,29 @@ export default function SensingArea({
     };
   }, [sid]);
 
-  // Non-passive wheel listener for smooth zoom without page scroll
+  // Non-passive wheel listener for smooth bounded zoom without page scroll
   useEffect(() => {
     const el = stageCanvasRef.current;
     if (!el || !isChasePrimary) return;
     const onWheel = (event: WheelEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("[role='dialog'], .stage-cameras-popover, .quality-popover, .nerv-modal")) {
+        return;
+      }
+      const rawDy =
+        event.deltaMode === 1
+          ? event.deltaY * 32
+          : event.deltaMode === 2
+            ? event.deltaY * 320
+            : event.deltaY;
+      if (!Number.isFinite(rawDy) || Math.abs(rawDy) < 0.01) return;
       event.preventDefault();
-      const factor = event.deltaY > 0 ? 1.12 : 1 / 1.12;
+      const clampedDy = Math.max(-240, Math.min(240, rawDy));
+      const factor = Math.pow(1.0015, clampedDy);
       if (isSharedWorld) {
         setOperatorModified(true);
         pendingDeltaRef.current.zoom_factor *= factor;
-        flushOperatorDelta(false);
+        flushOperatorDelta(true);
       } else {
         sendChaseThrottled({
           ...chaseRef.current,
@@ -566,11 +594,11 @@ export default function SensingArea({
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [isChasePrimary, isSharedWorld, flushOperatorDelta, sendChaseThrottled]);
+  }, [isChasePrimary, isSharedWorld, sid, hasBody, flushOperatorDelta, sendChaseThrottled]);
 
-  function onStagePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
+  function onStagePointerDown(e: ReactPointerEvent<HTMLElement>) {
     if (!isChasePrimary) return;
-    if (e.button !== 0 && e.button !== 2) return;
+    if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
     if (
       (e.target as HTMLElement).closest(
         "button, [role='dialog'], .stage-floating-bar, .stage-pip-dock, .stage-minimap-dock",
@@ -579,10 +607,14 @@ export default function SensingArea({
       return;
     }
     e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic or non-capturable pointer events
+    }
     setDragging(true);
     const mode: "orbit" | "pan" =
-      isSharedWorld && (e.button === 2 || e.shiftKey) ? "pan" : "orbit";
+      isSharedWorld && (e.button === 2 || e.button === 1 || e.shiftKey) ? "pan" : "orbit";
     dragStateRef.current = {
       mode,
       lastX: e.clientX,
@@ -596,20 +628,27 @@ export default function SensingArea({
     }
   }
 
-  function onStagePointerMove(e: ReactPointerEvent<HTMLDivElement>) {
+  function onStagePointerMove(e: ReactPointerEvent<HTMLElement>) {
     const st = dragStateRef.current;
     if (!st) return;
-    const stepX = e.clientX - st.lastX;
-    const stepY = e.clientY - st.lastY;
+    if (e.buttons === 0) {
+      onStagePointerUp(e);
+      return;
+    }
+    const rawStepX = e.clientX - st.lastX;
+    const rawStepY = e.clientY - st.lastY;
     st.lastX = e.clientX;
     st.lastY = e.clientY;
+    // Guard against single-frame pointer-capture warp spikes
+    const stepX = Math.max(-120, Math.min(120, rawStepX));
+    const stepY = Math.max(-120, Math.min(120, rawStepY));
 
     if (isSharedWorld) {
       setOperatorModified(true);
       if (st.mode === "pan") {
-        // Horizontal ground-plane pan in camera basis
-        pendingDeltaRef.current.pan_right_m -= stepX * 0.008;
-        pendingDeltaRef.current.pan_forward_m += stepY * 0.008;
+        // Cursor-anchored ground-plane pan in camera basis (scaled by live distance on backend)
+        pendingDeltaRef.current.pan_right_m -= stepX * 0.0045;
+        pendingDeltaRef.current.pan_forward_m += stepY * 0.0045;
         setAutoFollow(false);
       } else {
         pendingDeltaRef.current.delta_yaw -= stepX * 0.45;
@@ -628,7 +667,7 @@ export default function SensingArea({
     });
   }
 
-  function onStagePointerUp(e: ReactPointerEvent<HTMLDivElement>) {
+  function onStagePointerUp(e: ReactPointerEvent<HTMLElement>) {
     if (!dragStateRef.current) return;
     dragStateRef.current = null;
     setDragging(false);
@@ -643,7 +682,7 @@ export default function SensingArea({
     }
   }
 
-  function onStageDoubleClick(e: ReactMouseEvent<HTMLDivElement>) {
+  function onStageDoubleClick(e: ReactMouseEvent<HTMLElement>) {
     if (!isChasePrimary) return;
     if (
       (e.target as HTMLElement).closest(

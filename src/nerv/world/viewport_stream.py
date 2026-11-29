@@ -161,16 +161,19 @@ class OperatorCameraController:
 
         # Target camera state
         self._follow = True
+        self._wall_avoid = True
         self._heading_lock = False
         self._yaw_target = 0.0
         self._pitch_target = -28.0
         self._zoom_target = 1.0
         self._free_lookat = np.zeros(3, dtype=np.float64)
+        self._anchor_origin = np.zeros(3, dtype=np.float64)
 
         # Current rendered camera state (time-eased)
         self._yaw_now = 0.0
         self._pitch_now = -28.0
         self._zoom_now = 1.0
+        self._rendered_dist = 0.0
         self._lookat_now = np.zeros(3, dtype=np.float64)
         self._last_step_t = time.perf_counter()
 
@@ -198,14 +201,30 @@ class OperatorCameraController:
                 owner._readers -= 1
                 owner._access.notify_all()
 
-    def _read_robot_anchor(self, view: Any) -> tuple[np.ndarray, float, float, float]:
+    def _read_robot_anchor(self, view: Any) -> tuple[np.ndarray, float, float, float, float]:
         with view._lock:
             body = view.chase_body if view.chase_body >= 0 else 0
             pos = np.array(view.data.xpos[body], dtype=np.float64)
             _xyz, _quat, yaw_rad = view._base_pose()
             back_m = float(view.spawn_extra.get("chase_back_m") or view.phys["chase_back_m"])
             up_m = float(view.spawn_extra.get("chase_up_m") or view.phys["chase_up_m"])
-        return pos, float(math.degrees(yaw_rad)), back_m, up_m
+            min_m = float(view.phys.get("chase_min_m", 0.45))
+        return pos, float(math.degrees(yaw_rad)), back_m, up_m, min_m
+
+    @staticmethod
+    def _distance_bounds(base_dist: float, chase_min_m: float) -> tuple[float, float, float, float]:
+        safe_base = max(0.3, float(base_dist))
+        min_dist = max(0.20, min(0.45, float(chase_min_m)))
+        max_dist = min(20.0, max(safe_base * 4.5, 14.0))
+        return min_dist, max_dist, min_dist / safe_base, max_dist / safe_base
+
+    def _sync_zoom_to_rendered_locked(self, base_dist: float, zoom_min: float, zoom_max: float) -> None:
+        """Preserve the exact currently displayed camera distance when releasing wall clamping."""
+        if self._wall_avoid and self._rendered_dist > 0.0 and base_dist > 1e-6:
+            synced = max(zoom_min, min(zoom_max, self._rendered_dist / base_dist))
+            self._zoom_target = synced
+            self._zoom_now = synced
+        self._wall_avoid = False
 
     def _ensure_init_locked(self, pos: np.ndarray, robot_yaw_deg: float, back_m: float, up_m: float) -> None:
         if self._initialized:
@@ -217,8 +236,10 @@ class OperatorCameraController:
         self._pitch_now = self._pitch_target
         self._zoom_target = 1.0
         self._zoom_now = 1.0
+        self._rendered_dist = math.hypot(back_m, up_m)
         self._lookat_now = pos.copy()
         self._free_lookat = pos.copy()
+        self._anchor_origin = pos.copy()
         self._last_step_t = time.perf_counter()
         self._initialized = True
 
@@ -261,6 +282,8 @@ class OperatorCameraController:
                 "yaw": round(self._yaw_target, 2),
                 "pitch": round(self._pitch_target, 2),
                 "zoom": round(self._zoom_target, 3),
+                "distance": round(self._rendered_dist, 3),
+                "wall_avoid": self._wall_avoid,
                 "lookat": [round(float(v), 3) for v in self._lookat_now],
                 "dragging": time.monotonic() < self._dragging_until,
                 "backend": backend,
@@ -276,7 +299,9 @@ class OperatorCameraController:
             }
 
     def update(self, payload: dict[str, Any]) -> dict[str, Any]:
-        pos, robot_yaw_deg, back_m, up_m = self._with_view(self._read_robot_anchor)
+        pos, robot_yaw_deg, back_m, up_m, chase_min_m = self._with_view(self._read_robot_anchor)
+        base_dist = math.hypot(back_m, up_m)
+        min_dist, max_dist, zoom_min, zoom_max = self._distance_bounds(base_dist, chase_min_m)
         default_pitch = -math.degrees(math.atan2(up_m, back_m))
         instant = bool(payload.get("instant", False))
 
@@ -285,6 +310,7 @@ class OperatorCameraController:
 
             if payload.get("reset"):
                 self._follow = True
+                self._wall_avoid = True
                 self._heading_lock = False
                 self._yaw_target = robot_yaw_deg % 360.0
                 self._pitch_target = max(-85.0, min(20.0, default_pitch))
@@ -294,21 +320,25 @@ class OperatorCameraController:
                 preset = str(payload["preset"]).lower()
                 if preset == "behind":
                     self._follow = True
+                    self._wall_avoid = True
                     self._yaw_target = robot_yaw_deg % 360.0
                     self._pitch_target = max(-85.0, min(20.0, default_pitch))
                     self._zoom_target = 1.0
                 elif preset == "top":
                     self._follow = True
+                    self._wall_avoid = False
                     self._yaw_target = robot_yaw_deg % 360.0
                     self._pitch_target = -78.0
                     self._zoom_target = 1.4
                 elif preset == "side":
                     self._follow = True
+                    self._wall_avoid = True
                     self._yaw_target = (robot_yaw_deg + 90.0) % 360.0
                     self._pitch_target = -20.0
                     self._zoom_target = 1.15
                 elif preset == "front":
                     self._follow = True
+                    self._wall_avoid = True
                     self._yaw_target = (robot_yaw_deg + 180.0) % 360.0
                     self._pitch_target = -18.0
                     self._zoom_target = 1.05
@@ -317,6 +347,7 @@ class OperatorCameraController:
                     want_follow = bool(payload["follow"])
                     if not want_follow and self._follow:
                         self._free_lookat = self._lookat_now.copy()
+                        self._sync_zoom_to_rendered_locked(base_dist, zoom_min, zoom_max)
                     self._follow = want_follow
                 if "heading_lock" in payload:
                     self._heading_lock = bool(payload["heading_lock"])
@@ -332,10 +363,12 @@ class OperatorCameraController:
                     self._pitch_target = max(-85.0, min(20.0, float(payload["pitch"])))
 
                 if "zoom_factor" in payload and payload["zoom_factor"] is not None:
+                    self._sync_zoom_to_rendered_locked(base_dist, zoom_min, zoom_max)
                     factor = max(0.2, min(5.0, float(payload["zoom_factor"])))
-                    self._zoom_target = max(0.35, min(4.5, self._zoom_target * factor))
+                    self._zoom_target = max(zoom_min, min(zoom_max, self._zoom_target * factor))
                 elif "zoom" in payload and payload["zoom"] is not None:
-                    self._zoom_target = max(0.35, min(4.5, float(payload["zoom"])))
+                    self._wall_avoid = False
+                    self._zoom_target = max(zoom_min, min(zoom_max, float(payload["zoom"])))
 
                 pan_right = float(payload.get("pan_right_m") or 0.0)
                 pan_forward = float(payload.get("pan_forward_m") or 0.0)
@@ -343,16 +376,28 @@ class OperatorCameraController:
                     if self._follow:
                         self._follow = False
                         self._free_lookat = self._lookat_now.copy()
+                    self._sync_zoom_to_rendered_locked(base_dist, zoom_min, zoom_max)
                     az = math.radians(self._yaw_now)
                     fwd = np.array([math.cos(az), math.sin(az), 0.0], dtype=np.float64)
                     right = np.array([math.sin(az), -math.cos(az), 0.0], dtype=np.float64)
-                    scale = max(0.5, self._zoom_now)
-                    self._free_lookat = self._free_lookat + (right * pan_right + fwd * pan_forward) * scale
+                    active_dist = max(min_dist, self._rendered_dist or (base_dist * self._zoom_now))
+                    scale = max(0.25, active_dist / 2.2)
+                    next_lookat = self._free_lookat + (right * pan_right + fwd * pan_forward) * scale
+                    # Softly bound pan radius around scene origin so the view cannot drift to infinity.
+                    offset = next_lookat - self._anchor_origin
+                    horiz = float(math.hypot(offset[0], offset[1]))
+                    if horiz > 40.0:
+                        offset[0] *= 40.0 / horiz
+                        offset[1] *= 40.0 / horiz
+                        next_lookat = self._anchor_origin + offset
+                    self._free_lookat = next_lookat
 
             if instant:
                 self._yaw_now = self._yaw_target
                 self._pitch_now = self._pitch_target
                 self._zoom_now = self._zoom_target
+                if not self._wall_avoid:
+                    self._rendered_dist = max(min_dist, min(max_dist, base_dist * self._zoom_now))
                 if not self._follow:
                     self._lookat_now = self._free_lookat.copy()
 
@@ -362,6 +407,7 @@ class OperatorCameraController:
                 "yaw": round(self._yaw_target, 2),
                 "pitch": round(self._pitch_target, 2),
                 "zoom": round(self._zoom_target, 3),
+                "distance": round(self._rendered_dist, 3),
                 "lookat": [round(float(v), 3) for v in (pos if self._follow else self._free_lookat)],
             }
 
@@ -402,13 +448,16 @@ class OperatorCameraController:
                         az_deg = self._yaw_now
                         el_deg = self._pitch_now
                         zoom = self._zoom_now
-                        follow_active = self._follow
+                        wall_avoid = self._wall_avoid and self._follow
 
+                    min_dist, max_dist, _zmin, _zmax = self._distance_bounds(
+                        base_dist, float(view.phys.get("chase_min_m", 0.45))
+                    )
                     cam.lookat[:] = lookat
                     cam.azimuth = az_deg
                     cam.elevation = max(-85.0, min(20.0, el_deg))
-                    want_dist = base_dist * zoom
-                    if follow_active and view.spawned:
+                    want_dist = max(min_dist, min(max_dist, base_dist * zoom))
+                    if wall_avoid and view.spawned:
                         el, az = math.radians(cam.elevation), math.radians(cam.azimuth)
                         back = np.array(
                             [-math.cos(el) * math.cos(az), -math.cos(el) * math.sin(az), math.sin(-el)],
@@ -417,13 +466,15 @@ class OperatorCameraController:
                         hit = view._ray(lookat, back)
                         if hit > 0:
                             cam.distance = max(
-                                float(view.phys["chase_min_m"]),
+                                min_dist,
                                 min(want_dist, hit - float(view.phys["chase_clear_m"])),
                             )
                         else:
                             cam.distance = want_dist
                     else:
-                        cam.distance = max(float(view.phys["chase_min_m"]), want_dist)
+                        cam.distance = want_dist
+                    with self._lock:
+                        self._rendered_dist = float(cam.distance)
                     renderer.update_scene(view.data, camera=cam, scene_option=opt)
                 return renderer.render().copy()
 

@@ -66,6 +66,39 @@ def test_operator_camera_follow_orbit_pan_reset():
     assert st_reset["zoom"] == 1.0
 
 
+def test_operator_camera_zero_jump_right_drag_and_bounded_wheel_zoom():
+    owner, view = _make_fake_owner()
+    view.spawn_extra = {"chase_back_m": 2.6, "chase_up_m": 1.7}
+    view.phys = {"chase_back_m": 2.6, "chase_up_m": 1.7, "chase_min_m": 0.8, "chase_clear_m": 0.15}
+    ctrl = OperatorCameraController(owner, "robot_1")
+
+    # Initialize camera, then simulate indoor wall raycast clamping displayed distance to 0.85 m
+    ctrl.update({"delta_yaw": 0.0})
+    ctrl._rendered_dist = 0.85
+    assert ctrl._wall_avoid is True
+
+    # Right-drag pan must preserve displayed distance (0.000m jump) instead of snapping to base_dist (3.11m)
+    st_pan = ctrl.update({"pan_right_m": 0.05, "pan_forward_m": 0.0, "instant": True})
+    assert st_pan["follow"] is False
+    assert abs(st_pan["distance"] - 0.85) < 0.01
+
+    # Wheel zoom out immediately grows smoothly from 0.85m and respects max bound
+    st_out = ctrl.update({"zoom_factor": 1.2, "instant": True})
+    assert 0.95 < st_out["distance"] < 1.15
+    for _ in range(40):
+        st_max = ctrl.update({"zoom_factor": 1.3, "instant": True})
+    assert 13.5 <= st_max["distance"] <= 14.5
+
+    # Wheel zoom in smoothly shrinks and respects min bound (0.45m for humanoid)
+    for _ in range(40):
+        st_min = ctrl.update({"zoom_factor": 0.7, "instant": True})
+    assert 0.44 <= st_min["distance"] <= 0.46
+
+    # Reset restores wall avoidance and Auto-Follow
+    st_rst = ctrl.update({"reset": True})
+    assert st_rst["follow"] is True and ctrl._wall_avoid is True and st_rst["zoom"] == 1.0
+
+
 def test_shared_frame_broadcaster_single_producer_and_pause():
     renders = {"count": 0}
     paused = {"value": False}
