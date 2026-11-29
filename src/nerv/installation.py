@@ -586,12 +586,43 @@ def _rebind(previous, records, *, target_map=None):
         mapped = (target_map or {}).get(product, product)
         if mapped in records and old.get("python"):
             replacements[old["python"]] = records[mapped]["python"]
-    import yaml
-    for path in (home() / "bodies").glob("*/body.yaml"):
-        value = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not replacements:
+        return
+    body_paths = list((home() / "bodies").glob("*/body.yaml"))
+    if not body_paths:
+        return
+    try:
+        import yaml
+    except ModuleNotFoundError:
+        yaml = None
+    for path in body_paths:
+        raw = path.read_text(encoding="utf-8")
+        if yaml is not None:
+            value = yaml.safe_load(raw)
+        else:
+            try:
+                value = json.loads(raw)
+            except json.JSONDecodeError:
+                host_py = (records.get("host") or {}).get("python")
+                if not host_py:
+                    raise
+                out = subprocess.check_output(
+                    [
+                        str(host_py),
+                        "-c",
+                        "import json, pathlib, sys, yaml; "
+                        "print(json.dumps(yaml.safe_load(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'))))",
+                        str(path),
+                    ],
+                    text=True,
+                    env=installer_environment(),
+                )
+                value = json.loads(out)
+        if not isinstance(value, dict):
+            continue
         changed = False
-        for binding in value.get("buses", {}).values():
-            if binding.get("python") in replacements:
+        for binding in (value.get("buses") or {}).values():
+            if isinstance(binding, dict) and binding.get("python") in replacements:
                 binding["python"] = replacements[binding["python"]]
                 changed = True
         if changed:
