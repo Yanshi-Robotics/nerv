@@ -58,7 +58,7 @@ def plan(root):
             reasons.append('current-interpreter')
         if any(p.is_relative_to(directory) for p in dependencies):
             reasons.append('python-dependency')
-        allowed = (root / 'envs', root / 'profiles/preview/envs')
+        allowed = (root / 'envs',)
         if not any(directory.parent.parent == parent for parent in allowed):
             reasons.append('outside-managed-environments')
         receipt = directory / 'nerv-install.json'
@@ -85,11 +85,8 @@ def prune(root, confirmation=None):
         locks.enter_context(FileLock(str(root / 'installation-process.lock'), timeout=0))
         # Old hosts do not participate in shared lifecycle leases. Refuse their
         # coexistence during deletion rather than attempting process discovery.
-        if confirmation is not None:
-            for channel in ('stable', 'preview'):
-                home = managed.channel_home(channel, root)
-                if home.exists():
-                    locks.enter_context(FileLock(str(home / 'host-running.lock'), timeout=0))
+        if confirmation is not None and root.exists():
+            locks.enter_context(FileLock(str(root / 'host-running.lock'), timeout=0))
         locks.enter_context(FileLock(str(root / 'lifecycle.lock'), timeout=0))
         report = plan(root)
         if confirmation is None:

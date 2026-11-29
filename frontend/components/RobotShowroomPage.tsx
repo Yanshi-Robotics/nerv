@@ -1,0 +1,477 @@
+"use client";
+import { useEffect, useMemo, useState } from "react";
+import { buildPolicyInstallPrompt } from "@/lib/ai-prompts";
+import {
+  localizedField,
+  type BodySpec,
+  type HostMode,
+  type Registry,
+} from "@/lib/api";
+import {
+  bodyPolicyState,
+  busSummaryLabel,
+  robotFamilyLabelKey,
+  robotHardwareProfile,
+  robotShortName,
+  worldShortName,
+} from "@/lib/catalog";
+import { useI18n } from "@/lib/i18n";
+import NavigationIcon from "./NavigationIcon";
+import { compatibleWorldsForRobot, type NewProjectPreset } from "./NewProjectModal";
+import RobotShowroomStage from "./RobotShowroomStage";
+import Ros2DeviceSetup from "./Ros2DeviceSetup";
+import RuntimeSetup from "./RuntimeSetup";
+
+export default function RobotShowroomPage({
+  registry,
+  hostMode,
+  selectedRobot,
+  onSelectRobot,
+  onNewProject,
+  onNavigate,
+  onChanged,
+}: {
+  registry: Registry | null;
+  hostMode?: HostMode | null;
+  selectedRobot?: string;
+  onSelectRobot?: (name: string) => void;
+  onNewProject: (preset?: NewProjectPreset) => void;
+  onNavigate: (route: string) => void;
+  onChanged: () => void;
+}) {
+  const { t, lang } = useI18n();
+  const bodies = registry?.bodies || [];
+  const [localSelected, setLocalSelected] = useState(selectedRobot || "");
+  const [hardwareDrawerOpen, setHardwareDrawerOpen] = useState(false);
+  const [copiedPolicyPrompt, setCopiedPolicyPrompt] = useState(false);
+
+  const effectiveSelected =
+    selectedRobot && bodies.some((b) => b.name === selectedRobot)
+      ? selectedRobot
+      : localSelected && bodies.some((b) => b.name === localSelected)
+        ? localSelected
+        : bodies[0]?.name || "";
+
+  function chooseRobot(name: string) {
+    setLocalSelected(name);
+    onSelectRobot?.(name);
+  }
+
+  const selected: BodySpec | null =
+    bodies.find((b) => b.name === effectiveSelected) || bodies[0] || null;
+
+  const compatibleWorlds = useMemo(() => {
+    if (!registry || !selected) return [];
+    const readyList = compatibleWorldsForRobot(registry, selected.name);
+    const readyNames = new Set(readyList.map((w) => w.name));
+    const declaredOnly = registry.worlds.filter(
+      (w) =>
+        !readyNames.has(w.name) &&
+        Boolean(w.supports && Object.prototype.hasOwnProperty.call(w.supports, selected.name)),
+    );
+    return [...readyList, ...declaredOnly]
+      .sort((a, b) => {
+        if (a.kind === "real" && b.kind !== "real") return -1;
+        if (b.kind === "real" && a.kind !== "real") return 1;
+        return 0;
+      })
+      .map((world) => ({
+        world,
+        ready: readyNames.has(world.name),
+      }));
+  }, [registry, selected?.name]);
+
+  const firstReadyWorld = compatibleWorlds.find((entry) => entry.ready)?.world;
+
+  useEffect(() => {
+    setHardwareDrawerOpen(false);
+    setCopiedPolicyPrompt(false);
+  }, [selected?.name]);
+
+  async function copyPolicyPrompt(policyId?: string) {
+    try {
+      await navigator.clipboard.writeText(buildPolicyInstallPrompt(lang, hostMode, policyId));
+      setCopiedPolicyPrompt(true);
+      window.setTimeout(() => setCopiedPolicyPrompt(false), 1800);
+    } catch {
+      onNavigate("library/policies");
+    }
+  }
+
+  if (!registry) {
+    return (
+      <div className="showroom-loading-page" role="status" aria-live="polite">
+        <div className="showroom-loading-card">
+          <div className="flex items-center justify-between gap-3 text-xs">
+            <span className="font-medium text-neutral-200">{t("Loading robot catalog…")}</span>
+            <span className="font-mono text-neutral-400 tabular-nums">12%</span>
+          </div>
+          <div className="showroom-progress-track">
+            <div className="showroom-progress-fill" style={{ width: "12%" }} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!selected) {
+    return (
+      <div className="console-page">
+        <div className="project-empty">
+          <h2>{t("No robots registered")}</h2>
+          <p>{t("Install a runtime component or check your NERV registry.")}</p>
+        </div>
+      </div>
+    );
+  }
+
+  const realBus = selected.buses?.real;
+  const realEnabled = Boolean(realBus?.enabled);
+  const isLeRobotProvider = Boolean(realBus?.provider?.startsWith("lerobot"));
+  const isRos2Provider = realBus?.provider === "ros2" || realBus?.kind === "ros2";
+  const policyState = bodyPolicyState(selected, registry);
+  const hardwareProfile = robotHardwareProfile(selected, lang);
+  const actions = selected.actions || [];
+
+  return (
+    <div className="showroom-layout">
+      {/* Minimalist Left Roster: clean thumbnail + robot name only */}
+      <aside className="showroom-roster" aria-label={t("Robot roster")}>
+        <div className="showroom-roster-header">
+          <h1>{t("Robots")}</h1>
+          <span className="roster-count">{bodies.length}</span>
+        </div>
+        <div className="showroom-roster-list">
+          {bodies.map((b) => {
+            const active = b.name === selected.name;
+            const displayName = robotShortName(b, lang);
+            return (
+              <button
+                key={b.name}
+                type="button"
+                className={`showroom-roster-item ${active ? "showroom-roster-item-active" : ""}`}
+                aria-current={active ? "true" : undefined}
+                onClick={() => chooseRobot(b.name)}
+              >
+                <div className="showroom-roster-thumb">
+                  {b.preview?.poster ? (
+                    <img src={b.preview.poster} alt={displayName} />
+                  ) : (
+                    <NavigationIcon name="robot" className="h-4 w-4 opacity-60" />
+                  )}
+                </div>
+                <span className="showroom-roster-name">{displayName}</span>
+              </button>
+            );
+          })}
+        </div>
+      </aside>
+
+      {/* Center Interactive 3D Stage */}
+      <section className="showroom-center">
+        <header className="showroom-center-header">
+          <div className="min-w-0">
+            <h2>{robotShortName(selected, lang)}</h2>
+            <p className="showroom-subtitle">
+              <span>{t(robotFamilyLabelKey(selected.family))}</span>
+              <span aria-hidden="true">·</span>
+              <span>{realEnabled ? t("Real World + Sim") : t("Simulation only")}</span>
+              {selected.label && selected.label !== robotShortName(selected, lang) && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="truncate">{selected.label.split("(")[0].trim()}</span>
+                </>
+              )}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {realEnabled && (
+              <button
+                type="button"
+                className="nerv-control action action-sm"
+                onClick={() => setHardwareDrawerOpen((v) => !v)}
+              >
+                {hardwareDrawerOpen ? t("Hide hardware setup") : t("Configure Physical Hardware")}
+              </button>
+            )}
+            <button
+              type="button"
+              className="nerv-control nerv-primary action action-sm"
+              disabled={policyState.kind === "validation_gated"}
+              onClick={() =>
+                onNewProject({
+                  robot: selected.name,
+                  world: firstReadyWorld?.name,
+                })
+              }
+            >
+              {t("New project")}
+            </button>
+          </div>
+        </header>
+
+        <RobotShowroomStage
+          key={selected.name}
+          robotName={selected.name}
+          label={selected.label || selected.name}
+          preview={selected.preview}
+        />
+
+        {hardwareDrawerOpen && realEnabled && (
+          <div className="showroom-hardware-drawer">
+            {isLeRobotProvider ? (
+              <RuntimeSetup registry={registry} onChanged={onChanged} />
+            ) : isRos2Provider ? (
+              <Ros2DeviceSetup key={selected.name} body={selected} onSaved={onChanged} />
+            ) : (
+              <div className="space-y-2 text-sm">
+                <h3 className="font-semibold">{t("Physical hardware adapter")}</h3>
+                <p className="muted">
+                  {t("Provider")}: <code>{realBus?.provider || realBus?.kind}</code>
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Right Structured Inspector */}
+      <aside className="showroom-inspector">
+        <div className="space-y-6">
+          {/* Single clean status / policy card when relevant */}
+          {policyState.kind === "validation_gated" && (
+            <div role="status" className="inspector-notice">
+              <div className="inspector-notice-title">
+                <span className="status-dot status-dot-amber" aria-hidden="true" />
+                <strong>{t("3D preview only · Safety contract in validation")}</strong>
+              </div>
+              <p className="inspector-notice-body">
+                {t(
+                  "This profile currently provides 3D model and control interface preview. Motion stays safely locked until velocity envelope and stopping checks pass verification.",
+                )}
+              </p>
+            </div>
+          )}
+
+          {policyState.kind === "official_installable" && (
+            <div role="status" className="inspector-notice inspector-notice-policy">
+              <div className="inspector-notice-title">
+                <span className="status-dot status-dot-blue" aria-hidden="true" />
+                <strong>{t("NERV Motion Policy")}</strong>
+              </div>
+              <p className="inspector-notice-body">
+                {t(
+                  "NERV provides pre-trained motion policies (such as {policy}), with more actions coming soon. Install via CLI or hand the install prompt to your AI agent.",
+                  { policy: policyState.policyId },
+                )}
+              </p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="button"
+                  className="nerv-control nerv-primary action action-xs"
+                  onClick={() => copyPolicyPrompt(policyState.policyId)}
+                >
+                  {copiedPolicyPrompt ? t("Copied!") : t("Copy AI Install Prompt")}
+                </button>
+                <button
+                  type="button"
+                  className="nerv-control action action-xs"
+                  onClick={() => onNavigate("library/policies")}
+                >
+                  {t("Install Guide →")}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {policyState.kind === "custom_import_needed" && (
+            <div role="status" className="inspector-notice">
+              <div className="inspector-notice-title">
+                <span className="status-dot status-dot-neutral" aria-hidden="true" />
+                <strong>{t("No motion policy bound yet")}</strong>
+              </div>
+              <p className="inspector-notice-body">
+                {t(
+                  "Install a pre-trained or custom ONNX policy via the NERV CLI or hand the setup prompt to your AI agent.",
+                )}
+              </p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="button"
+                  className="nerv-control nerv-primary action action-xs"
+                  onClick={() => copyPolicyPrompt()}
+                >
+                  {copiedPolicyPrompt ? t("Copied!") : t("Copy AI Install Prompt")}
+                </button>
+                <button
+                  type="button"
+                  className="nerv-control action action-xs"
+                  onClick={() => onNavigate("library/policies")}
+                >
+                  {t("Install Guide →")}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Overview */}
+          <section className="space-y-2">
+            <h3 className="inspector-label">{t("Overview")}</h3>
+            <p className="text-[13px] leading-relaxed text-neutral-300">
+              {localizedField(lang, selected.description, selected.description_zh) ||
+                localizedField(lang, selected.tagline, selected.tagline_zh) ||
+                selected.label}
+            </p>
+          </section>
+
+          {/* Clean Specifications Table */}
+          <section className="space-y-2">
+            <h3 className="inspector-label">{t("Specifications")}</h3>
+            <dl className="spec-dl">
+              <div>
+                <dt>{t("Support")}</dt>
+                <dd>{realEnabled ? t("Real World + Sim") : t("Simulation only")}</dd>
+              </div>
+              <div>
+                <dt>{t("Control bus")}</dt>
+                <dd className="font-mono text-xs">{busSummaryLabel(selected)}</dd>
+              </div>
+              <div>
+                <dt>{t("NERV Motion Policy")}</dt>
+                <dd>
+                  {policyState.kind === "validation_gated"
+                    ? t("In validation")
+                    : policyState.kind === "ready"
+                      ? `${t("Ready")} · ${policyState.policyId}`
+                      : policyState.kind === "official_installable"
+                        ? `${t("NERV pre-trained")} · ${policyState.policyId}`
+                        : policyState.kind === "custom_import_needed"
+                          ? t("Not imported")
+                          : t("Built-in primitives")}
+                </dd>
+              </div>
+              <div>
+                <dt>{t("Profile ID")}</dt>
+                <dd className="font-mono text-xs text-neutral-400">{selected.name}</dd>
+              </div>
+            </dl>
+          </section>
+
+          {/* Sensors (real hardware configuration specs) */}
+          {hardwareProfile.sensors.length > 0 && (
+            <section className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="inspector-label">{t("Sensors")}</h3>
+                <span className="spec-chip">{t(hardwareProfile.configTagKey)}</span>
+              </div>
+              <div className="sensor-spec-list">
+                {hardwareProfile.sensors.map((s) => (
+                  <div key={s.key} className="sensor-spec-row">
+                    <span className="sensor-spec-name">{s.name}</span>
+                    {s.spec && <span className="sensor-spec-detail">{s.spec}</span>}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Controllable Actions (explicitly distinguishing NERV pre-trained vs primitives) */}
+          {actions.length > 0 && (
+            <section className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="inspector-label">{t(hardwareProfile.actionsTitleKey)}</h3>
+                {hardwareProfile.usesNervPretrainedActions && (
+                  <span className="spec-chip">{t("NERV pre-trained")}</span>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {actions.map((a) => (
+                  <span key={a.name} className="spec-chip spec-chip-mono" title={a.description}>
+                    {a.name}
+                  </span>
+                ))}
+              </div>
+              {hardwareProfile.actionsNoteKey && (
+                <p className="text-[11.5px] leading-relaxed text-neutral-400">
+                  {t(hardwareProfile.actionsNoteKey)}
+                </p>
+              )}
+            </section>
+          )}
+
+          {/* Compatible Worlds */}
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="inspector-label">{t("Compatible maps")}</h3>
+              <span className="text-xs text-neutral-400 tabular-nums">
+                {compatibleWorlds.length}
+              </span>
+            </div>
+
+            {compatibleWorlds.length === 0 ? (
+              <div className="inspector-empty-box">
+                <p>{t("No compatible worlds installed yet.")}</p>
+                <button
+                  type="button"
+                  className="nerv-control action action-xs"
+                  onClick={() => onNavigate("worlds")}
+                >
+                  {t("Browse worlds")}
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {compatibleWorlds.map(({ world: w, ready }) => (
+                  <article key={w.name} className="showroom-world-card">
+                    <button
+                      type="button"
+                      className="showroom-world-thumb"
+                      onClick={() => onNavigate(`worlds/${encodeURIComponent(w.name)}`)}
+                      aria-label={localizedField(lang, w.label, w.label_zh) || w.name}
+                    >
+                      {w.cover ? (
+                        <img
+                          src={w.cover}
+                          alt={localizedField(lang, w.label, w.label_zh) || w.name}
+                        />
+                      ) : (
+                        <NavigationIcon name="world" className="h-4 w-4 opacity-50" />
+                      )}
+                    </button>
+                    <div className="min-w-0 flex-1 flex flex-col justify-between gap-1.5">
+                      <button
+                        type="button"
+                        className="text-left text-[13px] font-medium truncate hover:underline"
+                        onClick={() => onNavigate(`worlds/${encodeURIComponent(w.name)}`)}
+                      >
+                        {worldShortName(w, lang)}
+                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {ready && (
+                          <button
+                            type="button"
+                            className="nerv-control nerv-primary action action-xs"
+                            onClick={() => onNewProject({ robot: selected.name, world: w.name })}
+                          >
+                            {t("New project")}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="nerv-control action action-xs"
+                          onClick={() => onNavigate(`worlds/${encodeURIComponent(w.name)}`)}
+                        >
+                          {t("View world")}
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      </aside>
+    </div>
+  );
+}

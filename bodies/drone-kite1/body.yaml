@@ -1,0 +1,208 @@
+# NERV body · S6-Kite1 (木鸢一号) indoor 3-inch Pusher ducted micro-drone (2.0 mm CNC carbon + 18 mm rolled-lip ducts + custom 4-layer carrier PCB + MicoAir743-AIO + Radxa Zero 3W + MTF-02 + IMX219).
+name: drone-kite1
+family: aerial_quadrotor
+label: Kite-1 indoor 3-inch Pusher micro-drone (MTF-02 + front camera + IMU)
+version: "1"
+tagline: Self-designed 3-inch indoor Pusher ducted Quad-X micro-drone (2.0 mm CNC carbon + 4-layer carrier PCB) with downward ToF/optical-flow and ROS 2 control
+tagline_zh: 自主正向设计的 3 寸室内倒装涵道四旋翼微无人机（2.0 mm CNC 碳板 + 4 层自研载板），配备底置光流/ToF、前视相机与原生 ROS 2 控制总线
+description: Compact indoor 3-inch Pusher ducted Quad-X micro-drone (200x200 mm, ~286.4 g MJF PA12 baseline / Sub-250 g FDM option, GPS-denied indoor flight only) combining a 2.0 mm CNC carbon top plate, 18 mm rolled-lip ducts, custom 4-layer Kite1-Carrier-RevA dual-5V carrier PCB, MicoAir743-AIO (PX4), Radxa Zero 3W companion computer, MicoAir MTF-02 downward 2.5 m ToF + optical flow, 6-axis IMU, and a nose-mounted 10 deg IMX219 RGB camera for rooftop helipad takeoff, hover, and landing in city-sandbox and indoor ROS 2 flights.
+description_zh: 紧凑型 3 寸室内倒装涵道四旋翼无人机（200×200 mm，MJF PA12 实心基线约 286.4 g / FDM 轻量版可入 250 g 内，仅限无 GPS 室内环境），融合 2.0 mm CNC 碳纤顶板、18 mm 卷唇涵道、自研 4 层双路独立 5 V 载板 Kite1-Carrier-RevA、MicoAir743-AIO（PX4）、Radxa Zero 3W 伴随计算机、MicoAir MTF-02 底置 2.5 m ToF 光流、6 轴 IMU 与前视 10° IMX219 RGB 相机，支持虚拟城市沙盘屋顶停机坪起降与室内 ROS 2 飞行。
+preview:
+  model: /robots/kite1/model.glb
+  view: /robots/kite1/view.json
+  poster: /robots/kite1/poster.webp
+  idle: drone
+actions:
+  - name: takeoff
+    kind: primitive
+    modes: [sim, real]
+    description: Climb vertically to a bounded height above ground/helipad (AGL) and confirm a quiet 3D hover window.
+  - name: land
+    kind: primitive
+    modes: [sim, real]
+    description: Descend smoothly onto the surface below using downward ToF feedback and confirm a quiet 3D stop window.
+  - name: hover_hold
+    kind: primitive
+    modes: [sim, real]
+    description: Publish a zero 3D velocity burst and confirm a measured 3D quiet hover/stop window.
+  - name: fly_velocity
+    kind: primitive
+    modes: [sim, real]
+    description: Fly with bounded 3D body-frame velocity (vx, vy, vz, wz) respecting the 2.2 m altitude ceiling and XY geofence.
+  - name: fly_relative
+    kind: primitive
+    modes: [sim, real]
+    description: Execute a closed-loop 3D odometry displacement (dx, dy, dz, dyaw) respecting altitude ceiling and XY geofence.
+sensors:
+  - name: "camera:front"
+    camera: "front_camera"
+    description: "forward IMX219 RGB camera on dual-detent nose canopy (640x480, 50 deg vertical FOV, 10 deg downward pitch)"
+    width: 640
+    height: 480
+  - name: "range:down"
+    description: "MicoAir MTF-02 downward indoor ToF rangefinder (0.02-2.5 m)"
+  - name: "imu:base"
+    description: "6-axis airframe IMU (angular velocity and linear acceleration)"
+  - name: "flow:down"
+    description: "MicoAir MTF-02 downward optical flow ground-relative velocity estimate"
+skills: {}
+actuators:
+  start_height: 0.0
+  chase_body: kite1
+  chase_back_m: 0.72
+  chase_up_m: 0.36
+  rotors: [rotor_0_thrust, rotor_1_thrust, rotor_2_thrust, rotor_3_thrust]
+  max_thrust_per_rotor_n: 2.206
+  mass_kg: 0.2864
+locomotion:
+  max_linear_x_m_s: 0.60
+  max_linear_y_m_s: 0.60
+  max_linear_z_m_s: 0.45
+  max_angular_z_rad_s: 1.50
+  default_linear_m_s: 0.35
+  default_angular_rad_s: 0.70
+  max_move_m: 2.50
+  max_turn_deg: 180.0
+  max_altitude_m: 2.20
+  xy_geofence_m: 6.00
+  default_takeoff_agl_m: 0.50
+  min_takeoff_agl_m: 0.20
+  max_takeoff_agl_m: 1.20
+  min_duration_s: 0.1
+  max_duration_s: 10.0
+  hold_linear_m_s: 0.06
+  hold_vertical_m_s: 0.06
+  hold_angular_rad_s: 0.12
+  hold_still_s: 0.20
+  hold_settle_s: 2.5
+buses:
+  sim:
+    enabled: true
+    kind: ros2
+    provider: ros2
+    verified: true
+    env:
+      AMENT_PREFIX_PATH: "/opt/ros/jazzy"
+      ROS_DISTRO: "jazzy"
+      ROS_PYTHON_VERSION: "3"
+      PYTHONPATH: "/opt/ros/jazzy/lib/python3.12/site-packages"
+      LD_LIBRARY_PATH: "/opt/ros/jazzy/lib:/opt/ros/jazzy/lib/x86_64-linux-gnu"
+      ROS_DOMAIN_ID: "${ROS_DOMAIN_ID}"
+    settings:
+      use_sim_time: true
+      topic_prefix: ""
+      cmd_vel_topic: "/base_controller/cmd_vel"
+      cmd_vel_type: "twist_stamped"
+      cmd_vel_frame_id: "base_link"
+      odom_topic: "/base_controller/odom"
+      scan_topic: ""
+      range_down_topic: "/range/down"
+      imu_topic: "/imu/data"
+      joint_states_topic: "/joint_states"
+      cameras:
+        "camera:front":
+          image_topic: "/front_camera/image_raw"
+          info_topic: "/front_camera/camera_info"
+      control_rate_hz: 20.0
+      max_linear_x_m_s: 0.60
+      max_linear_y_m_s: 0.60
+      max_linear_z_m_s: 0.45
+      max_angular_z_rad_s: 1.50
+      default_linear_m_s: 0.35
+      default_angular_rad_s: 0.70
+      max_move_m: 2.50
+      max_turn_deg: 180.0
+      max_altitude_m: 2.20
+      xy_geofence_m: 6.00
+      default_takeoff_agl_m: 0.50
+      min_takeoff_agl_m: 0.20
+      max_takeoff_agl_m: 1.20
+      min_duration_s: 0.1
+      max_duration_s: 10.0
+      pos_tol_m: 0.04
+      alt_tol_m: 0.04
+      yaw_tol_rad: 0.05
+      lidar_brake_margin_m: 0.0
+      lidar_brake_cone_deg: 60.0
+      hold_linear_m_s: 0.06
+      hold_vertical_m_s: 0.06
+      hold_angular_rad_s: 0.12
+      hold_still_s: 0.20
+      hold_settle_s: 2.5
+      hold_burst_count: 5
+      supervision_timeout_s: 20.0
+      max_observation_age_s: 20.0
+      watchdog_poll_s: 0.05
+      cancel_timeout_s: 5.0
+      max_sensor_age_s: 2.0
+      jpeg_quality: 85
+      enable_nav2_skill: false
+      external_supervision:
+        timeout_s: 20.0
+        max_observation_age_s: 20.0
+        poll_s: 0.05
+  real:
+    enabled: true
+    kind: ros2
+    provider: ros2
+    verified: false
+    env:
+      AMENT_PREFIX_PATH: "/opt/ros/jazzy"
+      ROS_DISTRO: "jazzy"
+      ROS_PYTHON_VERSION: "3"
+      PYTHONPATH: "/opt/ros/jazzy/lib/python3.12/site-packages"
+      LD_LIBRARY_PATH: "/opt/ros/jazzy/lib:/opt/ros/jazzy/lib/x86_64-linux-gnu"
+      ROS_DOMAIN_ID: "${ROS_DOMAIN_ID}"
+    settings:
+      use_sim_time: false
+      topic_prefix: ""
+      cmd_vel_topic: "/base_controller/cmd_vel"
+      cmd_vel_type: "twist_stamped"
+      cmd_vel_frame_id: "base_link"
+      odom_topic: "/base_controller/odom"
+      scan_topic: ""
+      range_down_topic: "/range/down"
+      imu_topic: "/imu/data"
+      joint_states_topic: "/joint_states"
+      cameras:
+        "camera:front":
+          image_topic: "/front_camera/image_raw"
+          info_topic: "/front_camera/camera_info"
+      control_rate_hz: 20.0
+      max_linear_x_m_s: 0.40
+      max_linear_y_m_s: 0.40
+      max_linear_z_m_s: 0.35
+      max_angular_z_rad_s: 1.00
+      default_linear_m_s: 0.25
+      default_angular_rad_s: 0.50
+      max_move_m: 1.50
+      max_turn_deg: 180.0
+      max_altitude_m: 2.00
+      xy_geofence_m: 2.00
+      default_takeoff_agl_m: 0.40
+      min_takeoff_agl_m: 0.20
+      max_takeoff_agl_m: 1.00
+      min_duration_s: 0.1
+      max_duration_s: 8.0
+      pos_tol_m: 0.05
+      alt_tol_m: 0.05
+      yaw_tol_rad: 0.06
+      lidar_brake_margin_m: 0.0
+      lidar_brake_cone_deg: 60.0
+      hold_linear_m_s: 0.06
+      hold_vertical_m_s: 0.06
+      hold_angular_rad_s: 0.12
+      hold_still_s: 0.20
+      hold_settle_s: 2.5
+      hold_burst_count: 5
+      supervision_timeout_s: 20.0
+      max_observation_age_s: 20.0
+      watchdog_poll_s: 0.05
+      cancel_timeout_s: 5.0
+      max_sensor_age_s: 2.0
+      jpeg_quality: 85
+      enable_nav2_skill: false
+      external_supervision:
+        timeout_s: 20.0
+        max_observation_age_s: 20.0
+        poll_s: 0.05

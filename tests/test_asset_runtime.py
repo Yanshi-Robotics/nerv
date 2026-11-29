@@ -82,8 +82,8 @@ def test_registry_offers_only_current_but_resolves_previous(tmp_path, monkeypatc
     old = world_name(first['id'], first['current'])
     new = world_name(second['id'], second['current'])
     assert reg.world(old).asset['revision'] == first['current']
-    assert [w['name'] for w in reg.summary()['worlds']] == [new]
-    assert [row['world'] for row in reg.summary()['matrix']] == [new]
+    assert [w['name'] for w in reg.summary()['worlds']] == ['real-world', new]
+    assert [row['world'] for row in reg.summary()['matrix']] == ['real-world', new]
 
 
 def test_corrupt_saved_scene_is_not_offered(tmp_path):

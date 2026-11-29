@@ -16,7 +16,7 @@ DEFAULTS = {"target": "auto", "compute": "auto", "concurrency": 4,
             "bandwidth_bytes_s": 0, "proxy": ""}
 ARCHES = {"amd64": "x86_64", "x64": "x86_64", "x86_64": "x86_64", "arm64": "aarch64", "aarch64": "aarch64"}
 TARGETS = {"linux-x86_64": ("linux", "x86_64"), "windows-x86_64": ("windows", "x86_64"),
-           "macos-aarch64": ("macos", "aarch64"), "macos-x86_64": ("macos", "x86_64")}
+           "macos-aarch64": ("macos", "aarch64")}
 
 
 def atomic_json(path, value):

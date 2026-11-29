@@ -34,7 +34,7 @@ The development repair adds a declared pelvis-mounted downward simulation camera
 
 External Agents own goal interpretation, visual reasoning, planning, model calls and conversation context. Brain Core ships inside NERV and owns identity bindings, sensor receipts, task access, authority and execution records. Runtime owns drivers, ACT/gait inference, control loops and local stopping. Brain Core neither installs as a separate product nor hosts an AI Agent.
 
-The active implementation is `nerv.brain_core`. Historical `nerv.brain`, `nerv.harness` and `nerv.vlm` source remains available for preservation, but wheel and npm packages exclude it. Old chat/model/credential mutation endpoints return retirement errors. A model credential is unnecessary for operator or fixed-policy execution. Asset-download credentials have a separate store; upgrading does not copy model keys.
+The active implementation is `nerv.brain_core`. Legacy internal `nerv.brain` and `nerv.vlm` modules are excluded from release wheels (external multi-agent swarm orchestration such as the independent `nerv-harness` repository connects strictly over standard stdio MCP). Old chat/model/credential mutation endpoints return retirement errors. A model credential is unnecessary for operator or fixed-policy execution. Asset-download credentials have a separate store; upgrading does not copy model keys.
 
 ## Persistent resources and transport
 

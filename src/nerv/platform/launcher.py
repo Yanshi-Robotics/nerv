@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -24,6 +25,39 @@ from filelock import FileLock
 from .. import config, paths
 from .registry import BodySpec, Registry, ToolNodeSpec, WorldSpec
 from .registry.schema import KIND_SIM
+
+_PATH_ENV_KEYS = frozenset({"PATH", "LD_LIBRARY_PATH", "PYTHONPATH"})
+_WHOLE_ENV_REF = re.compile(r"^\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}$")
+
+
+def _expand_env_map(declared: dict[str, str] | None) -> dict[str, str]:
+    """Expand declared child environment variables without shell execution."""
+    out: dict[str, str] = {}
+    for key, raw in (declared or {}).items():
+        text = str(raw)
+        match = _WHOLE_ENV_REF.match(text)
+        if match:
+            var, default = match.group(1), match.group(2)
+            value = os.environ.get(var)
+            if value:
+                out[key] = value
+            elif default is not None:
+                out[key] = config.env_expand(default)
+            continue
+        out[key] = config.env_expand(text)
+    return out
+
+
+def _looks_like_python(executable: str) -> bool:
+    return Path(executable).name.lower().startswith("python")
+
+
+def _effective_cors_origins() -> list[str]:
+    serve_origins = [
+        f"http://127.0.0.1:{config.SERVE_PORT}",
+        f"http://localhost:{config.SERVE_PORT}",
+    ]
+    return list(dict.fromkeys([*config.CORS_ORIGINS, *serve_origins]))
 
 
 def _serialized_launch(method):
@@ -82,15 +116,23 @@ class Launcher:
                         used.add(int(u.rsplit(":", 1)[1].rstrip("/")))
                     except ValueError:
                         pass
-        for p in range(lo, hi + 1):
-            if p in used:
-                continue
-            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-                try:
-                    s.bind((config.NODE_BIND_HOST, p))
-                except OSError:
+        # Pass 1 prefers completely idle ports (no TIME-WAIT). On POSIX, if rapid
+        # world rebuilds exhaust the 20-port pool with TIME-WAIT sockets, Pass 2
+        # probes with SO_REUSEADDR (which still rejects active LISTEN sockets on POSIX
+        # and matches how uvicorn and libzmq bind).
+        passes = (False, True) if os.name == "posix" else (False,)
+        for reuse in passes:
+            for p in range(lo, hi + 1):
+                if p in used:
                     continue
-            return p
+                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                    if reuse:
+                        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                    try:
+                        s.bind((config.NODE_BIND_HOST, p))
+                    except OSError:
+                        continue
+                return p
         raise RuntimeError(f"no free port in NERV_NODE_PORTS={config.NODE_PORTS}")
 
     # -- spawning ---------------------------------------------------------------------------
@@ -101,15 +143,43 @@ class Launcher:
                                     f"or the registry entry's python:)")
         return py
 
+    def _resolve_command(self, command: list[str], fallback_python: str,
+                         placeholders: dict[str, str],
+                         extra_env: dict[str, str] | None = None) -> tuple[str, list[str], str]:
+        if not command:
+            raise ValueError("command must be non-empty")
+        formatted = [arg.format(**placeholders) for arg in command]
+        raw_exe = formatted[0].strip()
+        if not raw_exe:
+            py = self._python(fallback_python)
+            return py, formatted[1:], py
+        if os.path.isfile(raw_exe):
+            check_py = raw_exe if _looks_like_python(raw_exe) else self._python(fallback_python)
+            return raw_exe, formatted[1:], check_py
+        py = self._python(fallback_python)
+        sibling = Path(py).parent / raw_exe
+        if sibling.is_file():
+            check_py = str(sibling) if _looks_like_python(str(sibling)) else py
+            return str(sibling), formatted[1:], check_py
+        path_parts = [p for p in ((extra_env or {}).get("PATH", ""), os.environ.get("PATH", "")) if p]
+        search_path = os.pathsep.join(path_parts) or None
+        found = shutil.which(raw_exe, path=search_path)
+        if found:
+            check_py = found if _looks_like_python(found) else py
+            return found, formatted[1:], check_py
+        raise FileNotFoundError(f"command executable not found: {raw_exe!r}")
+
     def _spawn(self, key: str, kind: str, python: str, args: list[str], url: str,
-               extra_env: dict | None = None, bus_url: str = "", resource_paths=()) -> NodeHandle:
+               extra_env: dict | None = None, bus_url: str = "", resource_paths=(),
+               *, interpreter_check: str | None = None) -> NodeHandle:
         from .runtime_management import check_interpreter
         from ..managed import lease, storage_root
+        lease_py = interpreter_check or python
         resources = ExitStack()
         reservation = resources.enter_context(lease(storage_root(paths.NERV_HOME),
-            [Path(python).absolute().parent.parent, *resource_paths], child=True))
+            [Path(lease_py).absolute().parent.parent, *resource_paths], child=True))
         try:
-            check_interpreter(python)
+            check_interpreter(lease_py)
         except BaseException:
             reservation.failed_to_start()
             resources.close()
@@ -119,20 +189,36 @@ class Launcher:
         if len(log_name) > 160:
             log_name = log_name[:120] + '-' + hashlib.sha256(key.encode()).hexdigest()[:32]
         log_path = os.path.join(self.log_dir, log_name + ".log")
-        safe = ("PATH", "HOME", "USER", "LOGNAME", "LANG", "SYSTEMROOT", "SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "NERV_HOME", "LD_LIBRARY_PATH",
-                "CUDA_VISIBLE_DEVICES", "MUJOCO_GL", "DISPLAY", "XAUTHORITY",
+        safe = ("PATH", "HOME", "USER", "LOGNAME", "LANG", "SYSTEMROOT", "SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "NERV_HOME", "NERV_REGISTRY_PATHS", "LD_LIBRARY_PATH",
+                "CUDA_VISIBLE_DEVICES", "MUJOCO_GL", "DISPLAY", "XAUTHORITY", "PYTHONDONTWRITEBYTECODE",
                 "LIBGL_ALWAYS_SOFTWARE", "__EGL_VENDOR_LIBRARY_FILENAMES", "MUJOCO_EGL_DEVICE_ID", "EGL_PLATFORM")
         env = {k: v for k, v in os.environ.items() if k in safe or k.startswith("LC_")}
-        env.update(extra_env or {})
+        for k, raw_val in (extra_env or {}).items():
+            val = str(raw_val)
+            if k in _PATH_ENV_KEYS:
+                parts: list[str] = []
+                if k == "PYTHONPATH" and os.path.abspath(lease_py) == os.path.abspath(sys.executable):
+                    for entry in os.environ.get("PYTHONPATH", "").split(os.pathsep):
+                        if entry.strip():
+                            parts.append(str(Path(entry).resolve()))
+                if env.get(k):
+                    parts.extend(entry for entry in env[k].split(os.pathsep) if entry.strip())
+                parts.extend(entry for entry in val.split(os.pathsep) if entry.strip())
+                if parts:
+                    env[k] = os.pathsep.join(dict.fromkeys(parts))
+            else:
+                env[k] = val
         launch_token = uuid.uuid4().hex
         env["NERV_LAUNCH_TOKEN"] = launch_token
         env.setdefault("PYTHONUNBUFFERED", "1")
         env["PYTHONUTF8"] = "1"
         env["NERV_HOME"] = paths.NERV_HOME
         env["NERV_STORAGE_HOME"] = str(storage_root(paths.NERV_HOME))
+        if kind == "world":
+            from .. import rendering_prefs
+            rendering_prefs.apply_env(env, paths.NERV_HOME)
         # nodes must accept requests from the page nerv serve itself hosts, not only the dev origin
-        serve_origins = [f"http://127.0.0.1:{config.SERVE_PORT}", f"http://localhost:{config.SERVE_PORT}"]
-        env["NERV_CORS_ORIGINS"] = ",".join(dict.fromkeys(config.CORS_ORIGINS + serve_origins))
+        env["NERV_CORS_ORIGINS"] = ",".join(_effective_cors_origins())
         try:
             with open(log_path, "ab") as logf:
                 proc = subprocess.Popen([python, *args], stdout=logf, stderr=subprocess.STDOUT, env=env,
@@ -170,7 +256,21 @@ class Launcher:
                     elif h.proc is not None and h.proc.poll() is not None:
                         last = "owned process exited during health check"
                     else:
-                        h.meta = metadata
+                        preserved = {
+                            k: h.meta[k]
+                            for k in (
+                                "robot_profile",
+                                "mode",
+                                "scene",
+                                "shared_owner",
+                                "world_instance_id",
+                                "single_node",
+                                "single_node_alias",
+                                "robot_instance_id",
+                            )
+                            if k in h.meta
+                        }
+                        h.meta = {**metadata, **preserved}
                         return h.meta
                 else:
                     last = f"HTTP {r.status_code}"
@@ -211,6 +311,10 @@ class Launcher:
             raise ValueError(f"body `{body.name}` is connected to an earlier world bus; "
                              "stop that body node explicitly before reconnecting")
 
+    def _world_python_spec(self, world: WorldSpec, body: BodySpec | None) -> str:
+        from .runtime_management import resolve_world_python
+        return resolve_world_python(world, body, self.registry)
+
     @_serialized_launch
     def ensure_world(self, world: WorldSpec, body: BodySpec, configuration=None) -> NodeHandle | None:
         if world.kind != KIND_SIM:
@@ -239,14 +343,48 @@ class Launcher:
         directory = Path(paths.CACHE_DIR) / "instances" / uuid.uuid4().hex
         directory.mkdir(parents=True)
         request = directory / "configuration.json"
-        request.write_text(json.dumps({"values": values}))
-        py = self._python(world.python)
         url = f"http://{config.NODE_BIND_HOST}:{http_port}"
         bus = f"tcp://{config.NODE_BIND_HOST}:{bus_port}"
+        extra_env = _expand_env_map(world.env)
+        world_py = self._world_python_spec(world, body)
+        if world.command:
+            arena = (str(Path(world.assets_root) / world.supports[body.name])
+                     if world.assets_root and body.name in world.supports else "")
+            raw_spawn = dict(world.spawn or {})
+            by_body = raw_spawn.get("by_body")
+            resolved_spawn = (
+                dict(by_body[body.name])
+                if isinstance(by_body, dict) and isinstance(by_body.get(body.name), dict)
+                else raw_spawn
+            )
+            request.write_text(json.dumps({
+                "values": values,
+                "world": world.name,
+                "body": body.name,
+                "arena": arena,
+                "physics": dict(world.physics),
+                "spawn": resolved_spawn,
+            }))
+            placeholders = {
+                "host": config.NODE_BIND_HOST,
+                "port": str(http_port),
+                "bus_port": str(bus_port),
+                "configuration": str(request),
+                "world": world.name,
+                "body": body.name,
+                "python": self._python(world_py),
+            }
+            exe, args, check_py = self._resolve_command(world.command, world_py, placeholders, extra_env)
+            return self._spawn(key, "world", exe, args, url, extra_env=extra_env, bus_url=bus,
+                               resource_paths=[world.assets_root] if world.asset else [],
+                               interpreter_check=check_py)
+        request.write_text(json.dumps({"values": values, "body": body.name}))
+        py = self._python(world_py)
         return self._spawn(key, "world", py,
                            ["-m", "nerv.world", "--world", world.name, "--body", body.name,
                             "--http-port", str(http_port), "--bus-port", str(bus_port),
-                            "--host", config.NODE_BIND_HOST, "--instance-config", str(request)], url, bus_url=bus,
+                            "--host", config.NODE_BIND_HOST, "--instance-config", str(request)],
+                           url, extra_env=extra_env, bus_url=bus,
                            resource_paths=[world.assets_root] if world.asset else [])
 
     @_serialized_launch
@@ -273,17 +411,133 @@ class Launcher:
         finally:
             for slot in reserved:
                 self.nodes.pop(slot, None)
-        handle = self._spawn(key, 'world', self._python(world.python),
-            ['-m', 'nerv.world.shared_node', '--configuration', str(filename),
-             '--host', config.NODE_BIND_HOST, '--port', str(http_port)],
+        extra_env = _expand_env_map(getattr(world, 'env', None))
+        world_py = self._world_python_spec(world, body)
+        world_command = getattr(world, 'command', None) or []
+        if world_command:
+            placeholders = {
+                'host': config.NODE_BIND_HOST,
+                'port': str(http_port),
+                'configuration': str(filename),
+                'world': world.name,
+                'body': body.name if body else '',
+                'python': self._python(world_py),
+            }
+            exe, args, check_py = self._resolve_command(world_command, world_py, placeholders, extra_env)
+        else:
+            exe = self._python(world_py)
+            check_py = exe
+            args = ['-m', 'nerv.world.shared_node', '--configuration', str(filename),
+                    '--host', config.NODE_BIND_HOST, '--port', str(http_port)]
+        handle = self._spawn(key, 'world', exe, args,
             f'http://{config.NODE_BIND_HOST}:{http_port}',
-            resource_paths=[world.assets_root] if world.asset else [])
+            extra_env=extra_env,
+            resource_paths=[world.assets_root] if world.asset else [],
+            interpreter_check=check_py)
+        handle.meta["scene"] = world.name
         for record in request['roster']:
             rid = record['robot_instance_id']
             alias = f"world:{request['world_instance_id']}/{rid}"
             self.nodes[alias] = NodeHandle(kind='world', name=alias,
                 url=handle.url + '/robots/' + rid, bus_url=record['bus_url'], attached=True,
-                meta={**handle.meta, 'shared_owner': key})
+                meta={**handle.meta, 'shared_owner': key, 'scene': world.name})
+        return handle
+
+    @_serialized_launch
+    def ensure_single_managed_world(self, world: WorldSpec, body: BodySpec, wid: str, rid: str,
+                                    configuration=None) -> NodeHandle:
+        """Spawn a single-node managed world process with an owning shared_world:<wid> handle
+        and a non-owning world:<wid>/<rid> alias pointing to the same HTTP/bus endpoints."""
+        if world.kind != KIND_SIM:
+            raise ValueError("Only simulation worlds can launch a managed single-node process")
+        owner_key = f"shared_world:{wid}"
+        alias_key = f"world:{wid}/{rid}"
+        existing = self.nodes.get(owner_key)
+        if existing and existing.alive():
+            self.nodes[alias_key] = NodeHandle(
+                kind="world",
+                name=alias_key,
+                url=existing.url,
+                bus_url=existing.bus_url,
+                attached=True,
+                meta={
+                    **existing.meta,
+                    "world": wid,
+                    "scene": world.name,
+                    "body": rid,
+                    "robot_profile": body.name,
+                    "shared_owner": owner_key,
+                    "single_node_alias": True,
+                },
+            )
+            return existing
+        http_port = self._free_port()
+        self.nodes[owner_key] = NodeHandle(
+            kind="world", name=owner_key, url=f"http://{config.NODE_BIND_HOST}:{http_port}"
+        )
+        try:
+            bus_port = self._free_port()
+        finally:
+            self.nodes.pop(owner_key, None)
+        from ..world.configuration import resolve_configuration
+        values = resolve_configuration(world.configuration, configuration or {})
+        directory = Path(paths.CACHE_DIR) / "single-worlds" / wid
+        directory.mkdir(parents=True, exist_ok=True)
+        request = directory / "configuration.json"
+        request.write_text(json.dumps({"values": values, "body": body.name}))
+        url = f"http://{config.NODE_BIND_HOST}:{http_port}"
+        bus = f"tcp://{config.NODE_BIND_HOST}:{bus_port}"
+        extra_env = _expand_env_map(world.env)
+        py = self._python(self._world_python_spec(world, body))
+        handle = self._spawn(
+            owner_key,
+            "world",
+            py,
+            [
+                "-m",
+                "nerv.world",
+                "--world",
+                world.name,
+                "--body",
+                body.name,
+                "--http-port",
+                str(http_port),
+                "--bus-port",
+                str(bus_port),
+                "--host",
+                config.NODE_BIND_HOST,
+                "--instance-config",
+                str(request),
+            ],
+            url,
+            extra_env=extra_env,
+            bus_url=bus,
+            resource_paths=[world.assets_root] if world.asset else [],
+        )
+        handle.meta.update({
+            "world": world.name,
+            "scene": world.name,
+            "world_instance_id": wid,
+            "body": body.name,
+            "single_node": True,
+            "robot_instance_id": rid,
+        })
+        self.nodes[alias_key] = NodeHandle(
+            kind="world",
+            name=alias_key,
+            url=handle.url,
+            bus_url=handle.bus_url,
+            attached=True,
+            meta={
+                **handle.meta,
+                "world": wid,
+                "scene": world.name,
+                "body": rid,
+                "robot_profile": body.name,
+                "shared_owner": owner_key,
+                "single_node_alias": True,
+            },
+        )
         return handle
 
     @_serialized_launch
@@ -325,8 +579,10 @@ class Launcher:
         return self.ensure_runtime(body, world.kind, world, world_handle)
 
     @_serialized_launch
-    def ensure_runtime(self, body: BodySpec, mode: str, world=None, world_handle=None, *, defer_prepare=False, scene_profile=None) -> NodeHandle:
+    def ensure_runtime(self, body: BodySpec, mode: str, world=None, world_handle=None, *,
+                       defer_prepare=False, scene_profile=None, robot_profile: str | None = None) -> NodeHandle:
         key = f"body:{body.name}"
+        profile_name = robot_profile or body.name
         handle = self.nodes.get(key)
         if handle and handle.alive():
             try:
@@ -339,14 +595,23 @@ class Launcher:
                 if handle.attached and self.nodes.get(key) is handle:
                     self.nodes.pop(key)
                 raise
+            if not handle.attached:
+                handle.meta.setdefault("robot_profile", profile_name)
+                handle.meta.setdefault("mode", mode)
+                if scene_profile or world:
+                    handle.meta.setdefault("scene", scene_profile or world.name)
             return handle
         ep = body.buses[mode]
         if body.policy_error:
             raise ValueError(body.policy_error)
         if not ep.enabled:
             raise ValueError("this environment binding is not configured for the current runtime")
-        if not ep.verified and (body.name, mode) not in getattr(self, "supervised_acceptance", set()) and os.environ.get("NERV_ALLOW_UNVERIFIED", "") not in ("1", "true"):
-            raise RuntimeError(f"{body.name} {mode} runtime is unverified; enter supervised acceptance from device setup")
+        accepted = getattr(self, "supervised_acceptance", set())
+        if (not ep.verified
+                and (profile_name, mode) not in accepted
+                and (body.name, mode) not in accepted
+                and os.environ.get("NERV_ALLOW_UNVERIFIED", "") not in ("1", "true")):
+            raise RuntimeError(f"{profile_name} {mode} runtime is unverified; enter supervised acceptance from device setup")
         endpoint = ep.url or body.url
         if endpoint:
             handle = NodeHandle(kind="body", name=key, url=endpoint.rstrip("/"), attached=True)
@@ -360,39 +625,57 @@ class Launcher:
         bus_url = world_handle.bus_url if world_handle else ""
         binding = EnvironmentBinding(id=f"{body.name}:{mode}:{world_name}", profile_id=body.name,
                                      mode=mode, provider=ep.provider, world=world_name,
-                                     configuration={**ep.settings, "bus_url": bus_url, "scene_profile": scene_profile or world_name,
+                                     configuration={**ep.settings, "bus_url": bus_url,
+                                                    "scene_profile": scene_profile or getattr(world, "scene_profile", "") or world_name,
+                                                    "robot_profile": profile_name,
                                                     "assets_root": getattr(world, "assets_root", "")})
         profile = RobotProfile(id=body.name, family=body.family, label=body.label,
                                configuration={**body.model_dump(), "skills": {name: skill.model_dump() for name, skill in body.skills.items() if mode in skill.modes}})
         directory = Path(paths.CACHE_DIR) / "runtime-config"
         directory.mkdir(parents=True, exist_ok=True)
         filename = directory / f"{body.name}.json"
+        cors_origins = _effective_cors_origins()
         filename.write_text(json.dumps({"profile": profile.model_dump(), "binding": binding.model_dump(),
                                         "guidance": body.guidance,
                                         "stream_fps": world.physics.get("stream_fps", config.RUNTIME_STREAM_FPS) if world else config.RUNTIME_STREAM_FPS,
                                         "stop_join_timeout_s": config.NODE_TIMEOUT,
-                                        "cors_origin": config.CORS_ORIGINS[0]}))
-        if ep.command:
-            py = self._python(ep.command[0])
-            args = [arg.format(host=config.NODE_BIND_HOST, port=port, configuration=str(filename))
-                    for arg in ep.command[1:]]
-        else:
-            py = self._python(ep.python)
-            args = ["-m", "nerv_runtime_sdk.worker", "serve", "--provider", ep.provider,
-                    "--configuration", str(filename), "--port", str(port), "--host", config.NODE_BIND_HOST]
-        if ep.kind == "zmq" and not bus_url:
-            raise RuntimeError("a simulation binding requires a world bus")
-        declared_env = {}
+                                        "cors_origins": cors_origins,
+                                        "cors_origin": cors_origins[0]}))
+        declared_env = _expand_env_map(ep.env)
         for skill in body.skills.values():
             if skill.manifest:
                 artifact = json.loads(Path(skill.manifest).read_text(encoding="utf-8"))
                 ref = artifact.get("root_env")
                 if ref and ref in os.environ:
                     declared_env[ref] = os.environ[ref]
+        from .runtime_management import resolve_bus_python
+        ep_python = resolve_bus_python(body, mode, world)
+        if ep.command:
+            placeholders = {
+                "host": config.NODE_BIND_HOST,
+                "port": str(port),
+                "configuration": str(filename),
+                "body": body.name,
+                "world": world_name,
+                "python": self._python(ep_python),
+            }
+            py, args, check_py = self._resolve_command(ep.command, ep_python, placeholders, declared_env)
+        else:
+            py = self._python(ep_python)
+            check_py = py
+            args = ["-m", "nerv_runtime_sdk.worker", "serve", "--provider", ep.provider,
+                    "--configuration", str(filename), "--port", str(port), "--host", config.NODE_BIND_HOST]
+        if ep.kind == "zmq" and not bus_url:
+            raise RuntimeError("a simulation binding requires a world bus")
         handle = self._spawn(key, "body", py, args, f"http://{config.NODE_BIND_HOST}:{port}",
                              bus_url=bus_url, extra_env=declared_env,
                              resource_paths=[skill.policy for skill in body.skills.values() if skill.policy_record]
-                             + ([world.assets_root] if world and world.assets_root else []))
+                             + ([world.assets_root] if world and world.assets_root else []),
+                             interpreter_check=check_py)
+        handle.meta["robot_profile"] = profile_name
+        handle.meta["mode"] = mode
+        if scene_profile or world:
+            handle.meta.setdefault("scene", scene_profile or world.name)
         try:
             self._runtime_protocol(handle)
             if mode == KIND_SIM and not defer_prepare:
@@ -441,11 +724,19 @@ class Launcher:
             self.nodes[key] = h
             self._wait_health(h)
             return h
+        if not tool.module:
+            raise ValueError(f"tool {tool.name!r} must declare url or module")
         port = self._free_port()
         py = self._python(tool.python)
-        return self._spawn(key, "tool", py, ["-m", "nerv.tool", "--tool", tool.module or tool.name,
+        raw_env = dict(getattr(tool, "env", None) or {})
+        tool_dir_raw = getattr(tool, "dir", "")
+        if tool_dir_raw:
+            tool_dir = str(Path(tool_dir_raw).resolve())
+            raw_env = {k: str(v).replace("{tool_dir}", tool_dir) for k, v in raw_env.items()}
+        return self._spawn(key, "tool", py, ["-m", tool.module,
                                              "--port", str(port), "--host", config.NODE_BIND_HOST],
-                           f"http://{config.NODE_BIND_HOST}:{port}")
+                           f"http://{config.NODE_BIND_HOST}:{port}",
+                           extra_env=_expand_env_map(raw_env))
 
     def stop(self, key: str) -> bool:
         h = self.nodes.get(key)

@@ -4,6 +4,28 @@ family: quadruped
 policy_robot: unitree/go2
 label: Unitree Go2 quadruped
 version: "1"
+tagline: Agile 12-DoF quadruped platform (simulation deployment contract under validation)
+tagline_zh: 12 自由度敏捷四足机器狗平台（仿真部署契约验证中）
+description: Quadruped locomotion profile registered with head-camera sensing and velocity-policy skill hooks. Motion remains safely gated until its full command envelope and stopping contract pass verification.
+description_zh: 已登记头部视觉与速度策略技能接口的四足机器狗模型。在其完整速度包络与安全停稳契约通过验证前，运动控制保持安全门控。
+preview:
+  model: /robots/go2/model.glb
+  view: /robots/go2/view.json
+  poster: /robots/go2/poster.webp
+  idle: quadruped
+actions:
+  - name: move_forward
+    kind: skill
+    modes: [sim]
+    description: Move forward using measured odometry once a validated policy contract is bound.
+  - name: turn_left
+    kind: skill
+    modes: [sim]
+    description: Turn left using measured heading once a validated policy contract is bound.
+  - name: turn_right
+    kind: skill
+    modes: [sim]
+    description: Turn right using measured heading once a validated policy contract is bound.
 sensors:
   - {name: "camera:head", camera: "head_front", description: "forward camera on the base"}
 skills:

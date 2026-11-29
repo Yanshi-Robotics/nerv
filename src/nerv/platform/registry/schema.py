@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -24,6 +25,7 @@ class BusEndpoint(BaseModel):
     provider: str = "builtin"
     url: str = ""
     command: list[str] = Field(default_factory=list)
+    env: dict[str, str] = Field(default_factory=dict)
 
 
 class SkillDecl(BaseModel):
@@ -68,8 +70,15 @@ class BodySpec(BaseModel):
     family: str                       # humanoid | arm
     policy_robot: str = ""           # deployment identity declared by the robot adapter
     policy_error: str = ""           # managed policy readiness, populated by the registry
+    managed_policy_id: str = ""      # canonical managed policy key declared by skills, if any
     label: str = ""
     version: str = "0"
+    tagline: str = ""
+    tagline_zh: str = ""
+    description: str = ""
+    description_zh: str = ""
+    preview: dict = Field(default_factory=dict)
+    actions: list[dict] = Field(default_factory=list)
     sensors: list[SensorDecl] = Field(default_factory=list)
     skills: dict[str, SkillDecl] = Field(default_factory=dict)
     actuators: dict = Field(default_factory=dict)     # family-specific (pd_mode, source, limits)
@@ -93,6 +102,7 @@ class WorldSpec(BaseModel):
     name: str
     kind: str                         # sim | real
     label: str = ""
+    label_zh: str = ""
     engine: str = ""                  # mujoco (sim only)
     assets_root: str = ""             # env-expanded
     supports: dict[str, str] = Field(default_factory=dict)    # body name → arena path (sim) or ""
@@ -101,7 +111,21 @@ class WorldSpec(BaseModel):
     physics: dict = Field(default_factory=dict)
     configuration: dict = Field(default_factory=dict)
     explore: str = ""                  # generated display manifest, relative to assets_root
+    scene_profile: str = ""            # logical scene profile forwarded to body runtimes (defaults to world name)
+    required_capabilities: list[str] = Field(default_factory=list)
+    max_robots: int | None = None
+    single_node: bool = False
+    description: str = ""
+    description_zh: str = ""
+    highlights: list[str] = Field(default_factory=list)
+    highlights_zh: list[str] = Field(default_factory=list)
+    controls_summary: list[dict] = Field(default_factory=list)
+    cover: str = ""
+    hero_video: str = ""
+    gallery: list[dict] = Field(default_factory=list)
     python: str = ""
+    command: list[str] = Field(default_factory=list)
+    env: dict[str, str] = Field(default_factory=dict)
     guidance: str = ""
     url: str = ""
     dir: str = ""
@@ -122,5 +146,37 @@ class ToolNodeSpec(BaseModel):
     module: str = ""                  # python -m <module> (launch)
     python: str = ""
     url: str = ""
+    env: dict[str, str] = Field(default_factory=dict)
     guidance: str = ""
     dir: str = ""
+
+
+def world_is_single_node(world: WorldSpec) -> bool:
+    if getattr(world, "kind", KIND_SIM) == KIND_REAL:
+        return True
+    return bool(
+        getattr(world, "single_node", False)
+        or (bool(getattr(world, "configuration", None)) and not getattr(world, "command", None))
+    )
+
+
+def world_effective_max_robots(world: WorldSpec) -> int:
+    if world_is_single_node(world):
+        return 1
+    max_robots = getattr(world, "max_robots", None)
+    if max_robots is not None:
+        return max(1, int(max_robots))
+    return 4
+
+
+def world_supports_multi_robot(world: WorldSpec) -> bool:
+    if getattr(world, "kind", KIND_SIM) != KIND_SIM or world_is_single_node(world):
+        return False
+    max_robots = getattr(world, "max_robots", None)
+    return max_robots is None or max_robots > 1
+
+
+def world_explore_ready(world: WorldSpec) -> bool:
+    explore = getattr(world, "explore", "")
+    assets_root = getattr(world, "assets_root", "")
+    return bool(explore and assets_root and (Path(assets_root) / explore).is_file())

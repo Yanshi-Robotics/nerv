@@ -27,7 +27,7 @@ Project/Run/Task journals remain the facts of record. Observation acknowledgemen
 
 ![Supervision](../assets/readme/diagrams/en/supervision-091.svg)
 
-The wheel excludes old `nerv.brain`, `nerv.harness`, `nerv.vlm` and internal decision modules. Historical source and journals remain available in the repository/user data. Old model/credential/chat endpoints are retired. Internal decision schemes require explicit reselection; fixed policies remain supported. This is a compatibility change, not an ordinary patch.
+The wheel excludes legacy internal `nerv.brain`, `nerv.vlm`, and built-in decision modules (multi-agent orchestration such as `nerv-harness` lives in separate repositories outside NERV). Old model/credential/chat endpoints are retired. Internal decision schemes require explicit reselection; fixed policies remain supported. This is a compatibility change, not an ordinary patch.
 
 ![Deployment](../assets/readme/diagrams/en/deployments-091.svg)
 

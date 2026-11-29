@@ -13,7 +13,7 @@ def prepare(tmp_path):
     client = "agent_123"
     (tmp_path / "agent-connections" / f"{client}.json").write_text(json.dumps({"revoked": False}))
     (tmp_path / "agent-connections" / "clients" / f"{client}.json").write_text(json.dumps({"token": "private"}))
-    (tmp_path / "agent-host.json").write_text(json.dumps({"url": "http://127.0.0.1:8170", "channel": "stable", "instance_id": "instance"}))
+    (tmp_path / "agent-host.json").write_text(json.dumps({"url": "http://127.0.0.1:8170", "mode": "release", "instance_id": "instance"}))
     return client
 
 
@@ -101,7 +101,7 @@ from nerv.platform import mcp_host
 async def inert_transport(self, action):
     return {'transport_id':'fixture', 'brain_instance_id':'brain_fixture', 'heartbeat_s':1}
 mcp_host.HostBridge.transport = inert_transport
-asyncio.run(mcp_host.serve('stable', 'agent_123', 'brain_fixture'))
+asyncio.run(mcp_host.serve('agent_123', 'brain_fixture'))
 """
     params = StdioServerParameters(command=sys.executable, args=["-c", program], env=env)
     async def run():
@@ -120,12 +120,12 @@ asyncio.run(mcp_host.serve('stable', 'agent_123', 'brain_fixture'))
 
 def test_retired_chat_entries_have_no_host_side_effect(monkeypatch, capsys):
     from nerv.platform import cli
-    from types import SimpleNamespace
     monkeypatch.setattr(cli, "_hub", lambda: pytest.fail("Retired entry created a Host"))
-    assert cli.cmd_chat(SimpleNamespace()) == 2
-    assert cli.cmd_run(SimpleNamespace()) == 2
-    assert cli.cmd_session(SimpleNamespace(action="new")) == 2
-    assert "Project" in capsys.readouterr().err
+    for argv in (["chat"], ["run"], ["session", "new"]):
+        with pytest.raises(SystemExit) as exc:
+            cli.main(argv)
+        assert exc.value.code == 2
+    assert capsys.readouterr().err
 
 
 def test_bootstrap_stdio_changes_tools_after_attachment(tmp_path):
@@ -148,7 +148,7 @@ async def invoke(self, name, args):
     return {'brain_instance_id':self.brain_id,'motion_authorized':False}
 mcp_host.HostBridge.transport=transport
 mcp_host.HostBridge.invoke=invoke
-asyncio.run(mcp_host.serve('stable','agent_123'))
+asyncio.run(mcp_host.serve('agent_123'))
 '''
     async def run():
         async with stdio_client(StdioServerParameters(command=sys.executable,args=['-c',program],env=env)) as (read,write):

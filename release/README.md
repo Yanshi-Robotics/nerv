@@ -1,33 +1,16 @@
-# Candidate distribution
+# Candidate distribution (1.0.0)
 
-`constraints/` fixes third-party versions separately for the host, LeRobot and simulation.
-The build resolves platform markers and creates hashed install locks. NERV wheel hashes
-come from the current build, so rebuilding a candidate cannot reuse stale wheel hashes.
-Qualified simulation control profiles also bind exact numerical dependencies. Before
-resolution, the builder requires those versions to match both simulation installation
-constraints and validation inputs/locks; every resolved simulation wheel plan is
-checked again. A dependency mismatch fails construction rather than changing or
-weakening the measured control qualification.
+`components.json` declares NERV's modular release components (`host`, `sim-mujoco`, `driver-ros2`, `driver-lerobot`, and `driver-lerobot-smolvla`) along with legacy `component_migrations`. `constraints/` pins third-party versions separately for `host`, `sim`, `ros2`, `real`, and `real-smolvla`. `world-packs/` declares the four official pure-data World Packs v2 (`tabletop-workbench`, `city-sandbox`, `apt`, and `house`).
 
-The development CLI provides `nerv preview build --source <checkout>`. This command is
-not available in the currently published 0.8.1 installer. It snapshots indexed source
-files and their worktree edits under `NERV_HOME/builds`, records submodule commits and
-file hashes, then builds in that snapshot. Untracked files must be reviewed and added
-to the index to become inputs. Dependencies, credentials and runtime data are excluded.
+The build resolves platform markers (`linux-x86_64`, `windows-x86_64`, `macos-aarch64`) and creates hashed install locks. NERV wheel hashes come from the current build, so rebuilding a candidate cannot reuse stale wheel hashes. Qualified simulation control profiles (`bodies/humanoid-unitree-g1/body.yaml`) bind exact numerical dependencies (`mujoco==3.12.0`, `numpy==2.5.2`, `onnxruntime==1.31.0`). Before resolution, the builder requires those versions to match `release/constraints/sim.txt`, `release/validation.in`, and `release/validation.lock`; every resolved `sim-mujoco` wheel plan is verified again.
 
-`build-tools.json` pins Node distribution hashes for each target. `build.lock` pins the
-Python build tools and their package hashes; the frontend uses its existing npm lock.
-The build uses a managed Python 3.12 interpreter and checks the bootstrap uv version.
-Build environments and caches stay under managed storage. These are development tools,
-not changes to the application's runtime dependencies or a hardware-support claim.
+Local development runs directly from a checkout via `python3 -B scripts/dev.py` (`~/.nerv/dev/`). Release candidates are built outside the source checkout via `python3 -B scripts/ci_managed.py`, which snapshots indexed source files and worktree edits into an external build workspace, records submodule commits and file hashes, and runs validation without touching your installed `~/.nerv` release.
 
-Each build retains `build.json`, a build log and an extracted `bundle/` directory.
-Successful packaging creates `nerv-VERSION-bundle.zip`. A successful build does not
-install, activate, publish or restart NERV. Inspect failures before explicit cleanup.
-The CI entry point uses the same managed builder. Reviewed compaction retains recent
-builds and all installed references; see CONTRIBUTING.md for retention limits.
-Linux simulation regression fixtures restore missing data from pinned official asset
-packages into the snapshot. They never copy ignored files from the author checkout.
+`build-tools.json` pins Node distribution hashes for each supported target (`linux-x86_64`, `windows-x86_64`, `macos-aarch64`). `build.lock` pins Python build tools and package hashes; `python-artifacts.json` and `uv-artifacts.json` pin bootstrap CPython 3.12.13 and `uv` 0.12.2.
 
-Students can use the extracted bundle's Shell/PowerShell installer after candidate
-validation. Keep hardware and student acceptance separate from CI and package checks.
+Packaging emits:
+- `manifest-v2.json` (`schema: 2`, `config_schema: 2`, modular components, `world_catalog`, decoupled `nerv-web-<ver>.zip`, platform download plans, and SHA-256 receipts)
+- `release.json` (`schema: 1`, `config_schema: 2` upgrade pointer so `0.9.1` clients running `nerv update --check` detect `1.0.0` cleanly and guide a one-time `install.sh` / `install.ps1` upgrade)
+- `nerv-installer.pyz` (deterministic stdlib zipapp installer), `launch.py`, `install.sh`, `install.ps1`, and `seed-<target>.{sh,ps1}`
+
+A successful build does not install, activate, publish, or restart NERV. Keep hardware and user acceptance separate from CI and package checks.

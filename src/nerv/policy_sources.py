@@ -23,8 +23,21 @@ MAX_FILES = 4096
 ALLOWED = {'.onnx', '.safetensors', '.json', '.yaml', '.yml', '.md', '.txt', '.sha256'}
 
 
+def hub_endpoint() -> str:
+    """Resolve the active Hugging Face Hub endpoint, honoring HTTPS HF_ENDPOINT mirrors."""
+    raw = os.environ.get('HF_ENDPOINT', '').strip().rstrip('/')
+    if not raw:
+        return API
+    parsed = urlsplit(raw)
+    if parsed.scheme != 'https' or not parsed.netloc or parsed.path not in ('', '/') or parsed.query or parsed.fragment:
+        raise ValueError('HF_ENDPOINT must be an https:// origin (for example https://hf-mirror.com)')
+    return f'{parsed.scheme}://{parsed.netloc}'
+
+
 def repository(value):
-    if value.startswith('https://huggingface.co/'):
+    endpoint = hub_endpoint()
+    allowed_prefixes = ('https://huggingface.co/', endpoint + '/')
+    if any(value.startswith(prefix) for prefix in allowed_prefixes):
         parsed = urlsplit(value)
         if parsed.query or parsed.fragment:
             raise ValueError('Use a model repository URL and select its revision separately')
@@ -49,18 +62,20 @@ def file_name(value):
 
 def read_metadata(path, token=None):
     import httpx
+    endpoint = hub_endpoint()
+    allowed_host = urlsplit(endpoint).netloc
     headers = {'Authorization': 'Bearer ' + token} if token else {}
-    url = API + path
-    # Metadata and small Git files may redirect through the Hub's resolve cache,
-    # but authorization must never be sent to an arbitrary destination.
-    with httpx.Client(timeout=60, follow_redirects=False) as client:
+    url = endpoint + path
+    # Metadata and small Git files may redirect through the configured Hub's
+    # resolve cache, but authorization must never be sent to an arbitrary host.
+    with httpx.Client(timeout=60, follow_redirects=False, trust_env=True) as client:
         for _ in range(6):
             with client.stream('GET', url, headers=headers) as response:
                 if response.is_redirect:
                     from urllib.parse import urljoin
                     url = urljoin(url, response.headers['location'])
                     parsed = urlsplit(url)
-                    if parsed.scheme != 'https' or parsed.netloc != 'huggingface.co':
+                    if parsed.scheme != 'https' or parsed.netloc != allowed_host:
                         raise ValueError('Unexpected model metadata redirect')
                     continue
                 if response.status_code != 200:
@@ -77,6 +92,7 @@ def read_metadata(path, token=None):
 def resolve(repo, revision='main', token=None, *, progress=None, stopped=None):
     """Resolve a moving name once; the returned plan contains immutable URLs only."""
     repo = repository(repo)
+    endpoint = hub_endpoint()
     if not revision or len(revision) > 200:
         raise ValueError('Invalid model revision')
     def report(message):
@@ -105,7 +121,7 @@ def resolve(repo, revision='main', token=None, *, progress=None, stopped=None):
             # An unrelated training script may be in the repository, but it is never
             # downloaded, imported or executed by NERV.
             continue
-        url = f'{API}/{repo}/resolve/{commit}/{quote(name, safe="/")}'
+        url = f'{endpoint}/{repo}/resolve/{commit}/{quote(name, safe="/")}'
         lfs = row.get('lfs')
         if lfs:
             sha, size = lfs.get('sha256'), lfs.get('size')
@@ -113,7 +129,7 @@ def resolve(repo, revision='main', token=None, *, progress=None, stopped=None):
             size = row.get('size')
             if type(size) is not int or not 0 < size <= METADATA_LIMIT:
                 raise ValueError('Model Git file has no bounded size')
-            content = read_metadata(url[len(API):], token)
+            content = read_metadata(url[len(endpoint):], token)
             blob = hashlib.sha1(b'blob ' + str(len(content)).encode() + b'\0' + content).hexdigest()
             if len(content) != size or blob != row.get('blobId'):
                 raise ValueError('Model Git file differs from the pinned inventory')

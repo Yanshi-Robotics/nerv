@@ -4,6 +4,8 @@ from __future__ import annotations
 import threading
 import time
 
+import httpx
+
 from .. import config
 from . import interrupt
 from .session import log
@@ -16,11 +18,12 @@ class SceneTests:
         self._lock = threading.Lock()
 
     def _client(self, sid):
+        from .hub import resolve_world_spec
         session = self.hub.store.get(sid)
         if not session.world or not session.body or self.hub._control_error(session):
             raise ValueError("This session no longer controls a simulated world")
-        spec = self.hub.registry.world(session.world)
-        if spec.kind != "sim":
+        spec = resolve_world_spec(self.hub, session.world)
+        if spec is None or spec.kind != "sim":
             raise ValueError("Scene tests are only available in simulation")
         client = self.hub.world_client(session.world, session.body)
         if client is None:
@@ -37,7 +40,12 @@ class SceneTests:
 
     def read(self, sid, resource):
         _session, client = self._client(sid)
-        return client.scene_get(resource)
+        try:
+            return client.scene_get(resource)
+        except httpx.HTTPStatusError as error:
+            if resource == "state" and error.response.status_code == 404:
+                return {"available": False}
+            raise
 
     def _check_acquisition(self, sid, reservation):
         with self._lock:

@@ -1,22 +1,23 @@
 """Generate platform bootstrap seeds with pinned URLs and SHA-256 receipts."""
+import hashlib
 import json
 from pathlib import Path
 import shlex
-import zipfile
 
 from build_download_plans import UV_VERSION
-from bundle_release import write_member
 
 
 def build(output):
     output = Path(output)
-    manifest_path = output / 'release.json'
+    manifest_path = output / 'manifest-v2.json'
+    if not manifest_path.is_file():
+        manifest_path = output / 'release.json'
     manifest = json.loads(manifest_path.read_text())
     pinned = json.loads((Path(__file__).resolve().parents[1] / 'release/uv-artifacts.json').read_text())
     if pinned['uv_version'] != UV_VERSION:
         raise ValueError('Pinned uv artifacts do not match the build version')
     triples = {'linux-x86_64': 'x86_64-unknown-linux-gnu', 'windows-x86_64': 'x86_64-pc-windows-msvc',
-               'macos-x86_64': 'x86_64-apple-darwin', 'macos-aarch64': 'aarch64-apple-darwin'}
+               'macos-aarch64': 'aarch64-apple-darwin'}
     manifest['bootstrap_targets'] = {}
     for target, triple in triples.items():
         plan = manifest['download_plans'].get('host', {}).get(target + '/cpu', {})
@@ -92,11 +93,7 @@ Copy-Item $uv.FullName "$root/bin/uv.exe"
 "$root/python/bootstrap/python/python.exe" | Set-Content "$root/bootstrap/python-path"
 '''
             (output / f'seed-{target}.ps1').write_text(script)
-    # Include seed scripts in the hash manifest and extracted bundle.
-    import hashlib
-    for path in output.glob('seed-*.*'):
+    # Include seed scripts in the hash manifest (no duplicate monolith bundle.zip).
+    for path in sorted(output.glob('seed-*.*')):
         manifest['files'][path.name] = {'sha256': hashlib.sha256(path.read_bytes()).hexdigest(), 'bytes': path.stat().st_size}
     manifest_path.write_text(json.dumps(manifest, indent=2))
-    with zipfile.ZipFile(output / f"nerv-{manifest['version']}-bundle.zip", 'w', zipfile.ZIP_DEFLATED) as archive:
-        for name in sorted(set(manifest['files']) | {'release.json'}):
-            write_member(archive, name, (output / name).read_bytes())

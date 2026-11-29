@@ -22,13 +22,6 @@
       "bytes": 25001534,
       "sha256": "a4b36035915038104aabee94d6f02827161da444296881fe4493cb98f70304b2",
       "kind": "python"
-    },
-    "macos-x86_64": {
-      "name": "cpython-3.12.13+20260805-x86_64-apple-darwin-install_only_stripped.tar.gz",
-      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20260805/cpython-3.12.13%2B20260805-x86_64-apple-darwin-install_only_stripped.tar.gz",
-      "bytes": 24690326,
-      "sha256": "0d232711501680a619ea6113046603567d93be3218e326e4357557e771d1aec7",
-      "kind": "python"
     }
   }
 }

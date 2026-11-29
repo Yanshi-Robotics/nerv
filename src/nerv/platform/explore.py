@@ -36,6 +36,11 @@ def read_manifest(spec) -> tuple[Path, dict]:
     manifest = json.loads(path.read_text())
     if manifest.get("scene") != spec.name or manifest.get("schema_version") != 1:
         raise ValueError("Display resources do not match this world")
+    asset = getattr(spec, "asset", None) or {}
+    if asset.get("kind") == "world_pack" and manifest.get("pack_sha256"):
+        if manifest.get("pack_sha256") != asset.get("pack_sha256"):
+            raise ValueError("Display resources do not match the installed World Pack revision")
+        return path.parent, manifest
     sources = manifest.get("sources")
     if not isinstance(sources, dict) or not sources:
         raise ValueError("Display resources have no source verification record")

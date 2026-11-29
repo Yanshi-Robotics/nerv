@@ -4,7 +4,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import signal
 import subprocess
 import sys
@@ -28,10 +27,8 @@ def wait_log(path, text, process, timeout=15):
 
 
 @pytest.mark.skipif(os.name == 'nt', reason='POSIX process-group signals; Windows console requires a real console')
-@pytest.mark.parametrize('wrapper,interrupts', [('python', 1), ('python', 2), ('python', 0), ('node', 2), ('node-fallback', 2)])
-def test_terminal_shutdown_drains_sse_and_reaps_child(tmp_path, wrapper, interrupts):
-    if wrapper != 'python' and not shutil.which('node'):
-        pytest.skip('Node.js unavailable')
+@pytest.mark.parametrize('interrupts', [1, 2, 0])
+def test_terminal_shutdown_drains_sse_and_reaps_child(tmp_path, interrupts):
     script = tmp_path / 'serve.py'
     script.write_text('''import asyncio, subprocess, sys
 import uvicorn
@@ -52,15 +49,6 @@ BrowserServer(uvicorn.Config(app, host='127.0.0.1', port=0, timeout_graceful_shu
 print('RETURNED', flush=True)
 ''')
     command = [sys.executable, str(script)]
-    if wrapper != 'python':
-        code = ('process.execve = undefined; ' if wrapper == 'node-fallback' else '')
-        bootstrap = tmp_path / 'home/bootstrap'
-        bootstrap.mkdir(parents=True)
-        (bootstrap / 'launch.py').write_text(script.read_text())
-        (tmp_path / 'home/active.json').write_text(json.dumps({'python': sys.executable}))
-        code += f'import {{main}} from {json.dumps((ROOT / "launcher/nerv.mjs").as_uri())}; '
-        code += 'await main([]);'
-        command = ['node', '--input-type=module', '-e', code]
     log = tmp_path / 'server.log'
     connections = []
     child_pid = None
@@ -101,3 +89,54 @@ print('RETURNED', flush=True)
                     os.kill(child_pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
+
+
+def test_launcher_dispatches_posix_execv_windows_sync_and_zipapp_rollback(tmp_path):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location('nerv_launch', ROOT / 'scripts/install/launch.py')
+    launch = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(launch)
+
+    home = tmp_path / 'home'
+    (home / 'bootstrap').mkdir(parents=True)
+    (home / 'active.json').write_text(json.dumps({'python': '/fake/bin/python', 'version': '0.9.9'}))
+
+    posix_calls = []
+    launch.dispatch(
+        ['--version'],
+        root=home,
+        is_windows=False,
+        exec_fn=lambda exe, cmd: posix_calls.append((exe, cmd)),
+    )
+    assert posix_calls == [('/fake/bin/python', ['/fake/bin/python', '-I', '-m', 'nerv.platform.cli', '--version'])]
+
+    win_calls = []
+    rc = launch.dispatch(
+        ['doctor'],
+        root=home,
+        is_windows=True,
+        run_fn=lambda cmd: (win_calls.append(cmd), 0)[1],
+    )
+    assert rc == 0
+    assert win_calls == [['/fake/bin/python', '-I', '-m', 'nerv.platform.cli', 'doctor']]
+
+    # Interrupted update blocks normal start and routes `nerv rollback` to nerv-installer.pyz.
+    snap = home / 'backups/s1'
+    snap.mkdir(parents=True)
+    (snap / 'active.json').write_text(json.dumps({'python': '/old/bin/python', 'version': '0.9.1'}))
+    (home / 'update-pending.json').write_text(json.dumps({'snapshot': str(snap), 'phase': 'activating'}))
+    pyz = home / 'bootstrap/nerv-installer.pyz'
+    pyz.write_bytes(b'PK\x05\x06' + b'\x00' * 18)
+
+    with pytest.raises(SystemExit, match='interrupted'):
+        launch.dispatch(['--version'], root=home, is_windows=False)
+
+    rollback_calls = []
+    launch.dispatch(
+        ['rollback'],
+        root=home,
+        is_windows=True,
+        run_fn=lambda cmd: (rollback_calls.append(cmd), 0)[1],
+    )
+    assert rollback_calls == [['/old/bin/python', str(pyz), '--rollback']]

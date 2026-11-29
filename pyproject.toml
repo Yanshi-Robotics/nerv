@@ -12,7 +12,7 @@ license = "MIT"
 authors = [{ name = "Jeff Liu" }]
 keywords = ["robotics", "llm", "mcp", "mujoco", "lerobot", "embodied-ai"]
 dependencies = [
-  "nerv-runtime-sdk==0.8.3",
+  "nerv-runtime-sdk==1.0.0",
   "pydantic>=2.6",
   "pydantic-settings>=2.6",
   "python-dotenv>=1.0",
@@ -29,10 +29,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-platform = []
 sim = ["mujoco==3.12.0", "numpy>=1.26", "onnxruntime>=1.17", "pyzmq>=25"]
-all = ["mujoco==3.12.0", "numpy>=1.26", "onnxruntime>=1.17", "pyzmq>=25"]
-lerobot = ["lerobot>=0.6,<0.7", "pyzmq>=25"]
 dev = ["pytest>=8", "ruff>=0.15,<0.17", "pyzmq>=25", "numpy>=1.26"]
 
 [project.scripts]
@@ -46,10 +43,6 @@ package-dir = { "" = "src" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
-exclude = ["nerv.brain", "nerv.brain.*", "nerv.harness", "nerv.harness.*", "nerv.vlm", "nerv.vlm.*"]
-
-[tool.setuptools.package-data]
-
 
 [tool.setuptools.dynamic]
 version = { attr = "nerv._version.__version__" }
@@ -63,4 +56,4 @@ select = ["E4", "E7", "E9", "F"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-cache_dir = ".cache/pytest"
+addopts = "-p no:cacheprovider"

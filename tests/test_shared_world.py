@@ -93,6 +93,46 @@ def test_shared_robot_view_uses_host_cors_origins(world, monkeypatch):
         assert denied.status_code == 400
 
 
+def test_shared_world_root_app_applies_cors_origins(world, tmp_path, monkeypatch):
+    import json
+    import sys
+    import uvicorn
+    from fastapi.testclient import TestClient
+    from nerv.world import shared_node
+    cfg = tmp_path / "world.json"
+    cfg.write_text(json.dumps({
+        "arena": world.arena,
+        "roster": [],
+        "world_instance_id": "world_cors_test",
+        "physics": {},
+        "body_profile": {"name": "fixture", "family": "arm", "actuators": {}, "sensors": [], "dir": ""},
+    }))
+    captured = []
+    monkeypatch.setenv("NERV_CORS_ORIGINS", "http://127.0.0.1:8175,http://localhost:8175")
+    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: captured.append(app))
+    monkeypatch.setattr(sys, "argv", ["shared_node", "--configuration", str(cfg), "--host", "127.0.0.1", "--port", "0"])
+    shared_node.main()
+    assert len(captured) == 1
+    with TestClient(captured[0]) as client:
+        allowed = client.options("/health", headers={
+            "Origin": "http://127.0.0.1:8175", "Access-Control-Request-Method": "GET"})
+        assert allowed.status_code == 200
+        assert allowed.headers["access-control-allow-origin"] == "http://127.0.0.1:8175"
+        denied = client.options("/health", headers={
+            "Origin": "http://unapproved.example", "Access-Control-Request-Method": "GET"})
+        assert denied.status_code == 400
+        # Mount a robot view sub-app under the same CORS-enabled root app and verify single ACAO header.
+        captured[0].mount("/robots/A", shared_node.robot_app(world.view("A")))
+        sub_get = client.get("/robots/A/sensors", headers={"Origin": "http://127.0.0.1:8175"})
+        assert sub_get.status_code == 200
+        assert sub_get.headers.get_list("access-control-allow-origin") == ["http://127.0.0.1:8175"]
+        sub_opt = client.options("/robots/A/control", headers={
+            "Origin": "http://127.0.0.1:8175", "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type"})
+        assert sub_opt.status_code == 200
+        assert sub_opt.headers.get_list("access-control-allow-origin") == ["http://127.0.0.1:8175"]
+
+
 def test_render_preparation_keeps_sensor_sequences_and_physics_failure_separate(world, monkeypatch):
     from nerv.world.shared_node import prepare_rendering
     a, b = world.view('A'), world.view('B')

@@ -5,7 +5,6 @@ journal remains the single execution history; each run pins a project revision.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import shutil
@@ -60,6 +59,7 @@ class ProjectInput(BaseModel):
     world_configuration: dict = Field(default_factory=dict)
     view_layout: dict = Field(default_factory=dict)
     notes: str = Field(default="", max_length=10000)
+    origin: str = "operator"
 
     def checked(self):
         if not self.name.strip():
@@ -68,6 +68,8 @@ class ProjectInput(BaseModel):
             raise ValueError("This project type is in development")
         if self.execution not in {"external_vlm", "external_skills", "act"}:
             raise ValueError("This execution capability is in development")
+        if self.origin not in {"operator", "agent_allocated", "internal_template"}:
+            raise ValueError("Invalid project origin")
         if self.mode == "real" and self.world_configuration:
             raise ValueError("World configuration is simulation-only")
         # Reject non-finite values and keep presentation metadata bounded.
@@ -86,23 +88,23 @@ class ProjectStore:
         path = self.root / _id(project_id) / "project.json"
         if not path.is_file():
             raise KeyError("Project not found")
-        return json.loads(path.read_text(encoding="utf-8"))
+        value = json.loads(path.read_text(encoding="utf-8"))
+        value.setdefault("origin", "operator")
+        return value
 
     def list(self):
         projects = [self.get(p.parent.name) for p in self.root.glob("*/project.json")]
         return sorted(projects, key=lambda p: p["last_opened_at"], reverse=True)
 
-    def create(self, payload, *, project_id=None, legacy_session=None):
+    def create(self, payload, *, project_id=None):
         parsed = ProjectInput.model_validate(payload)
-        value = (parsed if legacy_session else parsed.checked()).model_dump()
+        value = parsed.checked().model_dump()
         with self.lock:
             pid = _id(project_id or "p_" + uuid.uuid4().hex)
             if (self.root / pid / "project.json").exists():
                 raise ValueError("Project already exists")
             now = time.time()
             value.update(id=pid, revision=1, created_at=now, updated_at=now, last_opened_at=now)
-            if legacy_session:
-                value["legacy_session"] = legacy_session
             _write(self.root / pid / "revisions/1.json", value)
             _write(self.root / pid / "project.json", value)
             return value
@@ -119,11 +121,17 @@ class ProjectStore:
                 raise ValueError("Unknown project fields")
             if payload.get("mode", current["mode"]) != current["mode"]:
                 raise ValueError("Create a separate project for another environment")
-            value = ProjectInput.model_validate({**{k: current[k] for k in allowed}, **payload}).checked().model_dump()
+            value = ProjectInput.model_validate({**{k: current[k] for k in allowed if k in current}, **payload}).checked().model_dump()
             current.update(value, revision=current["revision"] + 1, updated_at=time.time())
             _write(self.root / project_id / f"revisions/{current['revision']}.json", current)
             _write(self.root / project_id / "project.json", current)
             return current
+
+    def delete(self, project_id):
+        with self.lock:
+            self.get(project_id)
+            shutil.rmtree(self.root / _id(project_id))
+            return {"ok": True, "deleted": project_id}
 
     def open(self, project_id):
         with self.lock:
@@ -143,99 +151,8 @@ class ProjectStore:
             _write(self.root / _id(project_id) / "runs" / (_id(run["id"]) + ".json"), run)
 
     def references_session(self, session_id):
-        return any(p.get("legacy_session") == session_id or
-                   any(r.get("session_id") == session_id for r in self.runs(p["id"]))
+        return any(any(r.get("session_id") == session_id for r in self.runs(p["id"]))
                    for p in self.list())
-
-    def migrate(self, sessions, schemes=None):
-        """Verify a source backup before migration; preserve journals and pure chat."""
-        with self.lock:
-            marker = self.root / "migration-v1.json"
-            if marker.exists():
-                return json.loads(marker.read_text())
-            source = Path(sessions.root)
-            backup = self.root / "migration-backup-v1"
-            manifest = backup / "checksums.json"
-            if not manifest.exists():
-                # Startup migration runs before any journal conversion or device work.
-                with sessions.transaction():
-                    files = sorted(
-                        p for p in source.rglob("*")
-                        if p.is_file() and not p.name.endswith(".lock") and not p.is_relative_to(self.root)
-                    ) if source.exists() else []
-                    hashes = {}
-                    for path in files:
-                        if path.is_symlink() or any(parent.is_symlink() for parent in path.parents if parent != source.parent):
-                            raise ValueError("Session backup cannot follow symbolic links")
-                        relative = path.relative_to(source).as_posix()
-                        digest = hashlib.sha256(path.read_bytes()).hexdigest()
-                        target = backup / relative
-                        target.parent.mkdir(parents=True, exist_ok=True)
-                        if not target.exists():
-                            shutil.copy2(path, target)
-                        if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
-                            raise ValueError("Session backup verification failed")
-                        hashes[relative] = digest
-                    _write(manifest, hashes)
-            # A completed backup is the immutable migration source on every retry.
-            # Never compare it with live journals, which may since have advanced.
-            hashes = json.loads(manifest.read_text())
-            for relative, digest in hashes.items():
-                if hashlib.sha256((backup / relative).read_bytes()).hexdigest() != digest:
-                    raise ValueError("Session backup verification failed")
-            migrated, archived = [], []
-            from .session.store import _decode_session
-            ids = {Path(name).stem for name in hashes if "/" not in name and name.endswith(".json")}
-            ids.update(name.split("/")[0] for name in hashes if name.endswith("/events.jsonl"))
-            for sid in sorted(ids):
-                events_path = backup / sid / "events.jsonl"
-                events = [json.loads(line) for line in events_path.read_text().splitlines()] if events_path.exists() else []
-                if any(e.get("seq") != i + 1 for i, e in enumerate(events)):
-                    raise ValueError("Invalid event sequence in migration backup")
-                legacy = backup / (sid + ".json.legacy")
-                if legacy.exists() and not any(e["kind"] == "migration_completed" for e in events):
-                    data = json.loads(legacy.read_text())
-                elif events:
-                    metadata = next((e["data"] for e in reversed(events) if e["kind"] == "metadata"), None)
-                    if metadata is None:
-                        raise ValueError("Session backup has no metadata")
-                    data = {**metadata, "messages": [e["data"] for e in events if e["kind"] == "message"]}
-                else:
-                    data = json.loads((backup / (sid + ".json")).read_text())
-                session = _decode_session(data)
-                if getattr(session, "project_id", ""):
-                    continue
-                if not session.body:
-                    archived.append(session.id)
-                    continue
-                pid = "p_legacy_" + _id(session.id)
-                if not (self.root / pid / "project.json").exists():
-                    execution = "managed" if session.task_model else "external_vlm"
-                    revision = session.control_scheme_revision
-                    if session.control_scheme and schemes:
-                        try:
-                            scheme = schemes.get(session.control_scheme, revision or None)
-                            execution = {"fixed_policy": "act", "external_vlm": "external_vlm",
-                                         "external_skills": "external_skills"}.get(scheme.template, "managed")
-                            revision = scheme.revision
-                        except (ValueError, FileNotFoundError):
-                            pass  # Keep the missing reference visible for repair.
-                    self.create({"name": (session.title.strip() or "Imported project")[:120], "mode": session.mode,
-                                 "robot": session.body, "world": session.world or "",
-                                 "scheme": session.control_scheme, "scheme_revision": revision,
-                                 "execution": execution, "sensors": session.sensors},
-                                project_id=pid, legacy_session=session.id)
-                rid = "r_legacy_" + session.id
-                if not (self.root / pid / "runs" / (rid + ".json")).exists():
-                    self.save_run(pid, {"id": rid, "project_id": pid, "project_revision": 1,
-                                       "session_id": session.id, "status": "interrupted", "created_at": self.get(pid)["created_at"],
-                                       "ended_at": time.time(), "reason": "Imported history; no actions resumed",
-                                       "snapshot": self.get(pid)})
-                migrated.append(pid)
-            result = {"schema": 1, "projects": migrated, "archived_sessions": archived,
-                      "backup": str(backup), "completed_at": time.time()}
-            _write(marker, result)
-            return result
 
 
 class ProjectService:
@@ -287,6 +204,45 @@ class ProjectService:
                 values["scheme_revision"] = pinned["scheme_revision"]
             return self.store.update(project_id, values)
 
+    def delete(self, project_id):
+        from contextlib import ExitStack
+        with ExitStack() as locks:
+            if hasattr(self, "brain_core"):
+                locks.enter_context(self.worlds.lock)
+            locks.enter_context(self._lock)
+            locks.enter_context(self._run_locks.setdefault(project_id, threading.RLock()))
+            locks.enter_context(self.store.lock)
+            self.store.get(project_id)
+            if self.active_run(project_id):
+                raise ValueError("End the active run before deleting this project")
+            resources = getattr(self, "resources", None)
+            resource = resources.for_project(project_id) if resources is not None else None
+            if resource:
+                if resource.get("status") in {"preparing", "ready"}:
+                    raise ValueError("Remove or disconnect the active robot before deleting this project")
+                if resource.get("runtime_attachment", {}).get("status") == "close_unconfirmed":
+                    raise ValueError("Confirm device disconnect before deleting this project")
+                wid = resource.get("world_instance_id")
+                if resource.get("shared_world") and wid:
+                    try:
+                        world = self.worlds.get(wid)
+                    except (OSError, KeyError, ValueError):
+                        world = None
+                    if world:
+                        if world.get("status") in {"preparing", "ready", "changing"} and any(
+                            slot.get("project_id") == project_id for slot in world.get("roster") or []
+                        ):
+                            raise ValueError("Remove this project from the active world before deleting")
+                        new_roster = [
+                            slot for slot in (world.get("roster") or [])
+                            if slot.get("project_id") != project_id
+                        ]
+                        if len(new_roster) != len(world.get("roster") or []):
+                            world["roster"] = new_roster
+                            self.worlds.save(world)
+                resources.save(dict(resource, status="removed", removed_at=time.time()))
+            return self.store.delete(project_id)
+
     def active_run(self, project_id):
         return next((r for r in self.store.runs(project_id) if r["status"] in ACTIVE_RUNS), None)
 
@@ -307,12 +263,15 @@ class ProjectService:
             issues.append({"code": "legacy_internal_model", "reason": "Choose an external control scheme", "destination": "projects"})
         if project["robot"] not in self.hub.registry.bodies:
             issues.append({"code": "robot_missing", "destination": "robots"})
-        if project["world"] in self.hub.registry.worlds and self.hub.registry.world(project["world"]).kind != project["mode"]:
+        if project["world"] == "real-world":
+            if project["mode"] != "real":
+                issues.append({"code": "world_mode_mismatch", "destination": "worlds"})
+        elif project["world"] in self.hub.registry.worlds and self.hub.registry.world(project["world"]).kind != project["mode"]:
             issues.append({"code": "world_mode_mismatch", "destination": "worlds"})
         if project["mode"] == "sim":
-            if project["world"] not in self.hub.registry.worlds:
+            if project["world"] != "real-world" and project["world"] not in self.hub.registry.worlds:
                 issues.append({"code": "world_missing", "destination": "worlds"})
-            elif project["robot"] in self.hub.registry.bodies and self.hub.registry.world(project["world"]).kind == "sim":
+            elif project["world"] in self.hub.registry.worlds and project["robot"] in self.hub.registry.bodies and self.hub.registry.world(project["world"]).kind == "sim":
                 from .registry.compat import check
                 ok, reason = check(self.hub.registry.world(project["world"]), self.hub.registry.body(project["robot"]))
                 if not ok:
@@ -427,7 +386,7 @@ class ProjectService:
             run["status"] = "starting"
             self.store.save_run(project_id, run)
             try:
-                session = self.attachments.attach_run(run) if attached_device else self.worlds.attach(run) if bound_simulation or self.worlds.for_run(run) else self.hub.new_session("operator", project["robot"], project["world"] or None,
+                session = self.attachments.attach_run(run) if attached_device else self.worlds.attach(run) if bound_simulation or self.worlds.for_run(run) else self.hub.new_session("operator", project["robot"], None if project["mode"] == "real" else (project["world"] or None),
                     project["sensors"], [], project["mode"], project["world_configuration"], operator_workspace=True,
                     project_id=project_id, run_id=run["id"], project_revision=project["revision"])
                 bound_session = self.hub.store.get(session["id"])

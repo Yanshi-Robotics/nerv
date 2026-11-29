@@ -1,10 +1,13 @@
-from nerv.managed import channel_home, environment_identity, lease, active_leases, storage_root
+from nerv.managed import environment_identity, lease, active_leases, storage_root
 
 
-def test_channels_share_storage_not_data(tmp_path, monkeypatch):
+def test_storage_root_defaults_to_home_and_honors_override(tmp_path, monkeypatch):
     monkeypatch.delenv('NERV_STORAGE_HOME', raising=False)
-    assert storage_root(tmp_path / 'profiles/preview') == tmp_path
-    assert channel_home('preview', tmp_path) != channel_home('stable', tmp_path)
+    custom = tmp_path / 'custom-home'
+    assert storage_root(custom) == custom
+    shared = tmp_path / 'shared-storage'
+    monkeypatch.setenv('NERV_STORAGE_HOME', str(shared))
+    assert storage_root(custom) == shared
 
 
 def test_identity_ignores_release_and_url_but_not_compute():
@@ -29,12 +32,11 @@ def test_lease_is_released_after_exception(tmp_path):
     assert active_leases(tmp_path) == []
 
 
-def test_inventory_preserves_legacy_preview_and_interrupted_update(tmp_path):
+def test_inventory_preserves_interrupted_update(tmp_path):
     import json
     from nerv.managed import environments
     from nerv.install_system import atomic_json
-    preview = tmp_path / 'profiles/preview'
-    directory = preview / 'envs/host/old'
+    directory = tmp_path / 'envs/host/old'
     python = directory / 'bin/python'
     python.parent.mkdir(parents=True)
     python.touch()
@@ -42,10 +44,10 @@ def test_inventory_preserves_legacy_preview_and_interrupted_update(tmp_path):
     atomic_json(directory / 'nerv-install.json', record)
     snapshot = tmp_path / 'snapshots/recovery'
     atomic_json(snapshot / 'runtimes/example.json', record)
-    atomic_json(preview / 'update-pending.json', {'snapshot': str(snapshot)})
+    atomic_json(tmp_path / 'update-pending.json', {'snapshot': str(snapshot)})
     rows = environments(tmp_path)
     assert len(rows) == 1
-    assert rows[0]['references'] == ['preview:rollback']
+    assert rows[0]['references'] == ['installed:rollback']
     assert rows[0]['health'] == 'needs_check'
     assert json.loads((directory / 'nerv-install.json').read_text()) == record
 
@@ -63,7 +65,7 @@ def test_recovery_keeps_both_host_generations(tmp_path):
         atomic_json(directory / 'nerv-install.json', record)
         atomic_json(recovery / (name + '.json'), record)
     atomic_json(tmp_path / 'update-pending.json', {'snapshot': str(recovery)})
-    assert all('stable:rollback' in row['references'] for row in environments(tmp_path))
+    assert all('installed:rollback' in row['references'] for row in environments(tmp_path))
 
 
 def test_interrupted_launch_blocks_cleanup(tmp_path):

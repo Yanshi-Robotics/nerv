@@ -9,7 +9,8 @@ def test_source_installed_and_external_registries_use_one_asset_path(tmp_path, m
 
     monkeypatch.setattr(paths, 'NERV_HOME', str(tmp_path / 'home'))
     registry = Registry(roots=[paths.REPO_ROOT])
-    assert {'apt', 'house', 'so101-pick-place', 'so101-sort-snacks', 'so101-hanoi-five'} <= set(registry.worlds)
+    assert {'apt', 'house', 'city-sandbox', 'tabletop-workbench'} <= set(registry.worlds)
+    assert not {'so101-pick-place', 'so101-sort-snacks', 'so101-hanoi-five'} & set(registry.worlds)
     for world in registry.worlds.values():
         assert Path(world.dir).is_relative_to(Path(paths.REPO_ROOT) / 'nerv-assets')
         assert Path(world.assets_root) == Path(paths.REPO_ROOT) / 'nerv-assets'
@@ -41,7 +42,8 @@ def test_legacy_asset_registry_is_rejected(tmp_path, monkeypatch):
 def test_repo_registry_loads():
     reg = Registry()
     assert {"arm-lerobot-so101", "humanoid-unitree-g1"} <= set(reg.bodies)
-    assert {"apt", "house"} <= set(reg.worlds) and "calculator" in reg.tools
+    assert {"apt", "house"} <= set(reg.worlds)
+    assert "calculator" not in reg.tools
     assert not {"apt1", "apt2", "house1", "house2"} & set(reg.worlds)
     assert reg.bodies["humanoid-unitree-g1"].family == "humanoid"
     assert reg.bodies["humanoid-unitree-g1"].guidance      # guidance.md picked up
@@ -51,6 +53,11 @@ def test_apt_supports_only_g1():
     reg = Registry()
     ok, reason = check(reg.worlds["apt"], reg.bodies["humanoid-unitree-g1"])
     assert not ok and 'Import and check policy' in reason
+    assert '/' not in reason and 'Errno' not in reason
+    assert reg.bodies["humanoid-unitree-g1"].managed_policy_id == "g1-29dof-turn"
+    if "quadruped-unitree-go2" in reg.bodies:
+        go2_err = reg.bodies["quadruped-unitree-go2"].policy_error
+        assert "/" not in go2_err and "Errno" not in go2_err
     # Geometry compatibility is independent of whether this user imported a policy.
     assert check(reg.worlds['apt'], reg.bodies['humanoid-unitree-g1'].model_copy(update={'policy_error': ''}))[0]
     ok, reason = check(reg.worlds["apt"], reg.bodies["arm-lerobot-so101"])

@@ -19,11 +19,60 @@ from nerv.nerve.world import BusState
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def historical_release():
-    root = ROOT / 'policies/go2-velocity-flat'
-    if not root.is_dir():
-        pytest.skip('Optional historical Go2 source is absent')
-    return root, json.loads((root / 'contract.json').read_text()), yaml.safe_load((root / 'release.yaml').read_text())
+def historical_release(directory: Path | None = None):
+    """Offline synthetic Go2 contract/release fixture mirroring historical incomplete metadata."""
+    joints = [
+        "FL_hip_joint", "FR_hip_joint", "RL_hip_joint", "RR_hip_joint",
+        "FL_thigh_joint", "FR_thigh_joint", "RL_thigh_joint", "RR_thigh_joint",
+        "FL_calf_joint", "FR_calf_joint", "RL_calf_joint", "RR_calf_joint",
+    ]
+    default_pos = [0.1, -0.1, 0.1, -0.1, 0.8, 0.8, 1.0, 1.0, -1.5, -1.5, -1.5, -1.5]
+    gains = {
+        name: {"kp": 25.0, "kd": 0.5, "effort_limit": 45.43 if "calf" in name else 23.7}
+        for name in joints
+    }
+    contract = {
+        "task": "Unitree-Go2-Velocity",
+        "joint_names": joints,
+        "default_joint_pos": default_pos,
+        "gains": gains,
+        "term_order": [
+            "base_ang_vel",
+            "projected_gravity",
+            "velocity_commands",
+            "joint_pos_rel",
+            "joint_vel_rel",
+            "last_action",
+        ],
+        "term_scales": {
+            "base_ang_vel": 0.2,
+            "projected_gravity": 1.0,
+            "velocity_commands": 1.0,
+            "joint_pos_rel": 1.0,
+            "joint_vel_rel": 0.05,
+            "last_action": 1.0,
+        },
+        "history_length": 1,
+        "action": {"scale": 0.25, "use_default_offset": True, "dim": 12},
+        "timing": {"policy_dt_s": 0.02, "physics_dt_s": 0.005, "decimation": 4},
+        "obs_dim": 45,
+    }
+    release = {
+        "schema_version": 1,
+        "policy_id": "go2-velocity-flat",
+        "robot": "unitree/go2",
+        "family": "quadruped",
+        "pd_mode": "explicit",
+        "turn_vx": 0.0,
+        "command_ranges": None,
+        "lin_cmd_deadband": None,
+    }
+    if directory is not None:
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "contract.json").write_text(json.dumps(contract))
+        (directory / "release.yaml").write_text(yaml.safe_dump(release))
+        (directory / "policy.onnx").write_bytes(b"fixture")
+    return directory, contract, release
 
 
 def test_quadruped_registered_with_disabled_hardware():
@@ -36,8 +85,8 @@ def test_quadruped_registered_with_disabled_hardware():
     assert len(data['actuators']['foot_bodies']) == 4
 
 
-def test_historical_go2_missing_semantics_blocks_before_bus_access():
-    root, contract, release = historical_release()
+def test_historical_go2_missing_semantics_blocks_before_bus_access(tmp_path):
+    root, contract, release = historical_release(tmp_path / 'go2-incomplete')
     with pytest.raises(ValueError, match='lin_cmd_deadband|command ranges'):
         validate_contract(contract, release)
     spec = {'policy_robot': 'unitree/go2', 'skills': {'move_forward': {'policy': str(root)}}}

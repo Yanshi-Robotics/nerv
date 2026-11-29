@@ -26,7 +26,7 @@ def test_snapshot_and_environment_precedence(home, monkeypatch):
     user_settings.save({}, reset=True)
     assert user_settings.snapshot()['max_steps'] == 11
 
-@pytest.mark.parametrize('value', [{'max_steps': True}, {'max_steps': 1.1}, {'max_steps': 0}, {'turn_time_budget_s': float('nan')}, {'request_token_budget': 20}, {'trust_all': True}])
+@pytest.mark.parametrize('value', [{'max_steps': True}, {'max_steps': 1.1}, {'max_steps': 0}, {'notes_max': 0}, {'turn_time_budget_s': float('nan')}, {'request_token_budget': 20}, {'trust_all': True}])
 def test_invalid_preferences_do_not_write(home, value):
     with pytest.raises(ValueError):
         user_settings.save(value)
@@ -66,7 +66,7 @@ def test_removed_session_entry_has_no_side_effects(home, monkeypatch):
     monkeypatch.setattr(hub.launcher, 'ensure_runtime', launch)
     client = TestClient(server.app)
     for payload in ({}, {'brain': 'operator'}, {'brain': 'missing-model'}, {'brain': 'openai-sol'}):
-        assert client.post('/api/sessions', json={'body': 'fixture-arm', 'world': 'fixture-scene', **payload}).status_code == 410
+        assert client.post('/api/sessions', json={'body': 'fixture-arm', 'world': 'fixture-scene', **payload}).status_code == 405
     assert not hub.store.all()
     launch.assert_not_called()
     with pytest.raises(ValueError, match='configured chat model'):
@@ -124,16 +124,15 @@ def test_discovery_receipt_survives_profile_reload(home, monkeypatch):
 ])
 def test_removed_public_entry_and_internal_scene_validation(home, monkeypatch, payload):
     from fastapi.testclient import TestClient
-    from nerv.platform import server, cli
+    from nerv.platform import server
+    from nerv.platform.session import require_scene
     from unittest.mock import Mock
-    from types import SimpleNamespace
     create = Mock(side_effect=AssertionError('no session creation allowed'))
     monkeypatch.setattr(server.nerv, 'new_session', create)
-    monkeypatch.setattr(server, 'list_brains', lambda: [{'name': 'fixture-model'}])
     response = TestClient(server.app).post('/api/sessions', json={'brain': 'fixture-model', **payload})
-    assert response.status_code == 410
+    assert response.status_code == 405
     with pytest.raises(ValueError):
-        cli._new_session(SimpleNamespace(new_session=create), SimpleNamespace(**payload))
+        require_scene(payload['body'], payload['world'], payload['mode'])
     create.assert_not_called()
 
 
@@ -144,8 +143,6 @@ def test_removed_chat_entry_cannot_start_a_configured_robot(home, monkeypatch, m
     from unittest.mock import Mock
     create = Mock(return_value={'id': 'offline-fixture'})
     monkeypatch.setattr(server.nerv, 'new_session', create)
-    monkeypatch.setattr(server, 'list_brains', lambda: [{'name': 'fixture-model'}])
     response = TestClient(server.app).post('/api/sessions', json={'brain': 'fixture-model', 'body': 'fixture-arm', 'mode': mode, 'world': world})
-    assert response.status_code == 410
-    assert 'Project' in response.json()['detail']
+    assert response.status_code == 405
     create.assert_not_called()

@@ -2,28 +2,28 @@
 
 [中文](../i18n/zh/mcp.md) · [NERV](../README.md)
 
-The 0.9.1 candidate exposes a local stdio MCP bridge to an already running Host. The bridge uses a paired credential and grants access only to selected projects. It does not launch another Host, connect motors, install resources or reveal model keys.
+The 1.0.0 Host exposes local stdio MCP bridges (`nerv mcp --workspace` for workspace orchestration and `nerv mcp --client ID` for Robot Brain control) to an already running Host. The bridge uses a paired credential and grants access only to selected projects or authorized shared simulation worlds. It does not launch another Host, connect motors, install resources or reveal model keys.
 
 ## Pair a client
 
-1. Start the intended NERV channel and create a Project. The public installer does not install an unpublished candidate; obtain a candidate bundle through the development workflow first.
-2. Open Settings → Agent connections. Enter a client name, select allowed projects and choose observation-only or control requests.
-3. Create the connection and copy its client ID. NERV stores the bridge credential privately in that channel. An optional one-time token display is for integrations that need it; do not paste tokens into source files, issues or shared MCP configuration.
+1. Start NERV (`nerv` for an installed release, or `python3 -B scripts/dev.py` for local checkout development) and create a Project (or an empty shared World for Mode B multi-robot allocation).
+2. Open **Orchestrator** (`#orchestrator`) or **Agents** (`#agents`) and click **Quick Pair Agent** (or **Grant Dynamic World**). Enter a client name, select allowed projects or world quota, and choose observation-only or control permissions.
+3. Create the connection and copy the zero-placeholder snippet. NERV stores the bridge credential privately under `$NERV_HOME/agent-connections/clients/`. An optional one-time token display is for integrations that need it; do not paste tokens into source files, issues or shared MCP configuration.
 4. Configure the client's stdio MCP launcher with command `nerv` and these arguments:
 
 ```json
 {
   "command": "nerv",
-  "args": ["mcp", "--channel", "preview", "--brain", "BRAIN_ID", "--client", "CLIENT_ID"]
+  "args": ["mcp", "--brain", "BRAIN_ID", "--client", "CLIENT_ID"]
 }
 ```
 
-Replace `CLIENT_ID` with the paired ID. Use `stable` only when connecting to a stable Host that includes these APIs. The JSON is the launcher object; the surrounding configuration format depends on the client. If the desktop client cannot resolve `nerv`, use the installed launcher's absolute path. Do not put a token on the command line.
+Replace `CLIENT_ID` and `BRAIN_ID` with the paired IDs (omit `--brain` for Phase 1 dynamic world discovery; append `"--home", "~/.nerv/dev/home"` when connecting to a local `scripts/dev.py` dev server). The legacy `--channel` flag was retired in 1.0.0 (`--channel stable` remains a silent no-op for transition). If a desktop client cannot resolve `nerv`, use the installed launcher's absolute path. Do not put a token on the command line.
 
 The corresponding terminal command is:
 
 ```bash
-nerv mcp --channel preview --brain BRAIN_ID --client CLIENT_ID
+nerv mcp --brain BRAIN_ID --client CLIENT_ID
 ```
 
 The process waits for MCP protocol messages on stdio; it is not a chat shell. Client errors are written to stderr. If NERV restarts, reconnect the bridge, inspect current project/task state and obtain fresh observations before resuming work.
@@ -94,7 +94,7 @@ This release is same-machine only. The bridge rejects non-loopback Host receipts
 
 ## 0.9.1 resources and Brain binding
 
-For a preauthorized simulation allocation, the operator creates an empty World in the console and grants a compatible template, one or more spawn slots, quota and optional control permission in Agent connections. Start `nerv mcp --channel preview --client CLIENT_ID` without `--brain` to discover resources. The bootstrap tools are `platform_describe`, `robot_allocate`, `operation_get`, `brain_attach` and `robot_remove`. Request IDs are scoped to the principal. Allocation/removal return a pending operation ID; poll `operation_get` until complete, failed or interrupted. Query uncertain outcomes instead of issuing another allocation. Host restart never replays an unfinished resource operation.
+For a preauthorized simulation allocation, the operator creates an empty World in the console and grants a compatible template, one or more spawn slots, quota and optional control permission in **Agents** or **Orchestrator**. Start `nerv mcp --client CLIENT_ID` without `--brain` to discover resources. The bootstrap tools are `platform_describe`, `robot_allocate`, `operation_get`, `brain_attach` and `robot_remove`. Request IDs are scoped to the principal. Allocation/removal return a pending operation ID; poll `operation_get` until complete, failed or interrupted. Query uncertain outcomes instead of issuing another allocation. Host restart never replays an unfinished resource operation.
 
 `brain_attach` changes the connection's tool list and fixes its Brain scope. A directly bound bridge can still use `--brain BRAIN_ID`. The bound tools include `brain_get`, `control_acquire` and `control_release`. Start a Run referencing the allocated Robot, observe, acquire control under the pregrant, observe again and acknowledge before beginning a task. Acquisition does not acknowledge an image. `task_update` remains retired; cancel and create a new task for a changed goal.
 
