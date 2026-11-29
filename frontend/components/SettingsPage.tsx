@@ -2,9 +2,14 @@
 import { useEffect, useState } from "react";
 import {
   checkRelease,
+  getRenderingSettings,
+  updateRenderingSettings,
   type NodeInfo,
   type Registry,
+  type RenderMode,
+  type RenderingSettings,
   type SessionSummary,
+  type ViewportQuality,
 } from "@/lib/api";
 import { getRobotActions } from "@/lib/projects";
 import { useI18n } from "@/lib/i18n";
@@ -131,6 +136,188 @@ function GuardrailSettings({
   );
 }
 
+function GraphicsSettingsSection() {
+  const { t } = useI18n();
+  const [settings, setSettings] = useState<RenderingSettings | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [restartNotice, setRestartNotice] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let alive = true;
+    getRenderingSettings(false)
+      .then((data) => {
+        if (alive) setSettings(data);
+      })
+      .catch(() => {});
+    const onSync = (ev: Event) => {
+      const detail = (ev as CustomEvent<RenderingSettings>).detail;
+      if (detail && typeof detail === "object") {
+        setSettings(detail);
+        if (detail.restart_required) setRestartNotice(true);
+      }
+    };
+    window.addEventListener("nerv-rendering-change", onSync);
+    return () => {
+      alive = false;
+      window.removeEventListener("nerv-rendering-change", onSync);
+    };
+  }, []);
+
+  async function apply(patch: { mode?: RenderMode; quality?: ViewportQuality }) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const updated = await updateRenderingSettings(patch);
+      setSettings(updated);
+      if (patch.mode !== undefined) {
+        setRestartNotice(Boolean(updated.restart_required));
+      }
+    } catch (e) {
+      setError((e as Error).message || t("Failed to update rendering settings"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function recheckGpu() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const data = await getRenderingSettings(true);
+      setSettings(data);
+    } catch (e) {
+      setError((e as Error).message || t("Failed to detect GPU"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const gpu = settings?.gpu;
+  const vramLabel = gpu && gpu.vram_mb >= 1024 ? ` · ${(gpu.vram_mb / 1024).toFixed(1)} GB VRAM` : "";
+  const driverLabel = gpu?.driver ? ` · Driver ${gpu.driver}` : "";
+
+  return (
+    <div className="settings-row settings-row-stack">
+      <div className="flex flex-wrap items-start justify-between gap-3 w-full">
+        <div>
+          <h2>{t("GPU rendering & viewport quality")}</h2>
+          <p className="muted">
+            {t("Manually choose GPU hardware acceleration or CPU fallback, and pick HD / 1080p / 2K viewport clarity based on your GPU.")}
+          </p>
+        </div>
+        <button
+          type="button"
+          className="nerv-control action action-sm"
+          disabled={busy}
+          onClick={() => void recheckGpu()}
+        >
+          {t("Re-detect GPU")}
+        </button>
+      </div>
+
+      <div className="w-full rounded-xl border border-neutral-800/80 bg-neutral-900/40 p-4 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2">
+            <span
+              className={`quality-hw-dot ${
+                settings?.effective_mode === "cpu" || !gpu?.has_gpu
+                  ? "quality-hw-dot-cpu"
+                  : "quality-hw-dot-gpu"
+              }`}
+              aria-hidden="true"
+            />
+            <strong>
+              {gpu?.has_gpu
+                ? `${gpu.name || t("Hardware GPU")}${vramLabel}${driverLabel}`
+                : t("No hardware GPU detected (CPU software rendering)")}
+            </strong>
+          </div>
+          <span
+            className={`state-pill text-[10px] ${
+              settings?.effective_mode === "cpu" ? "state-pill-warn" : "state-pill-live"
+            }`}
+          >
+            {settings?.effective_mode === "cpu" ? t("CPU Software") : t("GPU Hardware")}
+          </span>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <span className="inspector-label block text-[11px]">{t("Render engine")}</span>
+            <div className="quality-mode-bar" role="radiogroup" aria-label={t("Render engine")}>
+              {(
+                [
+                  ["auto", t("Auto")],
+                  ["gpu", t("GPU Hardware")],
+                  ["cpu", t("CPU Software")],
+                ] as const
+              ).map(([id, label]) => {
+                const active = (settings?.mode ?? "auto") === id;
+                const disabled = busy || (id === "gpu" && settings !== null && !settings.gpu.has_gpu);
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    disabled={disabled}
+                    className={`quality-mode-btn ${active ? "quality-mode-btn-active" : ""}`}
+                    onClick={() => void apply({ mode: id })}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="inspector-label block text-[11px]">{t("Viewport clarity")}</span>
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t("Viewport clarity")}>
+              {(settings?.presets ?? []).map((preset) => {
+                const active = settings?.quality === preset.id;
+                const disabled = busy || !preset.available;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    disabled={disabled}
+                    title={
+                      preset.reason
+                        ? t(preset.reason)
+                        : `${preset.width}×${preset.height} · ${preset.fps} FPS`
+                    }
+                    className={`nerv-control filter-pill text-xs ${active ? "nerv-selected" : ""}`}
+                    onClick={() => void apply({ quality: preset.id })}
+                  >
+                    {preset.id === "auto" ? t("Auto") : preset.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {restartNotice && (
+          <p className="text-xs text-amber-400">
+            {t("Render engine saved — restart the active simulation to apply.")}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="error-text text-xs">
+            {error}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function SettingsPage({
   section,
   registry,
@@ -214,6 +401,7 @@ export default function SettingsPage({
               </div>
               <LangToggle />
             </div>
+            <GraphicsSettingsSection />
             <div className="settings-row">
               <div>
                 <h2>{t("Physical hardware setup")}</h2>

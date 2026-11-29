@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import io
 import math
+import os
 import queue
 import threading
 import time
@@ -26,6 +27,7 @@ import numpy as np
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from .. import rendering_prefs
 from .rendering import active_gl_backend, configure_software_egl
 
 DEFAULT_GPU_FPS = 30.0
@@ -43,12 +45,18 @@ EASE_TAU_S = 0.12
 DRAG_WATCHDOG_S = 2.0
 
 
-def operator_render_profile(backend: str | None = None) -> tuple[int, int, float, int, int]:
-    """Return (width, height, target_fps, jpeg_quality, subsampling) for the active GL backend."""
+def operator_render_profile(
+    backend: str | None = None,
+    quality: str | None = None,
+) -> tuple[int, int, float, int, int]:
+    """Return (width, height, target_fps, jpeg_quality, subsampling) for the active GL backend & quality."""
     mode = backend or active_gl_backend()
-    if mode == "software_egl":
-        return (DEFAULT_CPU_WIDTH, DEFAULT_CPU_HEIGHT, DEFAULT_CPU_FPS, DEFAULT_CPU_JPEG_QUALITY, 2)
-    return (DEFAULT_HD_WIDTH, DEFAULT_HD_HEIGHT, DEFAULT_GPU_FPS, DEFAULT_GPU_JPEG_QUALITY, 0)
+    if quality is None:
+        if mode == "software_egl":
+            return (DEFAULT_CPU_WIDTH, DEFAULT_CPU_HEIGHT, DEFAULT_CPU_FPS, DEFAULT_CPU_JPEG_QUALITY, 2)
+        return (DEFAULT_HD_WIDTH, DEFAULT_HD_HEIGHT, DEFAULT_GPU_FPS, DEFAULT_GPU_JPEG_QUALITY, 0)
+    _rid, w, h, fps, jpeg_q, sub = rendering_prefs.resolve_render_profile(quality, backend=mode)
+    return (w, h, fps, jpeg_q, sub)
 
 
 def _encode_jpeg(
@@ -106,8 +114,14 @@ class OperatorRenderService:
                 mid = id(model)
                 off_w = int(getattr(model.vis.global_, "offwidth", 640)) or 640
                 off_h = int(getattr(model.vis.global_, "offheight", 480)) or 480
-                w = min(int(want_w), off_w)
-                h = min(int(want_h), off_h)
+                w = int(want_w)
+                h = int(want_h)
+                # Dynamically lift offscreen framebuffer ceiling so 1080p / 2K works on every scene
+                # without modifying world XMLs or disturbing the existing 640x480 robot sensor context.
+                if w > off_w:
+                    model.vis.global_.offwidth = w
+                if h > off_h:
+                    model.vis.global_.offheight = h
                 if self._renderer is None or self._bound_model_id != mid or self._width != w or self._height != h:
                     self._close_renderer()
                     configure_software_egl()
@@ -163,6 +177,10 @@ class OperatorCameraController:
         # Drag priority watchdog (pauses PiP streams while user drags main viewport)
         self._dragging_until = 0.0
 
+        # Active operator viewport quality preset ("auto", "450p", "720p", "1080p", "2k")
+        env_q = os.environ.get("NERV_VIEWPORT_QUALITY", "auto").strip().lower()
+        self._quality = env_q if env_q in rendering_prefs.QUALITY_PRESETS else "auto"
+
         # MuJoCo camera object (owned by operator render thread)
         self._cam = mujoco.MjvCamera()
         self._cam.type = mujoco.mjtCamera.mjCAMERA_FREE
@@ -214,8 +232,28 @@ class OperatorCameraController:
         with self._lock:
             return time.monotonic() < self._dragging_until
 
+    def set_quality(self, quality: str) -> tuple[str, int, int, float, int, int]:
+        norm = str(quality or "auto").strip().lower()
+        if norm not in rendering_prefs.QUALITY_PRESETS:
+            raise ValueError(f"Unsupported viewport quality: {quality!r}")
+        with self._lock:
+            self._quality = norm
+        return rendering_prefs.resolve_render_profile(norm, backend=active_gl_backend())
+
+    def current_profile(self) -> tuple[str, str, int, int, float, int, int]:
+        with self._lock:
+            q = self._quality
+        resolved_id, w, h, fps, jpeg_q, sub = rendering_prefs.resolve_render_profile(
+            q, backend=active_gl_backend()
+        )
+        return q, resolved_id, w, h, fps, jpeg_q, sub
+
     def snapshot(self, *, measured_fps: float = 0.0, render_ms: float = 0.0) -> dict[str, Any]:
         w, h = self._render_service.dimensions if self._render_service is not None else (0, 0)
+        q, resolved_id, target_w, target_h, target_fps, _jq, _sub = self.current_profile()
+        backend = active_gl_backend()
+        eff_mode = "cpu" if backend == "software_egl" else "gpu"
+        gpu_info = rendering_prefs.detect_gpu()
         with self._lock:
             return {
                 "follow": self._follow,
@@ -225,11 +263,16 @@ class OperatorCameraController:
                 "zoom": round(self._zoom_target, 3),
                 "lookat": [round(float(v), 3) for v in self._lookat_now],
                 "dragging": time.monotonic() < self._dragging_until,
-                "backend": active_gl_backend(),
-                "width": w,
-                "height": h,
+                "backend": backend,
+                "quality": q,
+                "resolved_quality": resolved_id,
+                "width": w or target_w,
+                "height": h or target_h,
+                "target_fps": int(target_fps),
                 "measured_fps": round(measured_fps, 1),
                 "render_ms": round(render_ms, 1),
+                "gpu": gpu_info,
+                "presets": rendering_prefs.available_presets(eff_mode, gpu_info),
             }
 
     def update(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -323,7 +366,7 @@ class OperatorCameraController:
             }
 
     def render_frame(self) -> bytes:
-        want_w, want_h, _fps, quality, subsampling = operator_render_profile()
+        _q, _rid, want_w, want_h, _fps, quality, subsampling = self.current_profile()
 
         def _capture(view: Any) -> bytes:
             cam = self._cam
@@ -424,11 +467,15 @@ class SharedFrameBroadcaster:
         self._thread = threading.Thread(target=self._loop, name=self._name, daemon=True)
         self._thread.start()
 
+    def set_target_fps(self, fps: float) -> None:
+        with self._cond:
+            self._target_fps = max(1.0, float(fps))
+
     def _loop(self) -> None:
         idle_since: float | None = None
         last_frame_t = time.perf_counter()
-        period = 1.0 / self._target_fps
         while True:
+            period = 1.0 / max(1.0, self._target_fps)
             with self._cond:
                 if self._subscribers <= 0:
                     if idle_since is None:
@@ -531,14 +578,14 @@ def attach_operator_viewport(
     robot_id: str,
     render_service: OperatorRenderService | None = None,
 ) -> OperatorCameraController:
-    """Attach HD high-FPS operator third-person & lightweight PiP stream routes onto a robot sub-app."""
+    """Attach HD/2K high-FPS operator third-person & lightweight PiP stream routes onto a robot sub-app."""
     controller = OperatorCameraController(owner, robot_id, render_service=render_service)
-    _w, _h, profile_fps, profile_quality, profile_subsampling = operator_render_profile()
+    _q, _rid, _w, _h, profile_fps, profile_quality, profile_subsampling = controller.current_profile()
     configured_fps = float(owner.physics.get("stream_fps", profile_fps))
     if active_gl_backend() == "software_egl":
-        chase_fps = max(12.0, min(profile_fps, configured_fps))
+        chase_fps = max(10.0, min(profile_fps, configured_fps))
     else:
-        chase_fps = max(24.0, min(30.0, max(configured_fps, profile_fps)))
+        chase_fps = max(12.0, min(30.0, profile_fps))
 
     chase_broadcaster = SharedFrameBroadcaster(
         controller.render_frame,
@@ -592,7 +639,23 @@ def attach_operator_viewport(
 
     @app.post("/operator/view")
     def post_operator_view(payload: dict | None = None) -> dict[str, Any]:
-        return {"ok": True, "view": controller.update(payload or {})}
+        body = dict(payload or {})
+        quality_val = body.pop("quality", None)
+        if quality_val is not None:
+            try:
+                _rid, _w, _h, new_fps, _jq, _sub = controller.set_quality(str(quality_val))
+            except ValueError as exc:
+                return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+            chase_broadcaster.set_target_fps(new_fps)
+            if not body:
+                return {
+                    "ok": True,
+                    "view": controller.snapshot(
+                        measured_fps=chase_broadcaster.measured_fps,
+                        render_ms=chase_broadcaster.render_ms,
+                    ),
+                }
+        return {"ok": True, "view": controller.update(body)}
 
     @app.post("/operator/interaction")
     def post_operator_interaction(payload: dict | None = None) -> dict[str, Any]:

@@ -214,6 +214,9 @@ class Launcher:
         env["PYTHONUTF8"] = "1"
         env["NERV_HOME"] = paths.NERV_HOME
         env["NERV_STORAGE_HOME"] = str(storage_root(paths.NERV_HOME))
+        if kind == "world":
+            from .. import rendering_prefs
+            rendering_prefs.apply_env(env, paths.NERV_HOME)
         # nodes must accept requests from the page nerv serve itself hosts, not only the dev origin
         env["NERV_CORS_ORIGINS"] = ",".join(_effective_cors_origins())
         try:

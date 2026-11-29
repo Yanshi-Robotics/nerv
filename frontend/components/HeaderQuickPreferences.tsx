@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import NavigationIcon from "./NavigationIcon";
+import RenderingQualityMenu from "./RenderingQualityMenu";
 import {
   applyThemePreference,
   readThemePreference,
@@ -58,6 +59,8 @@ export default function HeaderQuickPreferences() {
 
   return (
     <div ref={containerRef} className="header-quick-prefs">
+      <RenderingQualityMenu variant="header" />
+
       {langs.length >= 2 && (
         <div className="relative">
           <button

@@ -190,6 +190,57 @@ def reset_system_settings():
     return save_system_settings(DEFAULTS)
 
 
+def _live_world_urls() -> list[str]:
+    urls: list[str] = []
+    for handle in nerv.launcher.list():
+        if handle.get("kind") == "world" and handle.get("url"):
+            urls.append(str(handle["url"]).rstrip("/"))
+    return urls
+
+
+@app.get('/api/rendering/settings')
+def get_rendering_settings(refresh: bool = False):
+    from .. import rendering_prefs
+    return rendering_prefs.describe(
+        paths.NERV_HOME,
+        refresh=refresh,
+        running_worlds=len(_live_world_urls()),
+    )
+
+
+@app.put('/api/rendering/settings')
+@app.post('/api/rendering/settings')
+def update_rendering_settings(payload: dict):
+    import httpx
+    from .. import rendering_prefs
+
+    previous = rendering_prefs.load_settings(paths.NERV_HOME)
+    try:
+        saved = rendering_prefs.save_settings(paths.NERV_HOME, payload or {})
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
+
+    live_urls = _live_world_urls()
+    applied_live = 0
+    if "quality" in (payload or {}):
+        for wurl in live_urls:
+            try:
+                resp = httpx.post(
+                    f"{wurl}/operator/view",
+                    json={"quality": saved["quality"]},
+                    timeout=1.5,
+                )
+                if resp.status_code == 200:
+                    applied_live += 1
+            except Exception:
+                pass
+
+    desc = rendering_prefs.describe(paths.NERV_HOME, running_worlds=len(live_urls))
+    desc["restart_required"] = bool(live_urls) and (saved["mode"] != previous["mode"])
+    desc["applied_live"] = applied_live
+    return desc
+
+
 @app.get('/api/modules/{module}/plan')
 def module_plan(module: str):
     from .. import installation, install_plan
