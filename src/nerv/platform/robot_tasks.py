@@ -338,7 +338,7 @@ class RobotTasks:
             return session.summary()
 
     def cancel(self, sid, reason="Task cancelled", strict=False, *, expected_token=None, expected_task_id=None,
-               direct_stop=False, expected_runtime_control=None):
+               direct_stop=False, expected_runtime_control=None, only_if_active=False):
         # Stop does not acquire the operation lock: it must preempt slow starts/model loads.
         with self._lock:
             if expected_task_id is not None and (self._jobs.get(sid, {}).get('task_id') != expected_task_id
@@ -348,18 +348,38 @@ class RobotTasks:
             # resume after its task has been cancelled and replaced.
             if expected_token is not None and (expected_token.is_set() or self._tokens.get(sid) is not expected_token):
                 return {"ok": False, "superseded": True, "message": "Task deadline was superseded"}
-            self._generation[sid] = self._generation.get(sid, 0) + 1
-            generation = self._generation[sid]
-            self._stopping.add(sid)
             state = dict(self._jobs.get(sid, {}))
             unknown = self._unknown_executions.get(sid)
             token = self._tokens.get(sid)
-            self._external_turns.pop(sid, None)
-            if token:
-                token.set()
             active = state.get("status") in ACTIVE
-            if active:
-                self._save(sid, status="stopping", message=reason)
+            was_stopping = sid in self._stopping
+            if only_if_active and not active and token is None and unknown is None and not was_stopping:
+                pass_idle = True
+            else:
+                pass_idle = False
+                self._generation[sid] = self._generation.get(sid, 0) + 1
+                generation = self._generation[sid]
+                self._stopping.add(sid)
+                self._external_turns.pop(sid, None)
+                if token:
+                    token.set()
+                if active:
+                    self._save(sid, status="stopping", message=reason)
+        if pass_idle:
+            # Verify no unmanaged runtime execution is physically active before skipping /stop.
+            # Skipping /stop when already idle avoids latching a hold on balance-supervised runtimes.
+            try:
+                session = self.hub.store.get(sid)
+                robot = self.hub.body_client(session.body) if session.body else None
+                if robot is None:
+                    return {"ok": True, "already_idle": True, "task": self._jobs.get(sid)}
+                status = robot.post("/executions/status")
+                if status.get("running") is False and status.get("ok") is not False:
+                    return {"ok": True, "already_idle": True, "task": self._jobs.get(sid)}
+            except Exception:
+                pass
+            return self.cancel(sid, reason=reason, strict=strict, direct_stop=direct_stop,
+                               expected_runtime_control=expected_runtime_control, only_if_active=False)
         try:
             control = expected_runtime_control or (token.control_token if token else None)
             result = (self.hub.stop_robot(sid, expected_control=control)

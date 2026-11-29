@@ -13,7 +13,7 @@ from .composition import SharedWorld
 from .mujoco_node import build_app, make_bus_handler
 from .bus_server import BusServer
 from .rendering import active_gl_backend
-from .viewport_stream import attach_operator_viewport
+from .viewport_stream import OperatorRenderService, attach_operator_viewport
 
 
 def _cors_origins() -> list[str]:
@@ -49,10 +49,10 @@ def prepare_rendering(owner):
     owner.receipt['rendering_readiness'] = states
     return states
 
-def robot_app(view, owner=None, rid=None):
+def robot_app(view, owner=None, rid=None, op_render=None):
     sub = build_app(view, _cors_origins())
     if owner is not None and rid is not None:
-        attach_operator_viewport(sub, owner, rid)
+        attach_operator_viewport(sub, owner, rid, render_service=op_render)
     return sub
 
 
@@ -77,6 +77,7 @@ def main():
     app.add_middleware(CORSMiddleware, allow_origins=_cors_origins(), allow_methods=['*'], allow_headers=['*'])
     buses = {}
     topology_lock = threading.Lock()
+    op_render = OperatorRenderService()
 
     @app.get('/health')
     def health():
@@ -168,7 +169,7 @@ def main():
                 if new_bus is not None:
                     buses[rid] = new_bus
                     new_bus = None
-                    app.mount('/robots/' + rid, robot_app(owner.endpoint(rid), owner, rid))
+                    app.mount('/robots/' + rid, robot_app(owner.endpoint(rid), owner, rid, op_render=op_render))
                 else:
                     bus = buses.pop(rid, None)
                     if bus is not None:
@@ -189,10 +190,11 @@ def main():
             bus = BusServer(record['bus_url'], make_bus_handler(view))
             bus.start()
             buses[rid] = bus
-            app.mount('/robots/' + rid, robot_app(view, owner, rid))
+            app.mount('/robots/' + rid, robot_app(view, owner, rid, op_render=op_render))
         import uvicorn
         uvicorn.run(app, host=args.host, port=args.port, log_level='warning')
     finally:
+        op_render.stop()
         for bus in buses.values():
             bus.stop()
         owner.stop()
