@@ -63,7 +63,7 @@ Runtime 使用明确选择的解释器和经过筛选的进程环境。用户自
 
 ## 本地源码开发（仓库外隔离）
 
-自 0.9.9 起，安装版 `nerv` 统一使用单一主目录 `NERV_HOME`（默认 `~/.nerv`），旧 `nerv preview`／`profiles/preview` 渠道已退役。开发者运行 `python3 -B scripts/dev.py`，其 Python 虚拟环境、前端影子目录与开发数据全部隔离保存在 `~/.nerv/dev/{venv,frontend,home}`，不修改已安装发行版，也不在 Git 源码目录产生缓存。
+自 1.0.0 起，安装版 `nerv` 统一使用单一主目录 `NERV_HOME`（默认 `~/.nerv`），旧 `nerv preview`／`profiles/preview` 渠道已退役。开发者运行 `python3 -B scripts/dev.py`，其 Python 虚拟环境、前端影子目录与开发数据全部隔离保存在 `~/.nerv/dev/{venv,frontend,home}`，不修改已安装发行版，也不在 Git 源码目录产生缓存。
 
 开发源码、构建工具和安装包的关系见[开发目录与安装环境](guides/development-and-installation.md)。
 

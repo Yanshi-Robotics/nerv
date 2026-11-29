@@ -35,6 +35,19 @@ class AssetInstall(BaseModel):
     version: str
 
 
+class WorldPackInstall(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    id: str = ''
+    all: bool = False
+    manifest: str | None = None
+    bundle: str | None = None
+
+
+class WorldPackImport(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    source: str
+
+
 @router.get('/hub/credential')
 def hub_credential_status():
     from ..asset_credentials import CredentialStore
@@ -97,6 +110,61 @@ def assets():
     records = store().list(include_removed=True)
     return {'assets': [row for row in records if not row.get('removed')],
             'archived': [row for row in records if row.get('removed')]}
+
+
+@router.get('/world-packs')
+def world_packs_status():
+    from .. import world_packs
+    try:
+        catalog, _ = world_packs.load_world_catalog(paths.NERV_HOME)
+        installed = world_packs.list_installed_packs(paths.NERV_HOME)
+        installed_ids = {row['id'] for row in installed}
+        enriched = [{**entry, 'installed': entry['id'] in installed_ids} for entry in catalog]
+        return {'catalog': enriched, 'installed': installed}
+    except (ValueError, OSError) as error:
+        raise HTTPException(400, str(error)) from error
+
+
+@router.post('/world-packs/install')
+def install_world_pack(body: WorldPackInstall):
+    from .. import world_packs
+    try:
+        entries, manifest_dir = world_packs.load_world_catalog(paths.NERV_HOME, manifest_path=body.manifest)
+        bundle_dir = body.bundle or manifest_dir
+        if body.all:
+            targets = entries
+        else:
+            if not body.id:
+                raise ValueError('Provide a World Pack id or set all=true')
+            targets = [entry for entry in entries if entry['id'] == body.id]
+            if not targets:
+                raise ValueError(f'Unknown official World Pack: {body.id}')
+        installed = [
+            world_packs.install_official_pack(paths.NERV_HOME, entry, bundle_dir=bundle_dir)
+            for entry in targets
+        ]
+        return {'ok': True, 'installed': installed}
+    except (ValueError, OSError) as error:
+        raise HTTPException(400, str(error)) from error
+
+
+@router.post('/world-packs/import')
+def import_world_pack(body: WorldPackImport):
+    from .. import world_packs
+    try:
+        pointer = world_packs.install_pack(paths.NERV_HOME, body.source)
+        return {'ok': True, 'installed': pointer}
+    except (ValueError, OSError) as error:
+        raise HTTPException(400, str(error)) from error
+
+
+@router.delete('/world-packs/{pack_id}')
+def remove_world_pack(pack_id: str):
+    from .. import world_packs
+    try:
+        return world_packs.remove_pack(paths.NERV_HOME, pack_id)
+    except (ValueError, OSError) as error:
+        raise HTTPException(400, str(error)) from error
 
 
 @router.get('/asset-catalog')

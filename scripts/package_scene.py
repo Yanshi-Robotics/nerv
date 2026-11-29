@@ -209,6 +209,110 @@ def _flatten_arena_to_stage(root: Path, entry: Path, stage: Path, out_rel: str, 
     return {key: int(getattr(restored, key)) for key in fields}
 
 
+def _materialize_layout_spawn(root: Path, world_id: str, spawn_cfg: dict) -> dict:
+    """Resolve checkout-only layout.py spawn coordinates & room presets into pure JSON data."""
+    import importlib.util
+    import math
+
+    manifest_path = (root / 'scenes' / 'manifest.py').resolve()
+    if not manifest_path.is_file():
+        raise FileNotFoundError(f'Layout manifest missing while packaging {world_id}: {manifest_path}')
+    spec = importlib.util.spec_from_file_location('nerv_pkg_scene_manifest', str(manifest_path))
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f'Unable to load scene manifest: {manifest_path}')
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    scene_name = str(spawn_cfg.get('scene') or world_id)
+    layout = mod.load_layout(scene_name)
+
+    def _finite(v) -> bool:
+        return type(v) in (int, float) and math.isfinite(v)
+
+    home_xy = getattr(layout, 'ROBOT_HOME_XY', None)
+    home_yaw = float(getattr(layout, 'ROBOT_HOME_YAW', 0.0))
+    start_xy = getattr(layout, 'START_POS_XY', None)
+    start_yaw = float(getattr(layout, 'START_YAW', 0.0))
+
+    point = str(spawn_cfg.get('point') or 'start')
+    if point == 'home' and isinstance(home_xy, (list, tuple)) and len(home_xy) >= 2:
+        dx, dy, dyaw = float(home_xy[0]), float(home_xy[1]), home_yaw
+    elif isinstance(start_xy, (list, tuple)) and len(start_xy) >= 2:
+        dx, dy, dyaw = float(start_xy[0]), float(start_xy[1]), start_yaw
+    elif isinstance(home_xy, (list, tuple)) and len(home_xy) >= 2:
+        dx, dy, dyaw = float(home_xy[0]), float(home_xy[1]), home_yaw
+    else:
+        raise ValueError(f'Layout {scene_name!r} exposes neither START_POS_XY nor ROBOT_HOME_XY')
+
+    presets: list[dict] = []
+    chosen_xy: list[tuple[float, float]] = []
+
+    def _too_close(x: float, y: float, spacing: float) -> bool:
+        return any(math.hypot(x - ox, y - oy) < spacing for ox, oy in chosen_xy)
+
+    def _clears_furniture(x: float, y: float, margin: float = 0.45) -> bool:
+        furniture = getattr(layout, 'FURNITURE', None)
+        if not isinstance(furniture, (list, tuple)):
+            return True
+        for item in furniture:
+            if not isinstance(item, dict):
+                continue
+            pos, size = item.get('pos'), item.get('size')
+            if not (isinstance(pos, (list, tuple)) and len(pos) >= 3 and isinstance(size, (list, tuple)) and len(size) >= 2):
+                continue
+            if not all(_finite(v) for v in (*pos[:3], *size[:2])):
+                continue
+            if float(pos[2]) > 2.0:
+                continue
+            if abs(x - float(pos[0])) <= abs(float(size[0])) * 0.5 + margin and abs(y - float(pos[1])) <= abs(float(size[1])) * 0.5 + margin:
+                return False
+        return True
+
+    def _add(pid: str, label: str, x: float, y: float, yaw: float) -> None:
+        presets.append({
+            'id': pid,
+            'label': label,
+            'spawn': {'pos': [round(float(x), 4), round(float(y), 4), 0.0], 'yaw_rad': round(float(yaw), 6)},
+        })
+        chosen_xy.append((float(x), float(y)))
+
+    named = (
+        [('home', 'Home', home_xy, home_yaw), ('start', 'Entrance', start_xy, start_yaw)]
+        if point == 'home'
+        else [('start', 'Entrance', start_xy, start_yaw), ('home', 'Home', home_xy, home_yaw)]
+    )
+    for pid, label, xy, yaw in named:
+        if isinstance(xy, (list, tuple)) and len(xy) >= 2 and _finite(xy[0]) and _finite(xy[1]):
+            px, py = float(xy[0]), float(xy[1])
+            if not _too_close(px, py, 0.25):
+                _add(pid, label, px, py, yaw)
+
+    rooms = getattr(layout, 'ROOMS', None)
+    if isinstance(rooms, dict):
+        added = 0
+        for room_key, room in rooms.items():
+            if added >= 6:
+                break
+            if not isinstance(room, dict) or room.get('floor', 0) != 0 or str(room_key).startswith('stair'):
+                continue
+            rect = room.get('rect')
+            if not (isinstance(rect, (list, tuple)) and len(rect) == 4 and all(_finite(v) for v in rect)):
+                continue
+            x0, y0, x1, y1 = (float(v) for v in rect)
+            if (x1 - x0) < 2.0 or (y1 - y0) < 2.0:
+                continue
+            cx, cy = (x0 + x1) * 0.5, (y0 + y1) * 0.5
+            if _too_close(cx, cy, 1.2) or not _clears_furniture(cx, cy):
+                continue
+            _add(f'room:{room_key}', str(room.get('label') or room_key), cx, cy, 0.0)
+            added += 1
+
+    materialized = {k: v for k, v in spawn_cfg.items() if k not in ('source', 'scene', 'point')}
+    materialized.update({'x': round(dx, 4), 'y': round(dy, 4), 'yaw': round(dyaw, 6)})
+    if presets:
+        materialized['presets'] = presets
+    return materialized
+
+
 def pack_world_pack(root: Path, recipe: dict, destination: Path, *, repo_root: Path | None = None) -> dict:
     """Package a pure-data World Pack v2 archive (zero .py files, aux_models, media, full metadata)."""
     from nerv.install_downloads import digest
@@ -233,13 +337,18 @@ def pack_world_pack(root: Path, recipe: dict, destination: Path, *, repo_root: P
     with tempfile.TemporaryDirectory(dir=destination.parent, prefix=f'.worldpack-{world_id}-') as temporary:
         stage = Path(temporary)
 
-        # 1. Flatten and verify every supported arena XML.
+        # 1. Flatten and verify every supported arena XML, preserving companion sidecar JSON metadata.
         packaged_supports = {}
         for body_name, arena_rel in (recipe.get('supports') or raw_world.get('supports') or {}).items():
             src_arena = (root / arena_rel).resolve(strict=True)
             out_rel = f'arenas/{body_name}.xml'
             arena_dims[body_name] = _flatten_arena_to_stage(root, src_arena, stage, out_rel, digest)
             packaged_supports[body_name] = out_rel
+            sidecar_json = src_arena.with_suffix('.json')
+            if sidecar_json.is_file() and sidecar_json.resolve().is_relative_to(root):
+                dst_json = stage / f'arenas/{body_name}.json'
+                dst_json.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(sidecar_json, dst_json)
 
         # 2. Copy auxiliary verbatim models (e.g. robots/g1/g1.xml + meshes/** for G1 balance.py SHA-256).
         for aux in recipe.get('aux_models', []):
@@ -308,6 +417,8 @@ def pack_world_pack(root: Path, recipe: dict, destination: Path, *, repo_root: P
         world_doc['name'] = world_id
         world_doc['assets_root'] = '.'
         world_doc['supports'] = packaged_supports
+        if isinstance(world_doc.get('spawn'), dict) and world_doc['spawn'].get('source') == 'layout':
+            world_doc['spawn'] = _materialize_layout_spawn(root, world_id, world_doc['spawn'])
         if recipe.get('scene_profile'):
             world_doc['scene_profile'] = recipe['scene_profile']
         if recipe.get('required_capabilities'):

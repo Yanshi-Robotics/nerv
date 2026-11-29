@@ -16,7 +16,7 @@
 
 [接入 Agent](mcp.md) · [架构](architecture.md) · [SO-101 设置](so101-setup.md) · [资产](../../guides/assets.md) · [路线图](ROADMAP.md) · [开发历史](brain-core-091.md#开发历史)
 
-下方命令安装最新公开的 GitHub 发行版（在 **0.9.9** 正式发布前仍为 **0.9.1**；真机硬件验收、Windows／macOS 实机验证及 Go2 运动部署契约仍为独立待验证门禁）。
+下方命令安装最新公开的 GitHub 发行版（发布后为 **1.0.0**；Linux CPU 仿真、Workspace／Robot Brain MCP、模块化能力运行时与纯数据 World Packs v2 均已完成端到端验收；真机硬件实测、Windows／macOS 实机验证及 Go2 运动部署契约仍作为独立操作员门禁保持未验证声明）。
 
 <div align="center"><img src="../../assets/readme/diagrams/zh/platform-091.svg" alt="外部Agent通过NERV Brain Core管理身份和授权，由Runtime控制设备与共享仿真" width="960"></div>
 
@@ -38,11 +38,11 @@ irm https://github.com/Yanshi-Robotics/nerv/releases/latest/download/install.ps1
 
 打开新终端，运行 `nerv`，默认打开 [http://127.0.0.1:8170](http://127.0.0.1:8170)。启动不会连接电机、授权运动或恢复中断的任务。没有桌面的终端可使用 `nerv serve --no-browser`；Ctrl+C 请求正常退出。
 
-从 **0.9.1** 升级至 **0.9.9** 只需执行一次 `install.sh`（或 `install.ps1`），安装器会自动迁移旧运行时名称（`so101-sim → sim-mujoco`、`lerobot0.6.1 → driver-lerobot`）并保留凭据与完整 `nerv rollback` 回滚能力；自 `0.9.9` 起后续升级均直接使用 `nerv update`。源码开发通过 `python3 -B scripts/dev.py` 运行于隔离目录 `~/.nerv/dev/`，不触碰已安装的 `~/.nerv`；详见[贡献说明](../../CONTRIBUTING.md)。
+从 **0.9.1** 升级至 **1.0.0** 只需执行一次 `install.sh`（或 `install.ps1`），安装器会自动迁移旧运行时名称（`so101-sim → sim-mujoco`、`lerobot0.6.1 → driver-lerobot`）并保留凭据与完整 `nerv rollback` 回滚能力；自 `1.0.0` 起后续升级均直接使用 `nerv update`。源码开发通过 `python3 -B scripts/dev.py` 运行于隔离目录 `~/.nerv/dev/`，不触碰已安装的 `~/.nerv`；详见[贡献说明](../../CONTRIBUTING.md)。
 
 ## 创建项目并连接 Agent
 
-1. 打开控制台，在 **资源库 → 组件** 中按需安装模块化能力运行时（`sim-mujoco`、`driver-ros2`、`driver-lerobot`）与世界包，或在 **机器人** 中登记真机设备。
+1. 打开控制台，通过 `nerv runtime install <组件>`（或在 **资源库 → 组件**）按需安装模块化能力运行时（`sim-mujoco`、`driver-ros2`、`driver-lerobot`），通过 `nerv worlds install-pack --all` 安装官方纯数据世界包，或在 **机器人** 中登记真机设备。
 2. 新建 Sim 或 Real Project，选择机器人、地图和执行结构，无需 NERV 聊天密钥。
 3. 打开 **编排（Orchestrator）**（`#orchestrator`）或 **智能体（Agents）**（`#agents`），选择模式 A（单机项目接入）、模式 B（多机共享世界动态分配）或自定义 Python MCP SDK 客户端，一键复制零占位符配置。
 4. 在 MCP 客户端中配置本地 stdio 桥接命令：

@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-from pathlib import Path
 
 import httpx
 import pytest
@@ -167,6 +166,21 @@ def test_workspace_mcp_bridge_lifecycle_hardware_safety_and_token_redaction(tmp_
             focused = await bridge.call("nerv_ui_focus", {"route": "for-ai"})
             assert focused["route"] == "for-ai"
             assert focused["source"] == "workspace-mcp"
+
+            # Create, list, and delete a simulation world instance against the real router
+            # (guards against 'world' vs 'scene' API key drift).
+            sim_world = next((w for w in reg["worlds"] if w.get("kind") == "sim" and w.get("supports")), None)
+            if sim_world is not None:
+                sim_robot = next(iter(sim_world["supports"]))
+                created_world = await bridge.call(
+                    "nerv_world_create",
+                    {"world": sim_world["name"], "robot_profile": sim_robot, "max_robots": 1},
+                )
+                wid = created_world["world_instance_id"]
+                listed_worlds = await bridge.call("nerv_worlds_list")
+                assert any(w["world_instance_id"] == wid for w in listed_worlds["worlds"])
+                deleted_world = await bridge.call("nerv_world_delete", {"world_instance_id": wid})
+                assert deleted_world.get("ok") is True or deleted_world.get("deleted") is True
 
             # End reserved run and clean up project.
             await bridge.call("nerv_project_stop", {"project_id": real_pid})

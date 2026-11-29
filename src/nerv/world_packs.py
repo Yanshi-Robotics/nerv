@@ -16,15 +16,20 @@ from pathlib import Path
 import re
 import tempfile
 import time
+from urllib.parse import urlsplit
 import zipfile
 
-from . import managed, paths
+from . import managed
 from .install_system import atomic_json
 
 PACK_SCHEMA = 2
 PACK_MANIFEST = "world-pack.json"
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+_SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
+_ARCHIVE_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+\.zip$")
+_RELEASE_PREFIX = "/Yanshi-Robotics/nerv-assets/releases/download/"
 _FORBIDDEN_SUFFIXES = frozenset({
     ".py", ".pyc", ".pyo", ".pyd", ".so", ".dll", ".dylib",
     ".exe", ".sh", ".bash", ".zsh", ".bat", ".cmd", ".ps1",
@@ -176,8 +181,173 @@ def install_pack(
     return pointer
 
 
+def _default_home(home: str | Path | None = None) -> Path:
+    if home is not None:
+        return Path(home).expanduser().resolve()
+    from . import paths
+    return Path(paths.NERV_HOME).expanduser().resolve()
+
+
+def validate_catalog_entry(entry: dict, *, require_archive: bool = False) -> dict:
+    """Validate an official World Pack v2 catalog entry from manifest-v2.json."""
+    if not isinstance(entry, dict) or entry.get("schema") != PACK_SCHEMA:
+        raise ValueError("Unsupported World Pack catalog entry")
+    pack_id = validate_pack_id(str(entry.get("id") or ""))
+    version = str(entry.get("version") or "")
+    if not _SEMVER_RE.fullmatch(version):
+        raise ValueError(f"World Pack {pack_id} requires an explicit semver version")
+    commit = entry.get("source_commit")
+    if commit is not None and (not isinstance(commit, str) or not _COMMIT_RE.fullmatch(commit)):
+        raise ValueError(f"World Pack {pack_id} source_commit must be a 40-char Git SHA")
+    archive = entry.get("archive")
+    if archive is None:
+        if require_archive:
+            raise ValueError(f"World Pack {pack_id} has no published archive entry")
+        return entry
+    if (
+        not isinstance(archive, dict)
+        or not isinstance(archive.get("name"), str)
+        or not _ARCHIVE_NAME_RE.fullmatch(archive["name"])
+        or type(archive.get("bytes")) is not int
+        or archive["bytes"] <= 0
+        or not _SHA256_RE.fullmatch(str(archive.get("sha256", "")))
+        or not isinstance(archive.get("url"), str)
+    ):
+        raise ValueError(f"World Pack {pack_id} archive requires name, positive bytes, sha256, and official URL")
+    parsed = urlsplit(archive["url"])
+    rest = parsed.path.removeprefix(_RELEASE_PREFIX).split("/")
+    if (
+        parsed.scheme != "https"
+        or parsed.netloc != "github.com"
+        or parsed.query
+        or parsed.fragment
+        or not parsed.path.startswith(_RELEASE_PREFIX)
+        or len(rest) != 2
+        or not re.fullmatch(r"[A-Za-z0-9_.-]+", rest[0])
+        or rest[1] != archive["name"]
+    ):
+        raise ValueError(f"World Pack {pack_id} archive URL must pin an official nerv-assets GitHub release")
+    return entry
+
+
+def catalog_entries(manifest: dict, *, require_archive: bool = False) -> list[dict]:
+    """Return validated World Pack v2 entries from a manifest dictionary."""
+    raw = manifest.get("world_catalog")
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise ValueError("Unsupported world_catalog format in manifest")
+    entries = [validate_catalog_entry(item, require_archive=require_archive) for item in raw]
+    ids = [(item["id"], item["version"]) for item in entries]
+    if len(ids) != len(set(ids)):
+        raise ValueError("Duplicate World Pack entry in catalog")
+    return entries
+
+
+def load_world_catalog(
+    home: str | Path | None = None,
+    manifest_path: str | Path | None = None,
+) -> tuple[list[dict], Path | None]:
+    """Load official World Pack catalog from active/explicit manifest, falling back to checkout recipes."""
+    from . import installation
+
+    manifest_dir: Path | None = None
+    manifest: dict = {}
+    if manifest_path is not None:
+        mpath = Path(manifest_path).expanduser().resolve()
+        manifest = json.loads(mpath.read_text(encoding="utf-8"))
+        manifest_dir = mpath.parent
+    else:
+        try:
+            home_path = _default_home(home)
+            for candidate in (home_path / "manifest-v2.json", home_path / "bootstrap" / "manifest-v2.json"):
+                if candidate.is_file():
+                    manifest = json.loads(candidate.read_text(encoding="utf-8"))
+                    manifest_dir = candidate.parent
+                    break
+            else:
+                manifest, manifest_dir = installation.read_manifest()
+        except (OSError, ValueError):
+            manifest = {}
+
+    if isinstance(manifest.get("world_catalog"), list) and manifest["world_catalog"]:
+        return catalog_entries(manifest, require_archive=False), manifest_dir
+
+    try:
+        from . import paths
+        packs_dir = Path(paths.REGISTRY_ROOT) / "release" / "world-packs"
+        if packs_dir.is_dir():
+            raw = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(packs_dir.glob("*.json"))]
+            return catalog_entries({"world_catalog": raw}, require_archive=False), packs_dir
+    except (OSError, ValueError):
+        pass
+    return [], manifest_dir
+
+
+def install_official_pack(
+    home: str | Path,
+    entry: dict,
+    *,
+    env: dict[str, str] | None = None,
+    bundle_dir: str | Path | None = None,
+    stopped=lambda: None,
+    progress=lambda **_: None,
+) -> dict:
+    """Download (or stage from a local bundle) a pinned official World Pack v2, verify SHA-256, and activate it."""
+    from . import install_downloads, install_system
+
+    validated = validate_catalog_entry(entry, require_archive=True)
+    archive_spec = validated["archive"]
+    home_path = Path(home).expanduser().resolve()
+    local_candidate = (Path(bundle_dir).expanduser().resolve() / archive_spec["name"]) if bundle_dir else None
+    if local_candidate is not None and local_candidate.is_file():
+        progress(phase="verification")
+        pointer = install_pack(
+            home_path,
+            local_candidate,
+            expected_sha256=archive_spec["sha256"],
+            world_id=validated["id"],
+        )
+        progress(state="complete", phase="complete", result=pointer)
+        return pointer
+
+    storage = managed.storage_root(home_path)
+    progress(phase="download")
+    files = install_downloads.download_all(
+        storage,
+        [archive_spec],
+        env=dict(os.environ if env is None else env),
+        preferences=install_system.settings(home_path),
+        stopped=stopped,
+        progress=progress,
+    )
+    reason = stopped()
+    if reason:
+        raise install_downloads.DownloadStopped(reason)
+    progress(phase="verification")
+    pointer = install_pack(
+        home_path,
+        files[archive_spec["sha256"]],
+        expected_sha256=archive_spec["sha256"],
+        world_id=validated["id"],
+    )
+    progress(state="complete", phase="complete", result=pointer)
+    return pointer
+
+
+def remove_pack(home: str | Path, world_id: str) -> dict:
+    """Deactivate an installed World Pack pointer under $NERV_HOME/world-packs/ without deleting shared cache."""
+    pack_id = validate_pack_id(world_id)
+    home_path = Path(home).expanduser().resolve()
+    pointer_path = home_path / "world-packs" / f"{pack_id}.json"
+    existed = pointer_path.is_file()
+    if existed:
+        pointer_path.unlink()
+    return {"ok": True, "id": pack_id, "removed": existed}
+
+
 def list_installed_packs(home: str | Path | None = None) -> list[dict]:
-    home_path = Path(home or paths.NERV_HOME).expanduser().resolve()
+    home_path = _default_home(home)
     packs_dir = home_path / "world-packs"
     if not packs_dir.is_dir():
         return []
@@ -287,6 +457,7 @@ def resolve_media_file(spec, filename: str) -> tuple[Path, str]:
         candidates.append(Path(spec.assets_root).resolve() / "media")
     if getattr(spec, "dir", ""):
         candidates.append(Path(spec.dir).resolve() / "media")
+    from . import paths
     if paths._IN_CHECKOUT:
         candidates.append(Path(paths.REPO_ROOT) / "frontend" / "public" / "worlds" / spec.name)
 

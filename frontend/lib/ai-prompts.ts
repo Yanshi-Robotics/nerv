@@ -47,13 +47,13 @@ export function buildDiskFolderMap(hostMode?: HostMode | null): DiskFolderRow[] 
     },
     {
       id: "scene-assets",
-      categoryEn: "Scene Assets & World Packs",
-      categoryZh: "场景资产与 World Packs",
-      folder: `${home}/assets/versions/<id>/<sha256>/ & ${home}/workspaces/assets/<id>/`,
-      sourceEn: "GitHub Releases (Yanshi-Robotics/nerv-assets) or local MuJoCo World Pack v2",
-      sourceZh: "GitHub Releases 资产包或本地 MuJoCo World Pack v2 目录",
-      purposeEn: "Verified immutable scene snapshots (assets/versions) and editable personal copies (workspaces/assets).",
-      purposeZh: "校验通过的不可变场景快照（assets/versions）与可编辑个人副本（workspaces/assets）。",
+      categoryEn: "World Packs v2 & Scene Assets",
+      categoryZh: "World Packs v2 地图包与场景资产",
+      folder: `${home}/world-packs/ · ${home}/resources/worlds/<id>/<sha256>/ & ${home}/assets/`,
+      sourceEn: "Official World Packs v2 (nerv worlds install-pack) or local MuJoCo scene packages",
+      sourceZh: "官方纯数据 World Packs v2（nerv worlds install-pack）或本地 MuJoCo 场景资产包",
+      purposeEn: "SHA-256 verified pure-data simulation worlds (world-packs/) plus immutable revisions and editable personal copies (workspaces/assets).",
+      purposeZh: "经 SHA-256 校验的纯数据仿真地图包（world-packs/）与可编辑个人场景副本（workspaces/assets）。",
     },
     {
       id: "runtimes",
@@ -156,38 +156,38 @@ export function buildAssetCustomizePrompt(
   const home = resolveNervHome(hostMode);
   const flag = resolveHomeFlag(hostMode);
   if (lang === "zh") {
-    return `请帮我为本地 NERV 1.0.0 安装官方场景资产包，或创建/导入一个新的自定义 MuJoCo 世界地图：
+    return `请帮我为本地 NERV 1.0.0 安装官方 World Packs v2 仿真世界，或导入/自建新的自定义 MuJoCo 地图：
 
-1. 查看当前已安装的场景与资产目录（数据存放于 ${home}/assets/versions/ 与 ${home}/workspaces/assets/）：
-   nerv assets list
-   nerv assets catalog
+1. 查看官方 World Packs v2 目录与已安装地图（激活指针位于 ${home}/world-packs/，内容寻址缓存位于 ${home}/resources/worlds/）：
+   nerv worlds catalog${flag}
+   nerv worlds packs${flag}
    nerv registry
 
-2. 安装官方资产包或导入本地目录/ZIP（须包含 \`nerv-asset.json\` 与纯数据 MJCF/网格/纹理，严禁符号链接或可执行插件）：
-   nerv assets install --id <asset_id> --revision <version>
-   # 或导入本地自定义场景目录：
-   nerv assets import --path <abs_scene_dir_or_zip>
-   nerv assets check --id <imported_id>
+2. 一键安装全部官方纯数据 World Packs v2（或按地图 ID 安装单个地图，如 tabletop-workbench / city-sandbox / apt / house）：
+   nerv worlds install-pack --all${flag}
+   # 或导入本地打包好的 World Pack v2 ZIP：
+   nerv worlds import-pack --path <pack.zip>${flag}
 
-3. 如果我要在源码中改造或新增 World Pack v2 地图：
-   - 遵循 \`world.yaml\` 声明（\`name\`、\`kind: sim\`、\`engine: mujoco\`、\`supports\`、\`cover\`、\`hero_video\`、\`max_robots\`）。
-   - 修改完成后运行 \`nerv doctor\` 与 \`nerv status${flag}\` 确认兼容矩阵通过，再调用 \`nerv ui focus worlds/<world_name>${flag}\` 在界面中展示新地图。`;
+3. 如果我要导入旧版自定义场景目录或自建新 World Pack v2：
+   - 遵循纯数据 \`world.yaml\` 声明（\`name\`、\`kind: sim\`、\`engine: mujoco\`、\`supports\`、\`cover\`、\`hero_video\`、\`max_robots\`，严禁包含可执行 \`.py\` 代码）。
+   - 或使用 \`nerv assets import --path <abs_scene_dir_or_zip>\` + \`nerv assets check --id <imported_id>\`。
+   - 完成后运行 \`nerv doctor\` 与 \`nerv status${flag}\` 确认兼容矩阵通过，再调用 \`nerv ui focus worlds/<world_name>${flag}\` 在界面中展示新地图。`;
   }
-  return `Please help me install an official NERV 1.0.0 scene pack or import/author a custom MuJoCo World Pack:
+  return `Please help me install official NERV 1.0.0 World Packs v2 or import/author a custom MuJoCo world:
 
-1. Inspect installed assets and world registry (stored in ${home}/assets/versions/ and ${home}/workspaces/assets/):
-   nerv assets list
-   nerv assets catalog
+1. Inspect the official World Packs v2 catalog and installed packs (pointers in ${home}/world-packs/, content-addressed payloads in ${home}/resources/worlds/):
+   nerv worlds catalog${flag}
+   nerv worlds packs${flag}
    nerv registry
 
-2. Install a published asset or import a local directory/ZIP (must include \`nerv-asset.json\` and data-only MJCF/meshes/textures; no symlinks or executable plugins):
-   nerv assets install --id <asset_id> --revision <version>
-   # Or import a local scene package:
-   nerv assets import --path <abs_scene_dir_or_zip>
-   nerv assets check --id <imported_id>
+2. Install all official pure-data World Packs v2 (or install a single map such as tabletop-workbench / city-sandbox / apt / house):
+   nerv worlds install-pack --all${flag}
+   # Or import a local World Pack v2 archive:
+   nerv worlds import-pack --path <pack.zip>${flag}
 
-3. If customizing or authoring a new World Pack v2 map:
-   - Declare \`world.yaml\` (\`name\`, \`kind: sim\`, \`engine: mujoco\`, \`supports\`, \`cover\`, \`hero_video\`, \`max_robots\`).
+3. If importing a custom scene asset or authoring a new World Pack v2 map:
+   - Declare pure-data \`world.yaml\` (\`name\`, \`kind: sim\`, \`engine: mujoco\`, \`supports\`, \`cover\`, \`hero_video\`, \`max_robots\`; zero executable \`.py\` files).
+   - Or import via \`nerv assets import --path <abs_scene_dir_or_zip>\` and verify with \`nerv assets check --id <imported_id>\`.
    - Run \`nerv doctor\` and \`nerv status${flag}\` to confirm the compatibility matrix passes, then run \`nerv ui focus worlds/<world_name>${flag}\` to show it in the Console.`;
 }
 
@@ -262,7 +262,7 @@ export function buildMasterBootstrapPrompt(
   先用 \`nerv_agent_quick_pair\`（或 \`nerv pair\`）签发本地凭据，再通过 \`nerv mcp --client <client_id> [--brain <brain_id>]${flag}\` 按 \`observe → acknowledge → control_acquire → task_start → action\` 闭环执行，并在 ~35s 内持续刷新 \`observe\`。
 
 ### 3. 标准自动化工作流示例
-1. 调用 \`nerv_registry\` 检查兼容的 \`(robot, world)\` 组合与策略就绪度（若缺策略，运行 \`nerv policy install-official g1-29dof-turn${flag}\`，网络受限时加 \`HF_ENDPOINT=https://hf-mirror.com\`）。
+1. 调用 \`nerv_registry\` 检查兼容的 \`(robot, world)\` 组合与策略就绪度（若缺地图，先运行 \`nerv worlds install-pack --all${flag}\`；若缺策略，运行 \`nerv policy install-official g1-29dof-turn${flag}\`，网络受限时加 \`HF_ENDPOINT=https://hf-mirror.com\`）。
 2. 调用 \`nerv_project_create\` 创建仿真项目，再调用 \`nerv_project_launch_sim\` 启动物理仿真。
 3. 调用 \`nerv_ui_focus\`（例如 \`route: "project/<project_id>"\`）让浏览器展示页自动切换到正在运行的项目，方便我实时观看。
 4. 配对具身控制 MCP 后开始观察与有界动作执行；任务结束后停止仿真并汇报结果。
@@ -287,7 +287,7 @@ Start by fetching the live machine-readable manifest from the running Host:
   Issue a scoped local credential via \`nerv_agent_quick_pair\` (or \`nerv pair\`), then connect \`nerv mcp --client <client_id> [--brain <brain_id>]${flag}\` and follow \`observe → acknowledge → control_acquire → task_start → action\`, refreshing \`observe\` within the ~35s TTL watchdog.
 
 ### 3. Standard AI-Native Workflow
-1. Call \`nerv_registry\` to verify compatible \`(robot, world)\` pairs and policy readiness (if missing, run \`nerv policy install-official g1-29dof-turn${flag}\`, adding \`HF_ENDPOINT=https://hf-mirror.com\` if needed).
+1. Call \`nerv_registry\` to verify compatible \`(robot, world)\` pairs and policy readiness (if maps are missing, run \`nerv worlds install-pack --all${flag}\`; if a policy is missing, run \`nerv policy install-official g1-29dof-turn${flag}\`, adding \`HF_ENDPOINT=https://hf-mirror.com\` if needed).
 2. Call \`nerv_project_create\` and \`nerv_project_launch_sim\` to start the physics simulation.
 3. Call \`nerv_ui_focus\` (e.g. \`route: "project/<project_id>"\`) so my open Web Console automatically displays the live project.
 4. Attach Robot Brain MCP to observe and run bounded actions; stop cleanly when done.

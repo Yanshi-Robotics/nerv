@@ -40,7 +40,7 @@ Conda 或其他项目的虚拟环境里安装包。已有训练模型和标定�
 
 ## 正式安装与本地开发
 
-自 0.9.9 起，安装版 `nerv` 统一在 `NERV_HOME`（默认 `~/.nerv`）运行，默认端口 `8170`，通过 `nerv update` 升级；旧 `nerv preview` 渠道已退役。源码开发使用 `python3 -B scripts/dev.py`，其虚拟环境、前端影子目录与开发主目录均隔离保存在 `~/.nerv/dev/`，不触碰已安装的 `~/.nerv`。
+自 1.0.0 起，安装版 `nerv` 统一在 `NERV_HOME`（默认 `~/.nerv`）运行，默认端口 `8170`，通过 `nerv update` 升级；旧 `nerv preview` 渠道已退役。源码开发使用 `python3 -B scripts/dev.py`，其虚拟环境、前端影子目录与开发主目录均隔离保存在 `~/.nerv/dev/`，不触碰已安装的 `~/.nerv`。
 
 `NERV_HOME` 选择用户数据位置；`NERV_STORAGE_HOME` 可指定共用安装存储位置。
 实际路径以“设置 → 系统与安装”及组件的“安装位置”为准。不要直接移动虚拟环境，

@@ -25,6 +25,16 @@ type CatalogAsset = {
   archive: { bytes: number };
 };
 
+type WorldPackEntry = {
+  id: string;
+  version: string;
+  label?: string;
+  label_zh?: string;
+  installed?: boolean;
+  supports?: Record<string, string>;
+  archive?: { bytes?: number };
+};
+
 export default function AssetLibrary({
   hostMode,
   onOpenForAi,
@@ -36,26 +46,32 @@ export default function AssetLibrary({
   const [assets, setAssets] = useState<Asset[]>([]);
   const [archived, setArchived] = useState<Asset[]>([]);
   const [catalog, setCatalog] = useState<CatalogAsset[]>([]);
+  const [worldPacks, setWorldPacks] = useState<WorldPackEntry[]>([]);
   const [error, setError] = useState("");
 
   const nervHome = resolveNervHome(hostMode);
 
   useEffect(() => {
     let alive = true;
-    Promise.allSettled([storageApi("assets"), storageApi("asset-catalog")]).then(
-      ([assetsRes, catalogRes]) => {
-        if (!alive) return;
-        if (assetsRes.status === "fulfilled") {
-          setAssets(assetsRes.value.assets || []);
-          setArchived(assetsRes.value.archived || []);
-        } else {
-          setError((assetsRes.reason as Error)?.message || "");
-        }
-        if (catalogRes.status === "fulfilled") {
-          setCatalog(catalogRes.value.assets || []);
-        }
-      },
-    );
+    Promise.allSettled([
+      storageApi("world-packs"),
+      storageApi("assets"),
+      storageApi("asset-catalog"),
+    ]).then(([packsRes, assetsRes, catalogRes]) => {
+      if (!alive) return;
+      if (packsRes.status === "fulfilled") {
+        setWorldPacks(packsRes.value.catalog || []);
+      }
+      if (assetsRes.status === "fulfilled") {
+        setAssets(assetsRes.value.assets || []);
+        setArchived(assetsRes.value.archived || []);
+      } else {
+        setError((assetsRes.reason as Error)?.message || "");
+      }
+      if (catalogRes.status === "fulfilled") {
+        setCatalog(catalogRes.value.assets || []);
+      }
+    });
     return () => {
       alive = false;
     };
@@ -63,6 +79,47 @@ export default function AssetLibrary({
 
   return (
     <section className="space-y-6">
+      {worldPacks.length > 0 && (
+        <div className="world-specs-card space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="space-y-1">
+              <h2 className="section-title">{t("Official World Packs v2")}</h2>
+              <p className="muted text-xs">
+                {t(
+                  "Pure-data simulation worlds activated under {packs} (install via nerv worlds install-pack --all).",
+                  { packs: `${nervHome}/world-packs/` },
+                )}
+              </p>
+            </div>
+            <span className="spec-chip tabular-nums">
+              {worldPacks.filter((p) => p.installed).length}/{worldPacks.length} {t("installed")}
+            </span>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            {worldPacks.map((pack) => (
+              <article key={pack.id} className="world-instance-card space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">
+                    {lang === "zh" && pack.label_zh ? pack.label_zh : pack.label || pack.id}
+                  </h3>
+                  <span
+                    className={`state-pill ${pack.installed ? "state-pill-live" : "state-pill-neutral"}`}
+                  >
+                    {pack.installed ? t("Installed") : t("Install via CLI")}
+                  </span>
+                </div>
+                <p className="muted text-xs font-mono">
+                  {pack.id} · v{pack.version}
+                  {pack.archive?.bytes
+                    ? ` · ${(pack.archive.bytes / 1024 / 1024).toFixed(1)} MB`
+                    : ""}
+                </p>
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="world-specs-card space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="space-y-1">
@@ -91,7 +148,8 @@ export default function AssetLibrary({
         {!assets.length ? (
           <p className="muted text-xs">
             {t(
-              "Built-in simulation worlds load directly from the repository worlds/ directory. No extra custom asset packages are installed in NERV_HOME yet.",
+              "Official simulation worlds install via World Packs v2 under {packs} (or load directly from nerv-assets/ in source dev mode). No extra custom asset packages are installed in NERV_HOME yet.",
+              { packs: `${nervHome}/world-packs/` },
             )}
           </p>
         ) : (

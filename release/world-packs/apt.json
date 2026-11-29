@@ -2,8 +2,17 @@
   "schema": 2,
   "id": "apt",
   "version": "1.0.0",
+  "label": "Manhattan Duplex",
+  "label_zh": "曼哈顿复式公寓",
+  "source_commit": "fdbcf5b6c839f37304b847b0dd5f57781f7e13f0",
   "scene_profile": "apt",
   "required_capabilities": ["sim:mujoco"],
+  "archive": {
+    "name": "apt-1.0.0.zip",
+    "bytes": 101673194,
+    "sha256": "1438582a877bb1edd3d35f2ee1c83f35666846ebf3b59483b955b3083ecd1268",
+    "url": "https://github.com/Yanshi-Robotics/nerv-assets/releases/download/worlds-v1.0.0/apt-1.0.0.zip"
+  },
   "supports": {
     "humanoid-unitree-g1": "build/apt-g1.xml"
   },

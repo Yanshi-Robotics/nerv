@@ -295,6 +295,54 @@ def cmd_worlds(a) -> int:
     home = _cli_home(getattr(a, "home", None))
     worlds_dir = home / "world-instances"
     try:
+        if a.action == "packs":
+            from .. import world_packs
+            installed = world_packs.list_installed_packs(home)
+            print(json.dumps({"nerv_home": str(home), "packs": installed}, indent=2, ensure_ascii=False))
+            return 0
+        if a.action == "catalog":
+            from .. import world_packs
+            entries, _ = world_packs.load_world_catalog(home, manifest_path=getattr(a, "manifest", None))
+            installed_ids = {row["id"] for row in world_packs.list_installed_packs(home)}
+            enriched = [{**entry, "installed": entry["id"] in installed_ids} for entry in entries]
+            print(json.dumps({"world_packs": enriched}, indent=2, ensure_ascii=False))
+            return 0
+        if a.action == "install-pack":
+            from .. import world_packs
+            entries, manifest_dir = world_packs.load_world_catalog(home, manifest_path=getattr(a, "manifest", None))
+            bundle_dir = getattr(a, "bundle", None) or manifest_dir
+            if getattr(a, "all", False):
+                targets = entries
+            else:
+                target_id = a.wid or a.world
+                if not target_id:
+                    raise ValueError("Provide a World Pack ID or --all: nerv worlds install-pack <world-id|--all>")
+                targets = [entry for entry in entries if entry["id"] == target_id]
+                if not targets:
+                    raise ValueError(f"Unknown official World Pack: {target_id}")
+            if not targets:
+                raise ValueError("Official World Pack catalog is empty")
+            installed = [
+                world_packs.install_official_pack(home, entry, bundle_dir=bundle_dir)
+                for entry in targets
+            ]
+            print(json.dumps({"ok": True, "installed": installed}, indent=2, ensure_ascii=False))
+            return 0
+        if a.action == "import-pack":
+            from .. import world_packs
+            archive_path = getattr(a, "path", "") or a.wid
+            if not archive_path:
+                raise ValueError("Provide a World Pack archive path: nerv worlds import-pack --path <pack.zip>")
+            pointer = world_packs.install_pack(home, archive_path)
+            print(json.dumps({"ok": True, "installed": pointer}, indent=2, ensure_ascii=False))
+            return 0
+        if a.action == "remove-pack":
+            from .. import world_packs
+            target_id = a.wid or a.world
+            if not target_id:
+                raise ValueError("Provide a World Pack ID: nerv worlds remove-pack <world-id>")
+            print(json.dumps(world_packs.remove_pack(home, target_id), indent=2, ensure_ascii=False))
+            return 0
         if a.action == "list":
             if _running_host_url(home):
                 try:
@@ -313,7 +361,7 @@ def cmd_worlds(a) -> int:
         if a.action == "create":
             if not a.world or not a.robot:
                 raise ValueError("Specify --world and --robot")
-            payload = {"world": a.world, "robot_profile": a.robot}
+            payload = {"scene": a.world, "robot_profile": a.robot}
             if a.max_robots is not None:
                 payload["topology_policy"] = {"max_robots": a.max_robots, "allow_agent_changes": True}
             print(json.dumps(_host_request(home, "POST", "/api/world-instances", payload), indent=2, ensure_ascii=False))
@@ -731,12 +779,19 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--world-instance-id", default="")
     p.add_argument("--home", default=None, help="override NERV_HOME data directory")
     p.set_defaults(fn=cmd_projects)
-    p = sub.add_parser("worlds", help="list, create, start, stop, or delete simulation world instances")
-    p.add_argument("action", choices=["list", "create", "start", "stop", "delete"])
+    p = sub.add_parser("worlds", help="manage simulation world instances and official World Packs v2")
+    p.add_argument(
+        "action",
+        choices=["list", "create", "start", "stop", "delete", "packs", "catalog", "install-pack", "import-pack", "remove-pack"],
+    )
     p.add_argument("wid", nargs="?", default=None)
     p.add_argument("--world", default="")
     p.add_argument("--robot", default="")
     p.add_argument("--max-robots", type=int, default=None)
+    p.add_argument("--all", action="store_true", help="install all official World Packs in catalog")
+    p.add_argument("--path", default="", help="local World Pack .zip path for import-pack")
+    p.add_argument("--manifest", default=None, help="explicit manifest-v2.json path")
+    p.add_argument("--bundle", default=None, help="local directory containing World Pack .zip archives")
     p.add_argument("--home", default=None, help="override NERV_HOME data directory")
     p.set_defaults(fn=cmd_worlds)
     p = sub.add_parser("pair", help="quick-pair an external Robot Brain MCP agent")

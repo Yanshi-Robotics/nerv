@@ -77,13 +77,13 @@ nerv rollback
 
 回滚会一起恢复与旧版本兼容的配置和历史。较新的 Project、事件历史及迁移记录会归档到操作结果报告的恢复目录；返回新版本时请保留该路径。密钥保留在原位，外部模型和标定文件不移动。不要通过删除整个 `.nerv` 来解决更新问题。
 
-## 从 0.9.1 升级至 0.9.9
+## 从 0.9.1 升级至 1.0.0
 
-NERV 0.9.9 将配置架构升级为 `2`（`manifest-v2.json`），以标准库 zipapp `nerv-installer.pyz` 取代 `bootstrap.py`，并将 `so101-sim`／`lerobot0.6.1` 拆分为模块化能力运行时（`sim-mujoco`、`driver-ros2`、`driver-lerobot`、`driver-lerobot-smolvla`）。0.9.1 用户通过 `nerv update --check` 检测到 0.9.9 后，执行一次 `install.sh`（或 `install.ps1`）即可自动迁移组件并保留完整 `nerv rollback` 回滚能力；自 `0.9.9` 起后续升级均使用 `nerv update`。
+NERV 1.0.0 将配置架构升级为 `2`（`manifest-v2.json`），以标准库 zipapp `nerv-installer.pyz` 取代 `bootstrap.py`，并将 `so101-sim`／`lerobot0.6.1` 拆分为模块化能力运行时（`sim-mujoco`、`driver-ros2`、`driver-lerobot`、`driver-lerobot-smolvla`）。0.9.1 用户通过 `nerv update --check` 检测到 1.0.0 后，执行一次 `install.sh`（或 `install.ps1`）即可自动迁移组件并保留完整 `nerv rollback` 回滚能力；自 `1.0.0` 起后续升级均使用 `nerv update`。
 
 ## 本地开发与源码构建
 
-旧 `nerv preview` 渠道已于 0.9.9 退役。开发者直接通过仓库外本地开发服务器运行后端与前端（隔离在 `~/.nerv/dev/`）：
+旧 `nerv preview` 渠道已于 1.0.0 退役。开发者直接通过仓库外本地开发服务器运行后端与前端（隔离在 `~/.nerv/dev/`）：
 
 ```bash
 python3 -B scripts/dev.py

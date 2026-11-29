@@ -108,12 +108,28 @@ def test_apt_world_pack_preserves_g1_xml_sha256_and_scene_profile(tmp_path, monk
     apt = reg.world("apt")
     assert apt.scene_profile == "apt"
     assert "humanoid-unitree-g1" in apt.supports
+    # Pure-data World Packs must materialize checkout layout.py spawns into numeric x/y/yaw + presets.
+    assert apt.spawn.get("source") != "layout"
+    assert isinstance(apt.spawn.get("x"), (int, float))
+    assert isinstance(apt.spawn.get("y"), (int, float))
+    assert isinstance(apt.spawn.get("yaw"), (int, float))
+    assert isinstance(apt.spawn.get("presets"), list) and len(apt.spawn["presets"]) >= 2
+    from nerv.platform.spawns import resolve_spawns
+    from types import SimpleNamespace
+    resolved = resolve_spawns(SimpleNamespace(registry=reg), "apt")
+    assert len(resolved["presets"]) >= 2
 
 
 def test_city_sandbox_world_pack_supports_lekiwi_and_kite1_with_ros2_capabilities(tmp_path, monkeypatch):
     archive, report = _build_pack(tmp_path, "city-sandbox")
     home = tmp_path / "home"
-    world_packs.install_pack(home, archive, expected_sha256=report["sha256"])
+    pointer = world_packs.install_pack(home, archive, expected_sha256=report["sha256"])
+    pack_dir = Path(pointer["path"])
+    for body_name in ("mobile-lekiwi", "mobile-manipulator-lekiwi", "drone-kite1"):
+        meta_json = pack_dir / "arenas" / f"{body_name}.json"
+        assert meta_json.is_file(), f"Missing sidecar metadata next to arenas/{body_name}.xml"
+        meta = json.loads(meta_json.read_text(encoding="utf-8"))
+        assert meta.get("scene") == "city-sandbox"
 
     monkeypatch.setattr(paths, "NERV_HOME", str(home))
     empty_reg = tmp_path / "empty-reg"
@@ -122,6 +138,55 @@ def test_city_sandbox_world_pack_supports_lekiwi_and_kite1_with_ros2_capabilitie
     city = reg.world("city-sandbox")
     assert set(city.supports) == {"mobile-lekiwi", "mobile-manipulator-lekiwi", "drone-kite1"}
     assert set(city.required_capabilities) == {"sim:mujoco", "sim:mujoco-ros2-bridge", "bus:ros2"}
+
+
+def test_world_pack_catalog_install_cli_and_storage_api(tmp_path, monkeypatch):
+    from nerv.platform import cli, server
+
+    bundle_dir = tmp_path / "bundle"
+    bundle_dir.mkdir()
+    recipe = json.loads((ROOT / "release" / "world-packs" / "tabletop-workbench.json").read_text(encoding="utf-8"))
+    zip_name = "tabletop-workbench-1.0.0.zip"
+    zip_path = bundle_dir / zip_name
+    report = package_scene.pack_world_pack(ASSETS, recipe, zip_path, repo_root=ROOT)
+    entry = {
+        **recipe,
+        "archive": {
+            "name": zip_name,
+            "bytes": report["bytes"],
+            "sha256": report["sha256"],
+            "url": f"https://github.com/Yanshi-Robotics/nerv-assets/releases/download/worlds-v1.0.0/{zip_name}",
+        },
+    }
+    manifest_path = bundle_dir / "manifest-v2.json"
+    manifest_path.write_text(json.dumps({"schema": 2, "version": "1.0.0", "world_catalog": [entry]}), encoding="utf-8")
+
+    # Reject non-official release origin URLs.
+    bad_entry = {**entry, "archive": {**entry["archive"], "url": f"https://example.com/{zip_name}"}}
+    with pytest.raises(ValueError, match="official nerv-assets"):
+        world_packs.validate_catalog_entry(bad_entry, require_archive=True)
+
+    home = tmp_path / "cli-home"
+    home.mkdir()
+    assert cli.main([
+        "worlds", "install-pack", "tabletop-workbench",
+        "--home", str(home), "--manifest", str(manifest_path), "--bundle", str(bundle_dir),
+    ]) == 0
+    installed = world_packs.list_installed_packs(home)
+    assert [row["id"] for row in installed] == ["tabletop-workbench"]
+
+    monkeypatch.setattr(paths, "NERV_HOME", str(home))
+    (home / "manifest-v2.json").write_text(manifest_path.read_text(encoding="utf-8"), encoding="utf-8")
+    client = TestClient(server.app)
+    resp = client.get("/api/storage/world-packs")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["catalog"][0]["id"] == "tabletop-workbench"
+    assert body["catalog"][0]["installed"] is True
+    assert len(body["installed"]) == 1
+
+    assert cli.main(["worlds", "remove-pack", "tabletop-workbench", "--home", str(home)]) == 0
+    assert world_packs.list_installed_packs(home) == []
 
 
 def test_world_pack_rejects_code_files_and_tampering(tmp_path):

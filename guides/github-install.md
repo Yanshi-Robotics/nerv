@@ -111,9 +111,9 @@ reported by the operation; keep that path when returning to the newer version. C
 remain in place. External checkpoints and calibration files stay at their original locations.
 Do not remove `.nerv` to fix an update.
 
-## Upgrade from 0.9.1 to 0.9.9
+## Upgrade from 0.9.1 to 1.0.0
 
-NERV 0.9.9 advances the configuration schema to `2` (`manifest-v2.json`), replaces `bootstrap.py` with the stdlib zipapp `nerv-installer.pyz`, and replaces `so101-sim` / `lerobot0.6.1` with modular capability runtimes (`sim-mujoco`, `driver-ros2`, `driver-lerobot`, `driver-lerobot-smolvla`). Existing 0.9.1 users see 0.9.9 via `nerv update --check` and run `install.sh` (or `install.ps1`) once to upgrade with automatic component migration and full `nerv rollback` recovery. All subsequent `0.9.9+` upgrades use `nerv update`.
+NERV 1.0.0 advances the configuration schema to `2` (`manifest-v2.json`), replaces `bootstrap.py` with the stdlib zipapp `nerv-installer.pyz`, and replaces `so101-sim` / `lerobot0.6.1` with modular capability runtimes (`sim-mujoco`, `driver-ros2`, `driver-lerobot`, `driver-lerobot-smolvla`). Existing 0.9.1 users see 1.0.0 via `nerv update --check` and run `install.sh` (or `install.ps1`) once to upgrade with automatic component migration and full `nerv rollback` recovery. All subsequent `1.0.0+` upgrades use `nerv update`.
 
 ## Local development and building from source
 

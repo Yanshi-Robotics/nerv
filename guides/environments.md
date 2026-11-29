@@ -78,7 +78,7 @@ own compatibility checks.
 
 ## Local development (out-of-tree)
 
-Starting in 0.9.9, the installed `nerv` release runs from a single home (`NERV_HOME`, default `~/.nerv`), and the legacy `nerv preview` / `profiles/preview` channel is retired. Source developers run `python3 -B scripts/dev.py`, which stores its isolated Python venv, shadow frontend workspace, and dev home under `~/.nerv/dev/{venv,frontend,home}` without modifying your installed release or creating caches inside the Git checkout.
+Starting in 1.0.0, the installed `nerv` release runs from a single home (`NERV_HOME`, default `~/.nerv`), and the legacy `nerv preview` / `profiles/preview` channel is retired. Source developers run `python3 -B scripts/dev.py`, which stores its isolated Python venv, shadow frontend workspace, and dev home under `~/.nerv/dev/{venv,frontend,home}` without modifying your installed release or creating caches inside the Git checkout.
 
 ## Source, build tools and installed software
 

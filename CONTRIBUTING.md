@@ -70,7 +70,7 @@ nerv mcp --home ~/.nerv/dev/home --client CLIENT_ID
 
 ### Build and validate a release candidate
 
-Release candidate builds are completely separate from the `nerv` runtime CLI (the legacy `nerv preview` channel was retired in `0.9.9`). Use Python 3.12 and `uv` 0.12.2 to run the managed release builder:
+Release candidate builds are completely separate from the `nerv` runtime CLI (the legacy `nerv preview` channel was retired in `1.0.0`). Use Python 3.12 and `uv` 0.12.2 to run the managed release builder:
 
 ```bash
 python3 -B scripts/ci_managed.py
@@ -112,9 +112,9 @@ as other changes. Planned Harness and plugin integrations are described in the
 
 ### Managed environment cleanup
 
-Run `nerv doctor` to inspect installed environments, active leases, and legacy directories (such as a retired pre-`0.9.9` preview profile). Never delete active release environments manually while NERV is running.
+Run `nerv doctor` to inspect installed environments, active leases, and legacy directories (such as a retired pre-`1.0.0` preview profile). Never delete active release environments manually while NERV is running.
 
-## Contributing to the 0.9.9 Project, Orchestrator, and MCP workflow
+## Contributing to the 1.0.0 Project, Orchestrator, and MCP workflow
 
 The ordinary chat interface is retired. Keep external Agent context and credentials in
 that client; optional managed robot decision services remain separate. Projects and runs

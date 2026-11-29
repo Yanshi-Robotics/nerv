@@ -2,8 +2,17 @@
   "schema": 2,
   "id": "house",
   "version": "1.0.0",
+  "label": "Beverly Hills Villa",
+  "label_zh": "比弗利山坡豪宅",
+  "source_commit": "fdbcf5b6c839f37304b847b0dd5f57781f7e13f0",
   "scene_profile": "house",
   "required_capabilities": ["sim:mujoco"],
+  "archive": {
+    "name": "house-1.0.0.zip",
+    "bytes": 54102243,
+    "sha256": "6fcaddaee389a18ae6f9245ce8bcd896c39c368a110f7660b5108c864df1fdbd",
+    "url": "https://github.com/Yanshi-Robotics/nerv-assets/releases/download/worlds-v1.0.0/house-1.0.0.zip"
+  },
   "supports": {
     "humanoid-unitree-g1": "build/house-g1.xml"
   },
