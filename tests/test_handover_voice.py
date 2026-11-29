@@ -104,7 +104,11 @@ def test_voice_transcribes_only_with_local_worker(local_asr, monkeypatch):
     assert asyncio.run(speech.transcribe_request(Request(b"\0\0"))) == {"transcript": "小麻花。"}
 
 
-@pytest.mark.parametrize(("payload", "status"), [(b"", 422), (b"x", 422), (b"x" * (speech.MAX_BYTES + 1), 413)])
+@pytest.mark.parametrize(
+    ("payload", "status"),
+    [(b"", 422), (b"x", 422), (b"x" * (speech.MAX_BYTES + 1), 413)],
+    ids=["empty", "odd-length", "too-large"],
+)
 def test_invalid_audio_never_starts_asr(local_asr, payload, status):
     with pytest.raises(HTTPException) as error:
         asyncio.run(speech.transcribe_request(Request(payload)))

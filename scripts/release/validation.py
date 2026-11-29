@@ -63,10 +63,10 @@ def validate(directory, storage, tools, env, log, *, smoke=False):
         run('translations', [tools['node'], tools['npm'], 'run', 'check:locales'], cwd=source / 'frontend')
         run('frontend types', [tools['node'], str(source / 'frontend/node_modules/typescript/bin/tsc'),
                               '--noEmit', '--incremental', 'false'], cwd=source / 'frontend')
+        from .assets import prepare
+        state['data_fixtures'] = prepare(source, storage, env)
+        atomic_json(report, state)
         if sys.platform == 'linux':
-            from .assets import prepare
-            state['data_fixtures'] = prepare(source, storage, env)
-            atomic_json(report, state)
             # Source-dependent simulation regressions need a coherent editable
             # snapshot, not PYTHONPATH over a differently packaged installation.
             run('managed source test installation', [str(uv), 'pip', 'install', '--python', str(python),

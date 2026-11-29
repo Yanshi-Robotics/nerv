@@ -360,11 +360,21 @@ def pack_world_pack(root: Path, recipe: dict, destination: Path, *, repo_root: P
                 raise ValueError(f'aux_models pattern matched no files: {pattern}')
             for src_file in matched:
                 rel = src_file.relative_to(root).as_posix()
-                if rel in expected_hashes and digest(src_file) != expected_hashes[rel]:
-                    raise ValueError(f'aux_model checksum mismatch for {rel}')
                 dst = stage / rel
                 dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(src_file, dst)
+                if rel in expected_hashes:
+                    raw = src_file.read_bytes()
+                    actual = hashlib.sha256(raw).hexdigest()
+                    if actual != expected_hashes[rel]:
+                        normalized = raw.replace(b'\r\n', b'\n')
+                        if hashlib.sha256(normalized).hexdigest() == expected_hashes[rel]:
+                            dst.write_bytes(normalized)
+                        else:
+                            raise ValueError(f'aux_model checksum mismatch for {rel}')
+                    else:
+                        shutil.copyfile(src_file, dst)
+                else:
+                    shutil.copyfile(src_file, dst)
 
         # 3. Copy pure-data configuration/model files (e.g. tabletop-workbench config.json/objects.json + robots/so101/**).
         for entry in recipe.get('data_files', []):
