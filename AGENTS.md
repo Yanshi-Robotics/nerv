@@ -76,7 +76,7 @@ python3 -B scripts/check_source_clean.py
 
 ## Managed storage & local machine facts
 
-- **Current checkout:** `/home/jeff/0001-偃师造物/03-NERV/NERV`
+- **Current checkout:** `/home/jeff/0001-偃师造物/P1-Nerv/NERV`
 - **Zero checkout pollution:** Run local dev via `python3 -B scripts/dev.py` (`~/.nerv/dev/{venv,home,frontend}`) and build release candidates via `python3 -B scripts/ci_managed.py` (Python 3.12 + uv 0.12.2). **Never** create `.venv`, `node_modules`, `__pycache__`, `.ruff_cache`, build output, or dependency symlinks inside the author checkout, and never borrow course or unrelated project venvs.
 - **Secrets:** Never read `.env` values; Jeff manages local keys directly.
 - **Ports:** Stable host `127.0.0.1:8170` (never stop/restart without explicit authorization), frontend dev `127.0.0.1:8100`, launched node pool `8112-8131`.
