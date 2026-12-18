@@ -732,3 +732,168 @@ def test_group_f_dual_camera_200_frame_preview_zero_evictions(g1_cert):
     pre = client.post("/executions/preempt", json={"token": tok, "generation": gen, "mode": "early_stop"})
     assert pre.status_code == 200 and pre.json()["ok"] is True and pre.json()["stop_confirmed"] is True
     print(f"\n[cert F_B5] head={head_count} ground={ground_count} frame_seq={rt._frame_seq} len_frames={len(rt._frames)}")
+
+
+def test_supervision_expiry_halts_active_stream_velocity(g1_cert):
+    """Supervision expiry in _watch_supervision and setpoint() halts active stream_velocity without latching held."""
+    client: TestClient = g1_cert["client"]
+    rt: BuiltinRuntime = g1_cert["rt"]
+    body = g1_cert["body"]
+    http_base: str = g1_cert["http"]
+
+    # Path A: background _watch_supervision thread detects expiry while streaming with ttl_ms=4000
+    tok, gen = _reset_and_claim(g1_cert)
+    r1 = client.post(
+        "/executions/setpoint",
+        json={
+            "token": tok,
+            "generation": gen,
+            "execution_id": "sup-watch-1",
+            "seq": 1,
+            "ttl_ms": 4000.0,
+            "target": {"vx": 0.5, "vy": 0.0, "wz": 0.0},
+            "action": "stream_velocity",
+        },
+    )
+    assert r1.status_code == 200 and r1.json()["ok"] is True
+    time.sleep(0.35)
+    assert body._stream_active is True
+
+    with rt._supervision_lock:
+        rt._supervision_deadline = time.monotonic() - 0.1
+    # Poll until watcher thread halts and settles the stream
+    deadline = time.monotonic() + 8.0
+    while time.monotonic() < deadline:
+        st = body.status()
+        if not body._stream_active and not rt._stream_running and st["stop_evidence"].get("stop_confirmed") is True:
+            break
+        time.sleep(0.05)
+    else:
+        pytest.fail(f"watcher did not halt stream on supervision expiry: {body.status()}")
+
+    assert body._stream_active is False
+    assert body._cmd.tolist() == [0.0, 0.0, 0.0]
+    assert body._stream_stop_reason == "supervision_expired"
+    assert body.held is False
+    assert rt._stream_running is False
+    assert rt._last_skill_stopped is True
+    assert rt.status()["external_supervision"]["expired"] is True
+    assert not _god(http_base)["fallen"]
+    late = rt.setpoint(execution_id="sup-watch-1", seq=2, ttl_ms=4000.0, target={"vx": 0.5})
+    assert late["ok"] is False and "External supervision expired" in late["message"]
+
+    # Path B: immediate setpoint() defense-in-depth when deadline elapsed before watcher poll wakes
+    tok, gen = _reset_and_claim(g1_cert)
+    r2 = client.post(
+        "/executions/setpoint",
+        json={
+            "token": tok,
+            "generation": gen,
+            "execution_id": "sup-imm-1",
+            "seq": 1,
+            "ttl_ms": 4000.0,
+            "target": {"vx": 0.5, "vy": 0.0, "wz": 0.0},
+            "action": "stream_velocity",
+        },
+    )
+    assert r2.status_code == 200 and r2.json()["ok"] is True
+    time.sleep(0.35)
+    assert body._stream_active is True
+
+    with rt._supervision_lock:
+        rt._supervision_deadline = time.monotonic() - 0.01
+    imm = rt.setpoint(execution_id="sup-imm-1", seq=2, ttl_ms=4000.0, target={"vx": 0.5})
+    assert imm["ok"] is False and "External supervision expired" in imm["message"]
+    assert body._stream_active is False
+    assert body._cmd.tolist() == [0.0, 0.0, 0.0]
+    assert body._stream_stop_reason == "supervision_expired"
+    assert body.held is False
+    assert body.status()["stop_evidence"]["stop_confirmed"] is True
+    assert rt._stream_running is False
+    assert rt._last_skill_stopped is True
+    assert not _god(http_base)["fallen"]
+
+    # Recovery after fresh observation + supervise
+    obs, _ = rt.observe()
+    assert rt.supervise(obs["frame_seq"])["ok"] is True
+    rec = rt.setpoint(execution_id="sup-rec-1", seq=1, ttl_ms=500.0, target={"vx": 0.3, "vy": 0.0, "wz": 0.0})
+    assert rec["ok"] is True
+    pre = client.post("/executions/preempt", json={"token": tok, "generation": gen, "mode": "early_stop"})
+    assert pre.status_code == 200 and pre.json()["stop_confirmed"] is True
+
+
+def test_zero_target_setpoint_mid_walk_reports_decelerating_then_settled(g1_cert):
+    """Zero-velocity setpoint mid-walk reports motion_phase='decelerating' while ramping down, then 'settled'."""
+    client: TestClient = g1_cert["client"]
+    body = g1_cert["body"]
+
+    tok, gen = _reset_and_claim(g1_cert)
+    _stream_steps(g1_cert, tok, gen, "zero-decel", [({"vx": 0.8, "vy": 0.0, "wz": 0.0}, 0.7)], hz=20.0)
+    assert any(abs(v) > 1e-3 for v in body._stream_smooth_cmd)
+
+    r_zero = client.post(
+        "/executions/setpoint",
+        json={
+            "token": tok,
+            "generation": gen,
+            "execution_id": "zero-decel",
+            "seq": 999,
+            "ttl_ms": 3000.0,
+            "target": {"vx": 0.0, "vy": 0.0, "wz": 0.0},
+            "action": "stream_velocity",
+        },
+    )
+    assert r_zero.status_code == 200 and r_zero.json()["ok"] is True
+    assert body.status()["motion_phase"] == "decelerating"
+    assert body.execution_status()["motion_phase"] == "decelerating"
+
+    deadline = time.monotonic() + 8.0
+    while time.monotonic() < deadline:
+        if body.status()["motion_phase"] == "settled":
+            break
+        time.sleep(0.05)
+    else:
+        pytest.fail(f"zero-target stream did not transition from decelerating to settled: {body.status()}")
+
+    assert body._stream_smooth_cmd == [0.0, 0.0, 0.0]
+    assert body.status()["stop_evidence"]["stop_confirmed"] is True
+    pre = client.post("/executions/preempt", json={"token": tok, "generation": gen, "mode": "early_stop"})
+    assert pre.status_code == 200 and pre.json()["stop_confirmed"] is True
+
+
+def test_builtin_setpoint_restores_last_skill_on_refused_stream_start(tmp_path):
+    """Rejected initial stream_velocity setpoint restores prior _last_skill and _last_skill_stopped."""
+    from nerv.body.skills import StopFlag
+
+    hashes = {}
+    for name in ("policy.onnx", "contract.json", "release.yaml"):
+        (tmp_path / name).write_text(name)
+        hashes[name] = hashlib.sha256(name.encode()).hexdigest()
+    contract = {
+        "validated": True,
+        "scenes": ["apt"],
+        "pairs": [["move_forward", "stream_velocity"], ["stream_velocity", "move_forward"]],
+        "policy_sha256": hashes,
+    }
+    binding = SimpleNamespace(mode="sim", configuration={"skill_transitions": contract, "scene_profile": "apt"})
+    profile = SimpleNamespace(id="g1-rollback", family="humanoid", configuration={})
+    rt = BuiltinRuntime(profile, binding)
+    rt.stop = StopFlag()
+    rt._impl = SimpleNamespace(
+        policy=SimpleNamespace(dir=str(tmp_path)),
+        runner=SimpleNamespace(_control=threading.local(), running=""),
+        held=False,
+        status=lambda: {"held": False, "stop_evidence": {"stop_confirmed": True}},
+        execution_status=lambda: {"running": False, "execution": ""},
+        tools=lambda: [{"name": n, "kind": "skill"} for n in ("move_forward", "stream_velocity")],
+        invoke=lambda name, **kw: {"ok": True, "data": {"stop_confirmed": True}},
+        setpoint=lambda **_kw: {"ok": False, "reason": "braked", "message": "inhibited"},
+    )
+    assert rt.invoke("move_forward", meters=1.0)["ok"] is True
+    assert rt._last_skill == "move_forward" and rt._last_skill_stopped is True
+
+    res = rt.setpoint(execution_id="e1", seq=1, ttl_ms=400.0, target={"vx": 0.6})
+    assert res["ok"] is False
+    assert rt._last_skill == "move_forward"
+    assert rt._last_skill_stopped is True
+    assert rt._stream_running is False

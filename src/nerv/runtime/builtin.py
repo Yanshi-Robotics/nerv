@@ -32,6 +32,7 @@ class BuiltinRuntime:
         self._sensor_bus = None
         self._sensor_lock = threading.Lock()
         self._supervision_lock = threading.RLock()
+        self._supervision_halt_lock = threading.Lock()
         self._frames = OrderedDict()
         self._frame_seq = 0
         self._last_ack = 0
@@ -138,8 +139,51 @@ class BuiltinRuntime:
                 self._supervision_thread.start()
             return {"ok": True, "frame_seq": frame_seq}
 
+    def _is_stream_active(self):
+        if getattr(self, "_stream_running", False):
+            return True
+        if self._impl is None:
+            return False
+        if getattr(self._impl, "_stream_active", False):
+            return True
+        exec_st = self._impl_execution_status()
+        return bool(exec_st.get("running") and exec_st.get("execution") == "stream_velocity")
+
+    def _halt_active_stream_for_supervision(self):
+        with self._supervision_halt_lock:
+            with self._supervision_lock:
+                if not self._supervision_expired:
+                    return
+                impl = self._impl
+                if impl is None:
+                    return
+                self.stop.request()
+                active = self._is_stream_active()
+            if not active:
+                return
+            cancel_fn = getattr(impl, "cancel_current", None) or getattr(impl, "stop_stream", None)
+            res = {}
+            if callable(cancel_fn):
+                try:
+                    res = dict(cancel_fn("supervision_expired") or {})
+                except Exception:
+                    res = {}
+            else:
+                preempt_fn = getattr(impl, "preempt", None)
+                if callable(preempt_fn):
+                    try:
+                        res = dict(preempt_fn(mode="early_stop", reason="supervision_expired") or {})
+                    except Exception:
+                        res = {}
+            with self._supervision_lock:
+                if not self._impl_execution_status().get("running"):
+                    self._stream_running = False
+                if res.get("stop_confirmed") is True:
+                    self._last_skill_stopped = True
+
     def _watch_supervision(self):
         while not self._closed.wait(self._supervision_config["poll_s"]):
+            expired_now = False
             with self._supervision_lock:
                 if (self._supervision_deadline is not None and not self._supervision_expired
                         and time.monotonic() >= self._supervision_deadline):
@@ -148,6 +192,12 @@ class BuiltinRuntime:
                     # current action observes it before its next control step.
                     if self._impl:
                         self.stop.request()
+                    expired_now = True
+            if expired_now:
+                try:
+                    self._halt_active_stream_for_supervision()
+                except Exception:
+                    pass
 
     def supervision_sensors(self):
         return self.sensor_names()
@@ -415,10 +465,14 @@ class BuiltinRuntime:
         if getattr(self._impl, "held", False):
             return {"ok": False, "held": True, "message": "the runtime is held"}
         with self._supervision_lock:
-            if self._supervision_expired or (
+            expired = self._supervision_expired or (
                 self._supervision_deadline is not None and time.monotonic() >= self._supervision_deadline
-            ):
-                return {"ok": False, "message": "External supervision expired"}
+            )
+            if expired:
+                self._supervision_expired = True
+        if expired:
+            self._halt_active_stream_for_supervision()
+            return {"ok": False, "message": "External supervision expired"}
         setpoint_fn = getattr(self._impl, "setpoint", None)
         if not callable(setpoint_fn):
             return {"ok": False, "message": "runtime does not support continuous setpoints"}
@@ -434,6 +488,8 @@ class BuiltinRuntime:
             for action in self._impl.tools()
         )
         starting_new_stream = not (getattr(self, "_stream_running", False) and exec_st.get("running"))
+        prev_skill = self._last_skill
+        prev_stopped = self._last_skill_stopped
         if starting_new_stream and is_skill:
             evidence = self._impl.status().get("stop_evidence", {})
             if evidence.get("stop_confirmed") is not True:
@@ -477,19 +533,29 @@ class BuiltinRuntime:
             self._last_skill_stopped = False
             self._stream_running = True
 
-        res = dict(
-            setpoint_fn(
-                execution_id=execution_id,
-                seq=seq,
-                ttl_ms=ttl_ms,
-                target=target,
-                latest_frame_seq=latest_frame_seq,
+        try:
+            res = dict(
+                setpoint_fn(
+                    execution_id=execution_id,
+                    seq=seq,
+                    ttl_ms=ttl_ms,
+                    target=target,
+                    latest_frame_seq=latest_frame_seq,
+                )
+                or {}
             )
-            or {}
-        )
+        except BaseException:
+            if starting_new_stream and not self._impl_execution_status().get("running"):
+                self._stream_running = False
+                self._last_skill = prev_skill
+                self._last_skill_stopped = prev_stopped
+            raise
         if res.get("ok") is False and not self._impl_execution_status().get("running"):
             self._stream_running = False
-            if self._impl.status().get("stop_evidence", {}).get("stop_confirmed") is True:
+            if starting_new_stream:
+                self._last_skill = prev_skill
+                self._last_skill_stopped = prev_stopped
+            elif self._impl.status().get("stop_evidence", {}).get("stop_confirmed") is True:
                 self._last_skill_stopped = True
         return res
 

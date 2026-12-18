@@ -562,9 +562,20 @@ class VelocityPolicyBody:
                                 tgt if abs(tgt - cur) <= step else cur + math.copysign(step, tgt - cur)
                                 for cur, tgt, step in zip(stream_smooth, stream_target, max_steps)
                             ]
+                            settled_now = bool(
+                                self._stop_evidence.snapshot().get("stop_confirmed") and self._standing_ready()
+                            )
                             with stream_lock:
                                 if self._stream_active:
                                     self._stream_smooth_cmd = next_smooth
+                                    target_zero = not any(abs(v) > 1e-6 for v in self._stream_target)
+                                    smooth_zero = not any(abs(v) > 1e-6 for v in next_smooth)
+                                    if not target_zero:
+                                        self._motion_phase = "moving"
+                                    elif not smooth_zero:
+                                        self._motion_phase = "decelerating"
+                                    elif self._motion_phase == "decelerating" and settled_now:
+                                        self._motion_phase = "settled"
                                     still_active = True
                                 else:
                                     still_active = False
@@ -1459,7 +1470,15 @@ class HumanoidBody(VelocityPolicyBody):
             self._stream_deadline_mono = deadline_mono
             self._stream_stop_reason = ""
             self._stream_braked = False
-            self._motion_phase = "moving" if any_nonzero else "idle"
+            with self._cmd_lock:
+                cmd_nonzero = any(abs(float(v)) > 1e-6 for v in self._cmd)
+            smooth_nonzero = any(abs(float(v)) > 1e-6 for v in self._stream_smooth_cmd)
+            if any_nonzero:
+                self._motion_phase = "moving"
+            elif smooth_nonzero or cmd_nonzero:
+                self._motion_phase = "decelerating"
+            else:
+                self._motion_phase = "idle"
 
         return {
             "ok": True,
