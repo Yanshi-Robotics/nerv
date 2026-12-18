@@ -897,3 +897,183 @@ def test_builtin_setpoint_restores_last_skill_on_refused_stream_start(tmp_path):
     assert rt._last_skill == "move_forward"
     assert rt._last_skill_stopped is True
     assert rt._stream_running is False
+
+
+def test_builtin_setpoint_supervision_toctou_deterministic_barriers(tmp_path):
+    """Both pre-setpoint_fn and post-setpoint_fn supervision checks block/halt TOCTOU races."""
+    from nerv.body.skills import StopFlag
+
+    hashes = {}
+    for name in ("policy.onnx", "contract.json", "release.yaml"):
+        (tmp_path / name).write_text(name)
+        hashes[name] = hashlib.sha256(name.encode()).hexdigest()
+    contract = {
+        "validated": True,
+        "scenes": ["apt"],
+        "pairs": [["move_forward", "stream_velocity"], ["stream_velocity", "move_forward"]],
+        "policy_sha256": hashes,
+    }
+    sup_cfg = {"version": "fixture-1", "scenes": ["apt"], "timeout_s": 20, "max_observation_age_s": 40, "poll_s": 0.05}
+    binding = SimpleNamespace(mode="sim", configuration={"skill_transitions": contract, "scene_profile": "apt"})
+    profile = SimpleNamespace(
+        id="g1-toctou",
+        family="humanoid",
+        configuration={"buses": {"sim": {"settings": {"external_supervision": sup_cfg}}}},
+    )
+    rt = BuiltinRuntime(profile, binding)
+    rt.stop = StopFlag()
+    state = {"active": False, "setpoint_calls": 0, "cancel_calls": []}
+
+    def fake_setpoint(**_kw):
+        state["setpoint_calls"] += 1
+        state["active"] = True
+        if state["setpoint_calls"] == 1:
+            # Simulate _watch_supervision firing while setpoint_fn is in flight.
+            with rt._supervision_lock:
+                rt._supervision_expired = True
+        return {"ok": True, "execution_id": "e-race", "seq": 1}
+
+    def fake_cancel(reason="cancelled"):
+        state["cancel_calls"].append(reason)
+        state["active"] = False
+        return {"ok": True, "stop_confirmed": True}
+
+    rt._impl = SimpleNamespace(
+        policy=SimpleNamespace(dir=str(tmp_path)),
+        runner=SimpleNamespace(_control=threading.local(), running=""),
+        held=False,
+        status=lambda: {"held": False, "stop_evidence": {"stop_confirmed": True}},
+        execution_status=lambda: {"running": state["active"], "execution": "stream_velocity" if state["active"] else ""},
+        tools=lambda: [{"name": n, "kind": "skill"} for n in ("move_forward", "stream_velocity")],
+        invoke=lambda name, **kw: {"ok": True, "data": {"stop_confirmed": True}},
+        setpoint=fake_setpoint,
+        cancel_current=fake_cancel,
+        close=lambda: None,
+    )
+    rt._impl._stream_active = False
+
+    def sync_active_setpoint(**kw):
+        out = fake_setpoint(**kw)
+        rt._impl._stream_active = state["active"]
+        return out
+
+    def sync_active_cancel(reason="cancelled"):
+        out = fake_cancel(reason)
+        rt._impl._stream_active = state["active"]
+        return out
+
+    rt._impl.setpoint = sync_active_setpoint
+    rt._impl.cancel_current = sync_active_cancel
+
+    try:
+        assert rt.invoke("move_forward", meters=0.5)["ok"] is True
+
+        # Window 1: supervision expires during skill_transition_config() before pre-setpoint_fn check.
+        rt._frames[1] = time.monotonic()
+        assert rt.supervise(1)["ok"] is True
+        orig_cfg = rt.skill_transition_config
+
+        def expiring_cfg():
+            res_cfg = orig_cfg()
+            with rt._supervision_lock:
+                rt._supervision_expired = True
+            return res_cfg
+
+        rt.skill_transition_config = expiring_cfg
+        r_pre = rt.setpoint(execution_id="e-pre", seq=1, ttl_ms=4000.0, target={"vx": 0.5})
+        rt.skill_transition_config = orig_cfg
+        assert r_pre["ok"] is False and "External supervision expired" in r_pre["message"]
+        assert state["setpoint_calls"] == 0
+        assert rt._stream_running is False
+        assert rt._impl._stream_active is False
+        assert rt._last_skill == "move_forward" and rt._last_skill_stopped is True
+
+        # Window 2: supervision expires while setpoint_fn() is executing -> post-check halts active stream.
+        rt._frames[2] = time.monotonic()
+        assert rt.supervise(2)["ok"] is True
+        r_post = rt.setpoint(execution_id="e-post", seq=1, ttl_ms=4000.0, target={"vx": 0.5})
+        assert r_post["ok"] is False and "External supervision expired" in r_post["message"]
+        assert state["setpoint_calls"] == 1
+        assert state["cancel_calls"] == ["supervision_expired"]
+        assert state["active"] is False
+        assert rt._impl._stream_active is False
+        assert rt._stream_running is False
+        assert rt._last_skill_stopped is True
+    finally:
+        rt.close()
+
+
+def test_supervision_expiry_setpoint_toctou_race_25_trials(g1_cert):
+    """25-trial natural TOCTOU race stress test: supervision expiry never leaves stream_velocity active."""
+    client: TestClient = g1_cert["client"]
+    rt: BuiltinRuntime = g1_cert["rt"]
+    body = g1_cert["body"]
+    http_base: str = g1_cert["http"]
+
+    tok, gen = _reset_and_claim(g1_cert)
+    mv = rt.invoke("move_forward", meters=0.5)
+    assert mv["ok"] is True
+
+    race_hits = 0
+    active_while_expired = 0
+    try:
+        for i in range(25):
+            obs, _ = rt.observe()
+            assert rt.supervise(obs["frame_seq"])["ok"] is True
+            with rt._supervision_lock:
+                rt._last_skill = "move_forward"
+                rt._last_skill_stopped = True
+                rt._supervision_deadline = time.monotonic() + (i % 15) * 0.001
+
+            res = rt.setpoint(
+                execution_id=f"nat-{i}",
+                seq=1,
+                ttl_ms=4000.0,
+                target={"vx": 0.5, "vy": 0.0, "wz": 0.0},
+            )
+            if res.get("ok") is False:
+                assert "External supervision expired" in res.get("message", "")
+                assert body._stream_active is False
+
+            time.sleep(0.25)
+            with rt._supervision_lock:
+                sup_expired = rt._supervision_expired
+            if res.get("ok") is True and sup_expired and body._stream_active:
+                race_hits += 1
+            if sup_expired and body._stream_active:
+                active_while_expired += 1
+
+            deadline = time.monotonic() + 6.0
+            while time.monotonic() < deadline:
+                st = body.status()
+                if (
+                    rt._supervision_expired
+                    and not body._stream_active
+                    and not body._stream_settling
+                    and not rt._stream_running
+                    and st["stop_evidence"].get("stop_confirmed") is True
+                    and body._standing_ready()
+                ):
+                    break
+                time.sleep(0.05)
+            else:
+                pytest.fail(f"trial {i} did not settle after supervision expiry: {body.status()}")
+
+            assert body._cmd.tolist() == [0.0, 0.0, 0.0]
+            assert body.held is False
+            assert rt._last_skill_stopped is True
+            assert not _god(http_base)["fallen"]
+    finally:
+        rt._last_skill = None
+        rt._last_skill_stopped = True
+
+    assert race_hits == 0
+    assert active_while_expired == 0
+
+    # Clean recovery after fresh observation + supervise
+    obs, _ = rt.observe()
+    assert rt.supervise(obs["frame_seq"])["ok"] is True
+    rec = rt.setpoint(execution_id="nat-rec-1", seq=1, ttl_ms=500.0, target={"vx": 0.3, "vy": 0.0, "wz": 0.0})
+    assert rec["ok"] is True
+    pre = client.post("/executions/preempt", json={"token": tok, "generation": gen, "mode": "early_stop"})
+    assert pre.status_code == 200 and pre.json()["stop_confirmed"] is True

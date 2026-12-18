@@ -149,37 +149,40 @@ class BuiltinRuntime:
         exec_st = self._impl_execution_status()
         return bool(exec_st.get("running") and exec_st.get("execution") == "stream_velocity")
 
-    def _halt_active_stream_for_supervision(self):
-        with self._supervision_halt_lock:
-            with self._supervision_lock:
-                if not self._supervision_expired:
-                    return
-                impl = self._impl
-                if impl is None:
-                    return
-                self.stop.request()
-                active = self._is_stream_active()
-            if not active:
+    def _halt_active_stream_for_supervision_locked(self):
+        with self._supervision_lock:
+            if not self._supervision_expired:
                 return
-            cancel_fn = getattr(impl, "cancel_current", None) or getattr(impl, "stop_stream", None)
-            res = {}
-            if callable(cancel_fn):
+            impl = self._impl
+            if impl is None:
+                return
+            self.stop.request()
+            active = self._is_stream_active()
+        if not active:
+            return
+        cancel_fn = getattr(impl, "cancel_current", None) or getattr(impl, "stop_stream", None)
+        res = {}
+        if callable(cancel_fn):
+            try:
+                res = dict(cancel_fn("supervision_expired") or {})
+            except Exception:
+                res = {}
+        else:
+            preempt_fn = getattr(impl, "preempt", None)
+            if callable(preempt_fn):
                 try:
-                    res = dict(cancel_fn("supervision_expired") or {})
+                    res = dict(preempt_fn(mode="early_stop", reason="supervision_expired") or {})
                 except Exception:
                     res = {}
-            else:
-                preempt_fn = getattr(impl, "preempt", None)
-                if callable(preempt_fn):
-                    try:
-                        res = dict(preempt_fn(mode="early_stop", reason="supervision_expired") or {})
-                    except Exception:
-                        res = {}
-            with self._supervision_lock:
-                if not self._impl_execution_status().get("running"):
-                    self._stream_running = False
-                if res.get("stop_confirmed") is True:
-                    self._last_skill_stopped = True
+        with self._supervision_lock:
+            if not self._impl_execution_status().get("running"):
+                self._stream_running = False
+            if res.get("stop_confirmed") is True:
+                self._last_skill_stopped = True
+
+    def _halt_active_stream_for_supervision(self):
+        with self._supervision_halt_lock:
+            self._halt_active_stream_for_supervision_locked()
 
     def _watch_supervision(self):
         while not self._closed.wait(self._supervision_config["poll_s"]):
@@ -525,39 +528,75 @@ class BuiltinRuntime:
                         "ok": False,
                         "message": "Runtime skill transition is unqualified or stopping is unconfirmed",
                     }
-            self._last_skill = "stream_velocity"
-            self._last_skill_stopped = False
-            self._stream_running = True
-        elif starting_new_stream:
-            self._last_skill = "stream_velocity"
-            self._last_skill_stopped = False
-            self._stream_running = True
 
-        try:
-            res = dict(
-                setpoint_fn(
-                    execution_id=execution_id,
-                    seq=seq,
-                    ttl_ms=ttl_ms,
-                    target=target,
-                    latest_frame_seq=latest_frame_seq,
+        with self._supervision_halt_lock:
+            with self._supervision_lock:
+                pre_expired = bool(
+                    self.external_supervision_config().get("validated")
+                    and (
+                        self._supervision_expired
+                        or (self._supervision_deadline is not None and time.monotonic() >= self._supervision_deadline)
+                    )
                 )
-                or {}
-            )
-        except BaseException:
-            if starting_new_stream and not self._impl_execution_status().get("running"):
-                self._stream_running = False
-                self._last_skill = prev_skill
-                self._last_skill_stopped = prev_stopped
-            raise
-        if res.get("ok") is False and not self._impl_execution_status().get("running"):
-            self._stream_running = False
-            if starting_new_stream:
-                self._last_skill = prev_skill
-                self._last_skill_stopped = prev_stopped
-            elif self._impl.status().get("stop_evidence", {}).get("stop_confirmed") is True:
-                self._last_skill_stopped = True
-        return res
+                if pre_expired:
+                    self._supervision_expired = True
+                    if self._impl:
+                        self.stop.request()
+                    if starting_new_stream:
+                        self._stream_running = False
+                        self._last_skill = prev_skill
+                        self._last_skill_stopped = prev_stopped
+                elif starting_new_stream:
+                    self._last_skill = "stream_velocity"
+                    self._last_skill_stopped = False
+                    self._stream_running = True
+            if pre_expired:
+                self._halt_active_stream_for_supervision_locked()
+                return {"ok": False, "message": "External supervision expired"}
+
+            try:
+                res = dict(
+                    setpoint_fn(
+                        execution_id=execution_id,
+                        seq=seq,
+                        ttl_ms=ttl_ms,
+                        target=target,
+                        latest_frame_seq=latest_frame_seq,
+                    )
+                    or {}
+                )
+            except BaseException:
+                if starting_new_stream and not self._impl_execution_status().get("running"):
+                    with self._supervision_lock:
+                        self._stream_running = False
+                        self._last_skill = prev_skill
+                        self._last_skill_stopped = prev_stopped
+                raise
+            if res.get("ok") is False and not self._impl_execution_status().get("running"):
+                stop_confirmed = self._impl.status().get("stop_evidence", {}).get("stop_confirmed") is True
+                with self._supervision_lock:
+                    self._stream_running = False
+                    if starting_new_stream:
+                        self._last_skill = prev_skill
+                        self._last_skill_stopped = prev_stopped
+                    elif stop_confirmed:
+                        self._last_skill_stopped = True
+            with self._supervision_lock:
+                post_expired = bool(
+                    self.external_supervision_config().get("validated")
+                    and (
+                        self._supervision_expired
+                        or (self._supervision_deadline is not None and time.monotonic() >= self._supervision_deadline)
+                    )
+                )
+                if post_expired:
+                    self._supervision_expired = True
+                    if self._impl:
+                        self.stop.request()
+            if post_expired:
+                self._halt_active_stream_for_supervision_locked()
+                return {"ok": False, "message": "External supervision expired"}
+            return res
 
     def config_options(self):
         return self._impl.config_options() if self._impl else []
