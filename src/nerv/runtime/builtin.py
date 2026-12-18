@@ -28,6 +28,7 @@ class BuiltinRuntime:
         self._impl = None
         self._last_skill = None
         self._last_skill_stopped = True
+        self._stream_running = False
         self._sensor_bus = None
         self._sensor_lock = threading.Lock()
         self._supervision_lock = threading.RLock()
@@ -201,12 +202,18 @@ class BuiltinRuntime:
             camera = (sensor.get("camera") or name) if isinstance(sensor, dict) else name
             try:
                 data, mime, source = self._sensor_bus.sensor_frame(camera)
-                if mime != "image/png":
-                    if not mime.startswith("image/"):
-                        raise ValueError("camera did not return an image")
+                norm_mime = str(mime or "").split(";", 1)[0].strip().lower()
+                raw = bytes(data)
+                if norm_mime in ("image/jpeg", "image/jpg") or raw.startswith(b"\xff\xd8\xff"):
+                    data = raw
+                elif norm_mime == "image/png" or raw.startswith(b"\x89PNG\r\n\x1a\n"):
+                    data = raw
+                elif norm_mime.startswith("image/"):
                     buf = io.BytesIO()
-                    Image.open(io.BytesIO(data)).convert("RGB").save(buf, format="PNG")
+                    Image.open(io.BytesIO(raw)).convert("RGB").save(buf, format="JPEG", quality=85)
                     data = buf.getvalue()
+                else:
+                    raise ValueError("camera did not return an image")
                 images.append((name, data))
                 import hashlib
                 state.setdefault('image_frames', {})[name] = {
@@ -215,6 +222,27 @@ class BuiltinRuntime:
             except Exception as error:
                 state.setdefault("sensor_errors", {})[name] = f"{type(error).__name__}: {error}"
         return state, images
+
+    def _impl_execution_status(self):
+        if not self._impl:
+            return {"running": False, "execution": ""}
+        fn = getattr(self._impl, "execution_status", None)
+        if callable(fn):
+            st = dict(fn() or {})
+            runner_running = getattr(getattr(self._impl, "runner", None), "running", "")
+            st.setdefault("running", bool(runner_running))
+            st.setdefault("execution", runner_running)
+            return st
+        runner_running = getattr(getattr(self._impl, "runner", None), "running", "")
+        return {"running": bool(runner_running), "execution": runner_running}
+
+    def _sync_stream_completion(self):
+        if not getattr(self, "_stream_running", False) or not self._impl:
+            return
+        if not self._impl_execution_status().get("running"):
+            if self._impl.status().get("stop_evidence", {}).get("stop_confirmed") is True:
+                self._last_skill_stopped = True
+            self._stream_running = False
 
     def invoke(self, name, _control_guard=nullcontext, **kwargs):
         if self._impl is None:
@@ -230,6 +258,7 @@ class BuiltinRuntime:
                 with _control_guard():
                     yield
 
+        self._sync_stream_completion()
         is_skill = bool(getattr(self.binding, 'configuration', {}).get('skill_transitions')) and any(
             action['name'] == name and action.get('kind') == 'skill' for action in self._impl.tools())
         if is_skill:
@@ -273,21 +302,196 @@ class BuiltinRuntime:
         return state
 
     def execution_status(self):
-        return {"running": bool(self._impl and self._impl.runner.running),
-                "execution": self._impl.runner.running if self._impl else ""}
+        self._sync_stream_completion()
+        return self._impl_execution_status()
 
     def sensor_names(self):
         return (self._impl.sensor_names() if self._impl else [
             s["name"] if isinstance(s, dict) else str(s)
             for s in self.profile.configuration.get("sensors", [])])
 
+    @property
+    def safe_sensor_jpeg(self):
+        if self._impl is None:
+            return bool(getattr(self.binding, "configuration", {}).get("bus_url"))
+        return hasattr(self._impl, "sensor_jpeg") or hasattr(self._impl, "bus")
+
+    def _camera_for_sensor(self, name):
+        for sensor in self.profile.configuration.get("sensors", []):
+            sname = sensor["name"] if isinstance(sensor, dict) else str(sensor)
+            if sname == name:
+                return (sensor.get("camera") or sname) if isinstance(sensor, dict) else sname
+        return None
+
+    @staticmethod
+    def _as_jpeg(data, mime=""):
+        if not data:
+            return None
+        raw = bytes(data)
+        norm_mime = str(mime or "").split(";", 1)[0].strip().lower()
+        if norm_mime in ("image/jpeg", "image/jpg") or raw.startswith(b"\xff\xd8\xff"):
+            return raw
+        from nerv_runtime_sdk.node import jpeg_from_png
+        return jpeg_from_png(raw)
+
     def stream_jpeg(self):
         return self._impl.stream_jpeg() if self._impl else None
 
     def sensor_jpeg(self, name):
-        from nerv_runtime_sdk.node import jpeg_from_png
-        _state, images = self.observe()
-        return next((jpeg_from_png(png) for key, png in images if key == name and png), None)
+        if self._impl is not None:
+            if hasattr(self._impl, "sensor_jpeg"):
+                return self._impl.sensor_jpeg(name)
+            if hasattr(self._impl, "bus"):
+                camera = getattr(self._impl, "_cam_map", {}).get(name) or self._camera_for_sensor(name)
+                if not camera:
+                    return None
+                try:
+                    data, mime = self._impl.bus.sensor(camera)
+                except Exception:
+                    return None
+                return self._as_jpeg(data, mime)
+            _state, images = self._impl.observe()
+            return next((self._as_jpeg(blob) for key, blob in images if key == name and blob), None)
+        camera = self._camera_for_sensor(name)
+        bus_url = getattr(self.binding, "configuration", {}).get("bus_url")
+        if not camera or not bus_url:
+            return None
+        from ..body.bus_zmq import ZmqBus
+        with self._sensor_lock:
+            if self._sensor_bus is None:
+                self._sensor_bus = ZmqBus(bus_url)
+        try:
+            data, mime, _source = self._sensor_bus.sensor_frame(camera)
+        except Exception:
+            return None
+        return self._as_jpeg(data, mime)
+
+    def preempt(self, *, mode="early_stop", reason="preempt"):
+        if mode not in ("early_stop", "retarget"):
+            return {"ok": False, "message": "Unsupported preempt mode"}
+        if self._impl is None:
+            return {
+                "ok": True,
+                "mode": mode,
+                "held": False,
+                "stop_confirmed": True,
+                "stop_evidence": {"stop_confirmed": True, "stop_state": "stopped"},
+                "message": f"Preempted ({mode})",
+            }
+        preempt_fn = getattr(self._impl, "preempt", None)
+        if callable(preempt_fn):
+            res = dict(preempt_fn(mode=mode, reason=reason) or {})
+        else:
+            if getattr(getattr(self._impl, "runner", None), "running", ""):
+                self.stop.request()
+            ev = (self._impl.status() or {}).get("stop_evidence") or {"stop_confirmed": False}
+            res = {
+                "ok": True,
+                "mode": mode,
+                "held": bool(getattr(self._impl, "held", False)),
+                "stop_confirmed": bool(ev.get("stop_confirmed")),
+                "stop_evidence": ev,
+            }
+        if res.get("stop_confirmed") is True and not res.get("held"):
+            self._stream_running = False
+            self._last_skill_stopped = True
+        elif not self._impl_execution_status().get("running"):
+            self._stream_running = False
+        return res
+
+    def setpoint(
+        self,
+        *,
+        execution_id="",
+        seq=0,
+        ttl_ms=0.0,
+        target=None,
+        latest_frame_seq=None,
+    ):
+        if self._impl is None:
+            return {"ok": False, "message": "prepare the runtime first"}
+        if self._closed.is_set():
+            return {"ok": False, "message": "runtime is closed"}
+        if getattr(self._impl, "held", False):
+            return {"ok": False, "held": True, "message": "the runtime is held"}
+        with self._supervision_lock:
+            if self._supervision_expired or (
+                self._supervision_deadline is not None and time.monotonic() >= self._supervision_deadline
+            ):
+                return {"ok": False, "message": "External supervision expired"}
+        setpoint_fn = getattr(self._impl, "setpoint", None)
+        if not callable(setpoint_fn):
+            return {"ok": False, "message": "runtime does not support continuous setpoints"}
+
+        self._sync_stream_completion()
+        exec_st = self._impl_execution_status()
+        runner_running = getattr(getattr(self._impl, "runner", None), "running", "")
+        if runner_running and runner_running != "stream_velocity":
+            return {"ok": False, "message": f"another skill ({runner_running}) is still running"}
+
+        is_skill = bool(getattr(self.binding, "configuration", {}).get("skill_transitions")) and any(
+            action["name"] == "stream_velocity" and action.get("kind") == "skill"
+            for action in self._impl.tools()
+        )
+        starting_new_stream = not (getattr(self, "_stream_running", False) and exec_st.get("running"))
+        if starting_new_stream and is_skill:
+            evidence = self._impl.status().get("stop_evidence", {})
+            if evidence.get("stop_confirmed") is not True:
+                return {
+                    "ok": False,
+                    "message": "Current stable-stop evidence is unavailable",
+                    "data": {"stop_confirmed": False, "stop_state": "stop_unconfirmed"},
+                }
+            if not getattr(self._impl, "_standing_ready", lambda: True)():
+                return {
+                    "ok": False,
+                    "message": "Standing feedback handover is not complete",
+                    "data": {
+                        "stop_confirmed": True,
+                        "stop_state": "stopped",
+                        "control_ready": False,
+                        "reason": "standing_handover_pending",
+                    },
+                }
+            if not self._last_skill_stopped:
+                return {
+                    "ok": False,
+                    "message": "Previous motion stop is unconfirmed; operator recovery is required",
+                }
+            if self._last_skill is not None and self._last_skill != "stream_velocity":
+                contract = self.skill_transition_config()
+                if (
+                    not self._last_skill_stopped
+                    or not contract.get("validated")
+                    or [self._last_skill, "stream_velocity"] not in contract.get("pairs", [])
+                ):
+                    return {
+                        "ok": False,
+                        "message": "Runtime skill transition is unqualified or stopping is unconfirmed",
+                    }
+            self._last_skill = "stream_velocity"
+            self._last_skill_stopped = False
+            self._stream_running = True
+        elif starting_new_stream:
+            self._last_skill = "stream_velocity"
+            self._last_skill_stopped = False
+            self._stream_running = True
+
+        res = dict(
+            setpoint_fn(
+                execution_id=execution_id,
+                seq=seq,
+                ttl_ms=ttl_ms,
+                target=target,
+                latest_frame_seq=latest_frame_seq,
+            )
+            or {}
+        )
+        if res.get("ok") is False and not self._impl_execution_status().get("running"):
+            self._stream_running = False
+            if self._impl.status().get("stop_evidence", {}).get("stop_confirmed") is True:
+                self._last_skill_stopped = True
+        return res
 
     def config_options(self):
         return self._impl.config_options() if self._impl else []
@@ -311,6 +515,9 @@ class BuiltinRuntime:
                     "stop_confirmed": False, "stop_state": "offline"}
         cancel = getattr(self._impl, 'cancel_current', self._impl.hold)
         result = cancel(reason)
+        self._stream_running = False
+        if result.get("stop_confirmed") is True:
+            self._last_skill_stopped = True
         return {**result, "accepted": True, "dispatch_revoked": True}
 
     def hold(self, reason="operator"):

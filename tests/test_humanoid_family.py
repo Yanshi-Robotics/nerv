@@ -170,9 +170,9 @@ def test_walk_and_turn(humanoid):
     print(f"[humanoid] observation: {state} images={[(n, len(b)) for n, b in images]}")
     for key in ("x", "y", "room", "room_label", "odom_xy", "pose"):
         assert key not in state, "ground truth leaked into the observation"
-    assert images and images[0][0] == "camera:head" and images[0][1][:8] == b"\x89PNG\r\n\x1a\n"
+    assert images and images[0][0] == "camera:head" and images[0][1][:3] == b"\xff\xd8\xff"
     tools = {t["name"] for t in body.tools()}
-    assert tools == {"move_forward", "turn_left", "turn_right"}
+    assert tools == {"move_forward", "turn_left", "turn_right", "stream_velocity"}
 
 
 HOLD_SETTLE_S = 1.0           # sim seconds to watch the held pose

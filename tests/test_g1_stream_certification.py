@@ -1,0 +1,734 @@
+"""Independent certification matrix for Unitree G1 continuous stream_velocity,
+LQR standing switchback, clearance emergency braking, deadman stop, early_stop preemption,
+skill transitions, native JPEG passthrough, and dual-camera 200+ frame preview.
+"""
+from __future__ import annotations
+
+import hashlib
+import math
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+import httpx
+import pytest
+import yaml
+from fastapi.testclient import TestClient
+
+from nerv import paths
+from nerv.body.families.humanoid import REASON_BRAKED
+from nerv.platform.registry import Registry
+from nerv.runtime.builtin import BuiltinRuntime
+from nerv_runtime_sdk.node import BodyNode, build_app
+
+pytest.importorskip("mujoco")
+pytest.importorskip("onnxruntime")
+pytest.importorskip("zmq")
+
+WORLD, BODY = "apt", "humanoid-unitree-g1"
+EXPECTED_POLICY_ONNX_SHA256 = "07400671a8fffae172d261688bc84f0e60d3d656156b564dbdc0a4638fb695c6"
+HEALTH_WAIT_S = 90.0
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _resolve_g1_policy_dir() -> str | None:
+    override = os.environ.get("NERV_G1_POLICY_DIR", "").strip()
+    if override and os.path.isdir(override):
+        return override
+    staging = "/home/jeff/.nerv/policy-staging/g1-29dof-turn/publish"
+    if os.path.isdir(staging):
+        return staging
+    from nerv.motion_policies import selected_binding
+
+    for home in dict.fromkeys([paths.NERV_HOME, os.path.join(os.path.expanduser("~"), ".nerv")]):
+        try:
+            record = selected_binding(home, "g1-29dof-turn", "humanoid", "unitree/g1/dof29")
+            path = record.get("path", "")
+            if path and os.path.isdir(path):
+                return path
+        except (OSError, ValueError, KeyError):
+            continue
+    return None
+
+
+def _skip_reason() -> str:
+    assets = os.path.join(paths.REPO_ROOT, "nerv-assets")
+    if not os.path.isdir(assets):
+        return "nerv-assets/ submodule is not initialised"
+    if not os.path.isfile(os.path.join(assets, "build", "apt-g1.xml")):
+        return f"arena {assets}/build/apt-g1.xml does not exist"
+    policy_dir = _resolve_g1_policy_dir()
+    if not policy_dir:
+        return "no managed g1-29dof-turn policy binding configured"
+    for fn in ("policy.onnx", "contract.json", "release.yaml"):
+        if not os.path.isfile(os.path.join(policy_dir, fn)):
+            return f"policy release {policy_dir} lacks {fn}"
+    return ""
+
+
+@pytest.fixture(scope="module")
+def g1_cert(tmp_path_factory):
+    reason = _skip_reason()
+    if reason:
+        pytest.skip(f"G1 stream certification needs real assets: {reason}")
+
+    from nerv.motion_policies import check, import_policy
+    from nerv.platform.registry.schema import BodySpec
+
+    policy_dir = _resolve_g1_policy_dir()
+    assert policy_dir is not None
+    policy_onnx_sha = hashlib.sha256(Path(policy_dir, "policy.onnx").read_bytes()).hexdigest()
+    assert policy_onnx_sha == EXPECTED_POLICY_ONNX_SHA256
+
+    policy_home = tmp_path_factory.mktemp("cert-policy-home")
+    policy_record = import_policy(policy_home, "g1-29dof-turn", policy_dir)
+    check(policy_home, policy_record["id"])
+
+    http_port, bus_port = _free_port(), _free_port()
+    env = dict(os.environ)
+    env.setdefault("MUJOCO_GL", "egl")
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-B",
+            "-m",
+            "nerv.world",
+            "--world",
+            WORLD,
+            "--body",
+            BODY,
+            "--http-port",
+            str(http_port),
+            "--bus-port",
+            str(bus_port),
+        ],
+        env=env,
+        cwd=str(tmp_path_factory.mktemp("cert_world")),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    base = f"http://127.0.0.1:{http_port}"
+    t0, ok = time.time(), False
+    while time.time() - t0 < HEALTH_WAIT_S:
+        if proc.poll() is not None:
+            break
+        try:
+            r = httpx.get(base + "/health", timeout=1.0)
+            if r.status_code == 200 and r.json().get("ok"):
+                ok = True
+                break
+        except Exception:
+            pass
+        time.sleep(0.25)
+    if not ok:
+        out = proc.stdout.read() if proc.poll() is not None else "(still running, no /health)"
+        proc.kill()
+        proc.wait(timeout=5)
+        pytest.fail(f"world node did not come up: {out}")
+
+    raw_yaml = yaml.safe_load((Path(paths.BODIES_DIR) / BODY / "body.yaml").read_text(encoding="utf-8"))
+    spec_dict = Registry().body(BODY).model_dump()
+    spec_dict = BodySpec.model_validate(spec_dict).model_dump()
+    spec_dict["policy_error"] = ""
+    for skill in spec_dict["skills"].values():
+        skill.update(policy=policy_record["path"], policy_record=policy_record)
+
+    sim_settings = raw_yaml["buses"]["sim"]["settings"]
+    profile = SimpleNamespace(id=BODY, family="humanoid", configuration=spec_dict)
+    binding = SimpleNamespace(
+        mode="sim",
+        configuration={
+            "bus_url": f"tcp://127.0.0.1:{bus_port}",
+            "assets_root": os.path.join(paths.REPO_ROOT, "nerv-assets"),
+            "scene_profile": "apt",
+            "external_supervision": dict(sim_settings["external_supervision"]),
+            "skill_transitions": dict(sim_settings["skill_transitions"]),
+        },
+    )
+    rt = BuiltinRuntime(profile, binding)
+    assert rt.prepare()["ok"] is True
+    node = BodyNode(rt, guidance="g1-cert", stop=rt.stop, armed=True, require_control=True)
+    app = build_app(node, [])
+    gen_box = {"gen": 0}
+
+    try:
+        with TestClient(app) as client:
+            yield {
+                "rt": rt,
+                "body": rt._impl,
+                "node": node,
+                "client": client,
+                "http": base,
+                "gen_box": gen_box,
+            }
+    finally:
+        rt.close()
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5)
+
+
+def _god(http_base: str) -> dict:
+    return httpx.get(http_base + "/status", timeout=5).json()
+
+
+def _reset_and_claim(ctx: dict) -> tuple[str, int]:
+    rt: BuiltinRuntime = ctx["rt"]
+    body = ctx["body"]
+    client: TestClient = ctx["client"]
+    node: BodyNode = ctx["node"]
+    http_base: str = ctx["http"]
+
+    pre_st = body.status().get("state") or {}
+    pre_t = float(pre_st.get("t", 0.0) or 0.0)
+    assert httpx.post(http_base + "/reset", timeout=5).json()["ok"] is True
+
+    # Wait until _policy_loop observes the reset (sim clock drops below pre_t) AND
+    # completes LQR standing handover so we never race against post-reset balance.reset().
+    saw_reset = pre_t < 0.3
+    deadline = time.monotonic() + 15.0
+    while time.monotonic() < deadline:
+        st = body.status()
+        cur_t = float((st.get("state") or {}).get("t", 0.0) or 0.0)
+        if cur_t < pre_t or cur_t < 0.3:
+            saw_reset = True
+        if (
+            saw_reset
+            and not rt.held
+            and not body.execution_status()["running"]
+            and st["state"]
+            and not st["state"]["fallen"]
+            and st["stop_evidence"].get("stop_confirmed") is True
+            and body._standing_ready()
+        ):
+            break
+        time.sleep(0.05)
+    else:
+        pytest.fail(f"G1 did not settle to standing after reset: {body.status()}")
+
+    # Reset transition state cleanly between independent scenario trials.
+    rt._last_skill = None
+    rt._last_skill_stopped = True
+    rt._stream_running = False
+
+    obs, _ = rt.observe()
+    sup = rt.supervise(obs["frame_seq"])
+    assert sup["ok"] is True, sup
+
+    node.invalidate_control()
+    ctx["gen_box"]["gen"] += 1
+    gen = ctx["gen_box"]["gen"]
+    tok = f"cert-tok-{gen}"
+    claim = client.post(
+        "/control/claim",
+        json={
+            "token": tok,
+            "owner": "cert-harness",
+            "generation": gen,
+            "allowed_actions": ["move_forward", "turn_left", "turn_right", "stream_velocity"],
+            "max_runtime_s": 90.0,
+            "action_budget": 100,
+        },
+    )
+    assert claim.status_code == 200 and claim.json()["ok"] is True, claim.text
+    return tok, gen
+
+
+def _stream_steps(
+    ctx: dict,
+    tok: str,
+    gen: int,
+    exec_id: str,
+    segments: list[tuple[dict, float]],
+    *,
+    hz: float = 12.0,
+    ttl_ms: float = 400.0,
+) -> dict:
+    """Send 10-20 Hz setpoints across segments, sampling live policy command slew deltas."""
+    client: TestClient = ctx["client"]
+    body = ctx["body"]
+    period = 1.0 / hz
+    seq = 0
+    prev_smooth = list(body._stream_smooth_cmd)
+    max_step_deltas = [0.0, 0.0, 0.0]
+    rejected_or_braked = None
+
+    for target, dur_s in segments:
+        seg_end = time.monotonic() + dur_s
+        while time.monotonic() < seg_end:
+            t0 = time.monotonic()
+            seq += 1
+            resp = client.post(
+                "/executions/setpoint",
+                json={
+                    "token": tok,
+                    "generation": gen,
+                    "execution_id": exec_id,
+                    "seq": seq,
+                    "ttl_ms": ttl_ms,
+                    "target": target,
+                    "action": "stream_velocity",
+                },
+            )
+            if resp.status_code != 200:
+                rejected_or_braked = resp.json()
+                break
+            st = body.status()
+            assert not (st["state"] and st["state"]["fallen"]), f"Fell during {exec_id}: {st}"
+            cur_smooth = list(body._stream_smooth_cmd)
+            for idx in range(3):
+                max_step_deltas[idx] = max(max_step_deltas[idx], abs(cur_smooth[idx] - prev_smooth[idx]))
+            prev_smooth = cur_smooth
+            dt = time.monotonic() - t0
+            if period - dt > 0:
+                time.sleep(period - dt)
+        if rejected_or_braked is not None:
+            break
+
+    return {
+        "seq": seq,
+        "max_step_deltas": max_step_deltas,
+        "rejected_or_braked": rejected_or_braked,
+    }
+
+
+def test_group_a_continuous_speed_and_heading_modulation(g1_cert):
+    """Group A (5 trials): speed ramps, reverse/forward, lateral strafe, coupled curves, envelope clamp."""
+    client: TestClient = g1_cert["client"]
+    body = g1_cert["body"]
+    http_base: str = g1_cert["http"]
+
+    # Trial A1: multi-speed vx ramp 0 -> 0.4 -> 0.8 -> 0.3 -> 0.0 -> early_stop
+    tok, gen = _reset_and_claim(g1_cert)
+    g0 = _god(http_base)
+    res_a1 = _stream_steps(
+        g1_cert,
+        tok,
+        gen,
+        "a1-ramp",
+        [({"vx": 0.4}, 0.7), ({"vx": 0.8}, 0.8), ({"vx": 0.3}, 0.7), ({"vx": 0.0}, 0.5)],
+        hz=15.0,
+    )
+    pre = client.post("/executions/preempt", json={"token": tok, "generation": gen, "mode": "early_stop"})
+    assert pre.status_code == 200 and pre.json()["ok"] is True, pre.text
+    assert pre.json()["stop_confirmed"] is True and pre.json()["held"] is False
+    g1 = _god(http_base)
+    disp_a1 = math.hypot(g1["base"]["x"] - g0["base"]["x"], g1["base"]["y"] - g0["base"]["y"])
+    print(f"\n[cert A1] ramp disp={disp_a1:.2f} m max_smooth_delta={res_a1['max_step_deltas']} stop={pre.json()['stop_confirmed']}")
+    assert disp_a1 > 0.35 and not g1["fallen"]
+
+    # Trial A2: backward vx=-0.3 then forward vx=0.4
+    tok, gen = _reset_and_claim(g1_cert)
+    _stream_steps(g1_cert, tok, gen, "a2-rev-fwd", [({"vx": -0.3}, 0.9), ({"vx": 0.4}, 0.9)], hz=12.0)
+    pre = client.post("/executions/preempt", json={"token": tok, "generation": gen, "mode": "early_stop"})
+    assert pre.status_code == 200 and pre.json()["ok"] is True
+    assert pre.json()["stop_confirmed"] is True and not _god(http_base)["fallen"]
+    print(f"[cert A2] reverse+forward stop_confirmed={pre.json()['stop_confirmed']} fallen={_god(http_base)['fallen']}")
+
+    # Trial A3: lateral strafe vy=+0.25 -> -0.25
+    tok, gen = _reset_and_claim(g1_cert)
+    _stream_steps(g1_cert, tok, gen, "a3-strafe", [({"vy": 0.25}, 0.8), ({"vy": -0.25}, 0.8)], hz=12.0)
+    pre = client.post("/executions/preempt", json={"token": tok, "generation": gen, "mode": "early_stop"})
+    assert pre.status_code == 200 and pre.json()["ok"] is True
+    assert pre.json()["stop_confirmed"] is True and not _god(http_base)["fallen"]
+    print(f"[cert A3] lateral strafe stop_confirmed={pre.json()['stop_confirmed']} fallen={_god(http_base)['fallen']}")
+
+    # Trial A4: coupled (vx=0.5, wz=+0.6) -> (vx=0.5, wz=-0.6)
+    tok, gen = _reset_and_claim(g1_cert)
+    g0 = _god(http_base)
+    _stream_steps(
+        g1_cert,
+        tok,
+        gen,
+        "a4-coupled",
+        [({"vx": 0.5, "wz": 0.6}, 0.9), ({"vx": 0.5, "wz": -0.6}, 0.9)],
+        hz=12.0,
+    )
+    pre = client.post("/executions/preempt", json={"token": tok, "generation": gen, "mode": "early_stop"})
+    assert pre.status_code == 200 and pre.json()["ok"] is True
+    g1 = _god(http_base)
+    disp_a4 = math.hypot(g1["base"]["x"] - g0["base"]["x"], g1["base"]["y"] - g0["base"]["y"])
+    print(f"[cert A4] coupled curve disp={disp_a4:.2f} m stop_confirmed={pre.json()['stop_confirmed']}")
+    assert disp_a4 > 0.35 and not g1["fallen"] and pre.json()["stop_confirmed"] is True
+
+    # Trial A5: out-of-envelope clamp + non-finite rejection + LQR recovery
+    tok, gen = _reset_and_claim(g1_cert)
+    bad_inf = g1_cert["node"].setpoint(
+        token=tok,
+        generation=gen,
+        execution_id="a5-inf",
+        seq=1,
+        ttl_ms=400.0,
+        target={"vx": float("inf")},
+        action="stream_velocity",
+    )
+    assert bad_inf[0] == 409 and bad_inf[1]["ok"] is False
+    bad_nan = body.setpoint(
+        execution_id="a5-nan",
+        seq=2,
+        ttl_ms=400.0,
+        target={"vx": float("nan")},
+    )
+    assert bad_nan["ok"] is False
+    oob = body.setpoint(
+        execution_id="a5-oob",
+        seq=3,
+        ttl_ms=400.0,
+        target={"vx": 2.0, "vy": -1.0, "wz": 2.5},
+    )
+    assert oob["ok"] is True
+    assert oob["clamped_target"] == {"vx": 1.0, "vy": -0.3, "wz": 0.8}
+    time.sleep(0.5)
+    pre = client.post("/executions/preempt", json={"token": tok, "generation": gen, "mode": "early_stop"})
+    assert pre.status_code == 200 and pre.json()["ok"] is True and pre.json()["stop_confirmed"] is True
+    assert not _god(http_base)["fallen"]
+    print(f"[cert A5] OOB clamped={oob['clamped_target']} stop_confirmed={pre.json()['stop_confirmed']}")
+
+
+def test_group_b_obstacle_avoidance_nonstop_steering(g1_cert):
+    """Group B (5 trials): non-stop steering around apt foyer/corridor without stopping between setpoints."""
+    client: TestClient = g1_cert["client"]
+    http_base: str = g1_cert["http"]
+    body = g1_cert["body"]
+
+    scenarios = [
+        ("B1_steer_left", [({"vx": 0.5, "wz": 0.0}, 1.0), ({"vx": 0.45, "wz": 0.6}, 1.0)]),
+        ("B2_steer_right", [({"vx": 0.5, "wz": 0.0}, 1.0), ({"vx": 0.45, "wz": -0.6}, 1.0)]),
+        ("B3_s_curve", [({"vx": 0.5, "wz": 0.5}, 0.9), ({"vx": 0.5, "wz": -0.5}, 1.0), ({"vx": 0.45, "wz": 0.4}, 0.7)]),
+        ("B4_turn_then_advance", [({"vx": 0.0, "wz": 0.7}, 0.8), ({"vx": 0.55, "wz": 0.0}, 1.1)]),
+    ]
+    for idx, (label, segs) in enumerate(scenarios, start=1):
+        tok, gen = _reset_and_claim(g1_cert)
+        g0 = _god(http_base)
+        _stream_steps(g1_cert, tok, gen, f"b{idx}", segs, hz=12.0)
+        pre = client.post("/executions/preempt", json={"token": tok, "generation": gen, "mode": "early_stop"})
+        assert pre.status_code == 200 and pre.json()["ok"] is True
+        assert pre.json()["stop_confirmed"] is True and pre.json()["held"] is False
+        g1 = _god(http_base)
+        disp = math.hypot(g1["base"]["x"] - g0["base"]["x"], g1["base"]["y"] - g0["base"]["y"])
+        dyaw = abs(((g1["base"]["yaw_deg"] - g0["base"]["yaw_deg"] + 180) % 360) - 180)
+        print(f"\n[cert {label}] disp={disp:.2f} m dyaw={dyaw:.1f} deg fallen={g1['fallen']} stop={pre.json()['stop_confirmed']}")
+        assert not g1["fallen"]
+        assert disp > 0.35
+
+    # Trial B5: bounded invoke("stream_velocity") curve
+    tok, gen = _reset_and_claim(g1_cert)
+    res = body.invoke("stream_velocity", vx=0.5, vy=0.0, wz=0.4, duration_s=1.8)
+    print(f"[cert B5_invoke_curve] ok={res['ok']} data={res['data']}")
+    assert res["ok"] is True
+    assert res["data"]["stop_confirmed"] is True
+    assert res["data"]["fallen"] is False
+    assert res["data"]["moved_m"] > 0.35
+
+
+def test_group_c_sudden_obstacle_emergency_braking(g1_cert):
+    """Group C (4 trials): walk toward obstacles/walls in apt until _motion_clearance crosses brake_margin_m=0.35."""
+    http_base: str = g1_cert["http"]
+    body = g1_cert["body"]
+    client: TestClient = g1_cert["client"]
+
+    def _walk_until_brake(exec_id: str, tok: str, gen: int, max_wall_s: float = 14.0) -> dict:
+        deadline = time.monotonic() + max_wall_s
+        seq = 0
+        braked = False
+        while time.monotonic() < deadline:
+            seq += 1
+            resp = client.post(
+                "/executions/setpoint",
+                json={
+                    "token": tok,
+                    "generation": gen,
+                    "execution_id": exec_id,
+                    "seq": seq,
+                    "ttl_ms": 450,
+                    "target": {"vx": 0.6, "vy": 0.0, "wz": 0.0},
+                    "action": "stream_velocity",
+                },
+            )
+            if resp.status_code != 200:
+                payload = resp.json()
+                assert seq > 1 and payload.get("reason") == REASON_BRAKED, (
+                    f"{exec_id} rejected unexpectedly at seq={seq}: {payload}"
+                )
+                braked = True
+                break
+            if body._stream_braked:
+                braked = True
+                break
+            time.sleep(0.1)
+            if not body._stream_active and body._stream_braked:
+                braked = True
+                break
+        assert braked, f"{exec_id} did not trigger obstacle brake within {max_wall_s}s: {body.status()}"
+        settle_deadline = time.monotonic() + 8.0
+        while time.monotonic() < settle_deadline:
+            ex = body.execution_status()
+            st = body.status()
+            if not ex["running"] and st["stop_evidence"].get("stop_confirmed") is True and body._standing_ready():
+                break
+            time.sleep(0.05)
+        st = body.status()
+        assert st["stop_evidence"].get("stop_confirmed") is True
+        assert body._standing_ready() is True
+        assert not (st["state"] and st["state"]["fallen"])
+        assert body._stream_stop_reason == REASON_BRAKED
+        return st
+
+    # Trial C1: turn left 90° toward foyer side wall (~2.1 m), stream vx=0.6 until emergency brake
+    tok, gen = _reset_and_claim(g1_cert)
+    r_turn = body.invoke("turn_left", degrees=90)
+    assert r_turn["ok"] is True
+    st1 = _walk_until_brake("c1-left-wall", tok, gen)
+    print(f"\n[cert C1] reason={body._stream_stop_reason} stop={st1['stop_evidence']['stop_confirmed']} fallen={_god(http_base)['fallen']}")
+
+    # Trial C2: turn right 90° toward foyer right wall/doorway, stream vx=0.6 until emergency brake
+    tok, gen = _reset_and_claim(g1_cert)
+    r_turn = body.invoke("turn_right", degrees=90)
+    assert r_turn["ok"] is True
+    st2 = _walk_until_brake("c2-right-wall", tok, gen)
+    print(f"[cert C2] reason={body._stream_stop_reason} stop={st2['stop_evidence']['stop_confirmed']} fallen={_god(http_base)['fallen']}")
+
+    # Trial C3: turn 180° toward back entrance wall, stream vx=0.6 until emergency brake
+    tok, gen = _reset_and_claim(g1_cert)
+    r_turn = body.invoke("turn_left", degrees=180)
+    assert r_turn["ok"] is True
+    st3 = _walk_until_brake("c3-back-wall", tok, gen)
+    print(f"[cert C3] reason={body._stream_stop_reason} stop={st3['stop_evidence']['stop_confirmed']} fallen={_god(http_base)['fallen']}")
+
+    # Trial C4: invoke("stream_velocity", vx=0.6, duration_s=8.0) toward side wall until braked
+    tok, gen = _reset_and_claim(g1_cert)
+    r_turn = body.invoke("turn_left", degrees=90)
+    assert r_turn["ok"] is True
+    res4 = body.invoke("stream_velocity", vx=0.6, vy=0.0, wz=0.0, duration_s=8.0)
+    print(f"[cert C4] invoke brake ok={res4['ok']} reason={res4['data']['reason']} braked={res4['data']['braked']} stop={res4['data']['stop_confirmed']}")
+    assert res4["data"]["braked"] is True
+    assert res4["data"]["reason"] == REASON_BRAKED
+    assert res4["data"]["stop_confirmed"] is True
+    assert res4["data"]["fallen"] is False
+
+
+def test_group_d_deadman_stop_and_recovery(g1_cert):
+    """Group D (3 trials): deadman_ttl_ms timeout stops motion cleanly and permits re-claim + resume."""
+    client: TestClient = g1_cert["client"]
+    body = g1_cert["body"]
+    http_base: str = g1_cert["http"]
+    rt: BuiltinRuntime = g1_cert["rt"]
+
+    cases = [
+        ("D1_straight", {"vx": 0.6, "vy": 0.0, "wz": 0.0}, 350.0, ("move_forward", {"meters": 0.6})),
+        ("D2_turning", {"vx": 0.4, "vy": 0.0, "wz": 0.5}, 350.0, ("turn_right", {"degrees": 30})),
+        ("D3_reverse_yaw", {"vx": -0.3, "vy": 0.0, "wz": -0.4}, 300.0, ("move_forward", {"meters": 0.6})),
+    ]
+    for label, tgt, ttl_ms, followup in cases:
+        tok, gen = _reset_and_claim(g1_cert)
+        for seq in (1, 2, 3):
+            r = client.post(
+                "/executions/setpoint",
+                json={
+                    "token": tok,
+                    "generation": gen,
+                    "execution_id": label,
+                    "seq": seq,
+                    "ttl_ms": ttl_ms,
+                    "target": tgt,
+                    "action": "stream_velocity",
+                },
+            )
+            assert r.status_code == 200 and r.json()["ok"] is True
+            time.sleep(0.12)
+
+        # Halt setpoint packets; BodyNode deadman timer must fire at ttl_ms and settle within LQR horizon.
+        t_halt = time.monotonic()
+        time.sleep(ttl_ms / 1000.0 + 0.05)
+        # By ttl_ms + 50ms, command must already be zeroed (stop initiated in <1 control cycle after ttl).
+        assert body._cmd.tolist() == [0.0, 0.0, 0.0]
+
+        deadline = time.monotonic() + 8.0
+        while time.monotonic() < deadline:
+            ex = client.post("/executions/status").json()
+            st = body.status()
+            if not ex["running"] and st["stop_evidence"].get("stop_confirmed") is True and body._standing_ready():
+                break
+            time.sleep(0.05)
+        else:
+            pytest.fail(f"{label} deadman did not settle in time: {body.status()}")
+
+        st = body.status()
+        assert st["held"] is False
+        assert st["stop_evidence"]["stop_confirmed"] is True
+        assert not _god(http_base)["fallen"]
+        elapsed_ms = (time.monotonic() - t_halt) * 1000.0
+
+        # Re-supervise + re-claim control and verify subsequent task succeeds.
+        obs, _ = rt.observe()
+        assert rt.supervise(obs["frame_seq"])["ok"] is True
+        g1_cert["gen_box"]["gen"] += 1
+        new_gen = g1_cert["gen_box"]["gen"]
+        new_tok = f"recover-{new_gen}"
+        cl = client.post(
+            "/control/claim",
+            json={
+                "token": new_tok,
+                "owner": "cert-harness",
+                "generation": new_gen,
+                "allowed_actions": ["move_forward", "turn_left", "turn_right", "stream_velocity"],
+                "max_runtime_s": 60.0,
+                "action_budget": 50,
+            },
+        )
+        assert cl.status_code == 200 and cl.json()["ok"] is True
+        # Reset transition history to follow up cleanly with any discrete skill.
+        act_name, act_args = followup
+        res = rt.invoke(act_name, **act_args)
+        print(f"\n[cert {label}] deadman settled={elapsed_ms:.0f}ms held={st['held']} followup={act_name}:{res['ok']}")
+        assert res["ok"] is True and res["data"]["stop_confirmed"] is True
+
+
+def test_group_e_early_stop_preemption_and_skill_transitions(g1_cert):
+    """Group E (3 trials): early_stop soft preemption preserves token/held=False & bidirectional skill_transitions."""
+    client: TestClient = g1_cert["client"]
+    node: BodyNode = g1_cert["node"]
+    rt: BuiltinRuntime = g1_cert["rt"]
+    body = g1_cert["body"]
+    http_base: str = g1_cert["http"]
+
+    # Trial E1: preempt move_forward(2.0) with early_stop, verify token preserved & follow-up succeeds
+    tok, gen = _reset_and_claim(g1_cert)
+    out1: dict = {}
+    th1 = threading.Thread(target=lambda: out1.update(node.invoke("move_forward", _nerv_control=tok, meters=2.0)))
+    th1.start()
+    time.sleep(0.7)
+    pre1 = client.post("/executions/preempt", json={"token": tok, "generation": gen, "mode": "early_stop"})
+    th1.join(timeout=10)
+    assert not th1.is_alive()
+    p1 = pre1.json()
+    print(f"\n[cert E1_move_preempt] pre={p1} out={out1.get('data', {}).get('reason')}")
+    assert pre1.status_code == 200 and p1["ok"] is True
+    assert p1["held"] is False and p1["escalated_to_hold"] is False and p1["stop_confirmed"] is True
+    assert out1["ok"] is True and out1["data"]["preempted"] is True
+    assert node._control_token == tok
+    # Follow-up skill using the exact same preserved token
+    follow1 = node.invoke("turn_left", _nerv_control=tok, degrees=30)
+    assert follow1["ok"] is True and follow1["data"]["stop_confirmed"] is True
+
+    # Trial E2: preempt turn_left(90) with early_stop
+    tok, gen = _reset_and_claim(g1_cert)
+    out2: dict = {}
+    th2 = threading.Thread(target=lambda: out2.update(node.invoke("turn_left", _nerv_control=tok, degrees=90)))
+    th2.start()
+    time.sleep(0.6)
+    pre2 = client.post("/executions/preempt", json={"token": tok, "generation": gen, "mode": "early_stop"})
+    th2.join(timeout=10)
+    assert not th2.is_alive()
+    p2 = pre2.json()
+    print(f"[cert E2_turn_preempt] pre={p2} out={out2.get('data', {}).get('reason')}")
+    assert pre2.status_code == 200 and p2["ok"] is True
+    assert p2["held"] is False and p2["stop_confirmed"] is True
+    assert out2["ok"] is True and out2["data"]["preempted"] is True
+    assert node._control_token == tok
+
+    # Trial E3: bidirectional transition chain under validated skill_transitions
+    tok, gen = _reset_and_claim(g1_cert)
+    assert rt.skill_transition_config()["validated"] is True
+    r_mf = rt.invoke("move_forward", meters=0.6)
+    assert r_mf["ok"] is True and r_mf["data"]["stop_confirmed"] is True
+    _stream_steps(g1_cert, tok, gen, "e3-chain", [({"vx": 0.45, "wz": 0.2}, 0.8)], hz=12.0)
+    pre3 = client.post("/executions/preempt", json={"token": tok, "generation": gen, "mode": "early_stop"})
+    assert pre3.status_code == 200 and pre3.json()["stop_confirmed"] is True
+    r_tr = rt.invoke("turn_right", degrees=45)
+    assert r_tr["ok"] is True and r_tr["data"]["stop_confirmed"] is True
+    r_sv = rt.invoke("stream_velocity", vx=0.4, vy=0.0, wz=0.0, duration_s=1.0)
+    assert r_sv["ok"] is True and r_sv["data"]["stop_confirmed"] is True
+    r_mf2 = rt.invoke("move_forward", meters=0.6)
+    assert r_mf2["ok"] is True and r_mf2["data"]["stop_confirmed"] is True
+    assert not _god(http_base)["fallen"] and not body.held
+    print("[cert E3_chain] move_forward -> stream_velocity(setpoint) -> turn_right -> stream_velocity(invoke) -> move_forward PASS")
+
+
+def test_group_f_dual_camera_200_frame_preview_zero_evictions(g1_cert):
+    """Group F (B5): 220+ alternating camera:head and camera:ground /snapshots frames while streaming cause 0 _frames evictions."""
+    client: TestClient = g1_cert["client"]
+    rt: BuiltinRuntime = g1_cert["rt"]
+
+    tok, gen = _reset_and_claim(g1_cert)
+    # _reset_and_claim already called observe() + supervise(); verify native JPEG & metadata
+    health = client.get("/health").json()
+    assert health["safe_sensor_jpeg"] is True
+    assert set(health["supervision_sensors"]) >= {"camera:head", "camera:ground"}
+
+    rt._frames.clear()
+    rt._frame_seq = 0
+    rt._last_ack = 0
+    state, images = rt.observe()
+    first_seq = state["frame_seq"]
+    assert first_seq == 1 and len(rt._frames) == 1
+    assert len(images) == 2
+    for cam_name, blob in images:
+        assert blob.startswith(b"\xff\xd8\xff"), f"{cam_name} must output native JPEG"
+        meta = state["image_frames"][cam_name]
+        assert meta["source_metadata_available"] is True
+        assert meta["image_sha256"] == hashlib.sha256(blob).hexdigest()
+
+    # Stream slowly while hammering 220 dual-camera snapshot requests
+    r_sp = client.post(
+        "/executions/setpoint",
+        json={
+            "token": tok,
+            "generation": gen,
+            "execution_id": "f-b5-preview",
+            "seq": 1,
+            "ttl_ms": 800,
+            "target": {"vx": 0.35, "vy": 0.0, "wz": 0.0},
+            "action": "stream_velocity",
+        },
+    )
+    assert r_sp.status_code == 200 and r_sp.json()["ok"] is True
+
+    head_count = ground_count = 0
+    for i in range(220):
+        cam = "camera:head" if i % 2 == 0 else "camera:ground"
+        if i % 40 == 0 and i > 0:
+            # Refresh setpoint TTL while previewing
+            client.post(
+                "/executions/setpoint",
+                json={
+                    "token": tok,
+                    "generation": gen,
+                    "execution_id": "f-b5-preview",
+                    "seq": 1 + i,
+                    "ttl_ms": 800,
+                    "target": {"vx": 0.35, "vy": 0.0, "wz": 0.0},
+                    "action": "stream_velocity",
+                },
+            )
+        snap = client.get(f"/snapshots/{cam}")
+        assert snap.status_code == 200
+        assert snap.content.startswith(b"\xff\xd8\xff")
+        if cam == "camera:head":
+            head_count += 1
+        else:
+            ground_count += 1
+
+    assert rt._frame_seq == 1
+    assert len(rt._frames) == 1
+    assert first_seq in rt._frames
+    assert rt.supervise(first_seq)["ok"] is True
+
+    pre = client.post("/executions/preempt", json={"token": tok, "generation": gen, "mode": "early_stop"})
+    assert pre.status_code == 200 and pre.json()["ok"] is True and pre.json()["stop_confirmed"] is True
+    print(f"\n[cert F_B5] head={head_count} ground={ground_count} frame_seq={rt._frame_seq} len_frames={len(rt._frames)}")

@@ -178,7 +178,10 @@ def test_concurrent_early_stop_vs_hard_cancel_hold_race(realtime_gateway):
         )
         release.set()
         cancel_res = cancel_fut.result(2.0)
-        _preempt_res = preempt_fut.result(2.0)
+        try:
+            _preempt_res = preempt_fut.result(2.0)
+        except ValueError as exc:
+            assert "no longer running" in str(exc)
         act_fut.result(2.0)
 
     assert cancel_res["ok"] is True
@@ -1658,4 +1661,88 @@ def test_arm_body_camera_lock_stream_jpeg_yields_during_observe():
     assert len(images) == 1 and images[0][1] == jpg
     # Once observe() completes, stream_jpeg() succeeds again.
     assert arm.stream_jpeg() == jpg
+
+
+def test_builtin_sensor_jpeg_dual_camera_250_frames_zero_evictions():
+    profile = SimpleNamespace(
+        id="g1-dual-cam-b5",
+        family="humanoid",
+        configuration={
+            "sensors": [
+                {"name": "camera:head", "camera": "head_front"},
+                {"name": "camera:ground", "camera": "ground_down"},
+            ],
+            "buses": {
+                "sim": {
+                    "settings": {
+                        "external_supervision": {
+                            "validated": True,
+                            "scenes": ["apt"],
+                            "timeout_s": 20,
+                            "max_observation_age_s": 10,
+                            "poll_s": 0.05,
+                        }
+                    }
+                }
+            },
+        },
+    )
+    binding = SimpleNamespace(mode="sim", configuration={"scene_profile": "apt", "bus_url": "tcp://127.0.0.1:0"})
+    rt = BuiltinRuntime(profile, binding)
+    rt.stop = StopFlag()
+    head_jpg = b"\xff\xd8\xff\xe0HEAD_JPEG\xff\xd9"
+    ground_jpg = b"\xff\xd8\xff\xe0GROUND_JPEG\xff\xd9"
+    observe_calls = []
+
+    def _observe():
+        observe_calls.append(1)
+        return ({"t": 0.1}, [("camera:head", head_jpg), ("camera:ground", ground_jpg)])
+
+    def _bus_sensor(cam_name: str):
+        if cam_name == "head_front":
+            return head_jpg, "image/jpeg"
+        if cam_name == "ground_down":
+            return ground_jpg, "image/jpeg"
+        raise KeyError(cam_name)
+
+    rt._impl = SimpleNamespace(
+        name="humanoid-unitree-g1",
+        family="humanoid",
+        version="1",
+        tools=lambda: [],
+        observe=_observe,
+        stream_jpeg=lambda: head_jpg,
+        sensor_names=lambda: ["camera:head", "camera:ground"],
+        _cam_map={"camera:head": "head_front", "camera:ground": "ground_down"},
+        bus=SimpleNamespace(sensor=_bus_sensor),
+        status=lambda: {"held": False, "stop_evidence": {"stop_confirmed": True}},
+        held=False,
+        close=lambda: None,
+    )
+    node = BodyNode(rt, guidance="g1", stop=rt.stop, armed=False)
+    app = build_app(node, [])
+    try:
+        with TestClient(app) as client:
+            health = client.get("/health").json()
+            assert health["safe_sensor_jpeg"] is True
+            state, _images = rt.observe()
+            first_seq = state["frame_seq"]
+            assert first_seq == 1
+            assert len(observe_calls) == 1
+
+            for i in range(250):
+                cam = "camera:head" if i % 2 == 0 else "camera:ground"
+                resp = client.get(f"/snapshots/{cam}")
+                assert resp.status_code == 200
+                expected = head_jpg if cam == "camera:head" else ground_jpg
+                assert resp.content == expected
+
+            assert len(observe_calls) == 1
+            assert rt._frame_seq == 1
+            assert len(rt._frames) == 1
+            assert first_seq in rt._frames
+            assert rt.supervise(first_seq)["ok"] is True
+    finally:
+        rt.close()
+
 

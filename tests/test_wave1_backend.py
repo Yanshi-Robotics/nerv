@@ -217,7 +217,7 @@ def test_robot_actions_precedence_and_default_scheme_inference(tmp_path, monkeyp
     assert [a["name"] for a in so_real["actions"]] == ["move_joints", "nudge_joints", "set_gripper", "snack_into_box"]
 
     g1_sim = resolve_robot_actions(hub, "humanoid-unitree-g1", "sim")
-    assert [a["name"] for a in g1_sim["actions"]] == ["move_forward", "turn_left", "turn_right"]
+    assert [a["name"] for a in g1_sim["actions"]] == ["move_forward", "turn_left", "turn_right", "stream_velocity"]
     assert all(a["kind"] == "skill" for a in g1_sim["actions"])
 
     # Default scheme picks external_vlm for primitives, external_skills for skills-only, and reuses idempotently.
@@ -228,7 +228,7 @@ def test_robot_actions_precedence_and_default_scheme_inference(tmp_path, monkeyp
 
     s_g1 = ensure_default_scheme(hub, "humanoid-unitree-g1", "sim")
     assert s_g1 is not None and s_g1.template == "external_skills"
-    assert s_g1.actions == ["move_forward", "turn_left", "turn_right"]
+    assert s_g1.actions == ["move_forward", "turn_left", "turn_right", "stream_velocity"]
 
     # Provider fallback takes precedence over descriptor.
     monkeypatch.setattr(
