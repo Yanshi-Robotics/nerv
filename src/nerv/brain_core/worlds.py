@@ -614,7 +614,7 @@ class WorldInstances:
                             run = self.projects.active_run(slot['project_id'])
                             if run and run['id'] == slot['run_id'] and run['status'] == 'running':
                                 self.hub.store.set_armed(run['session_id'], False)
-                                task = self.hub.tasks.snapshot(run['session_id']).get('task') or {}
+                                task = self.hub.tasks.active_task_header(run['session_id']) or {}
                                 with self.hub._runs_lock:
                                     manual = self.hub._runs.get(run['session_id'])
                                 if manual or task.get('status') in {'starting', 'running', 'updating', 'stopping'}:

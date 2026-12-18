@@ -59,3 +59,142 @@ def test_dispatch_barrier_uses_writable_handle_without_changing_history(tmp_path
     journal.flush()
     assert len(calls) == 1
     assert journal.path.read_bytes() == before
+
+
+def test_session_memory_cache_hit_and_external_append_avoid_full_reread(tmp_path, monkeypatch):
+    import os
+    from nerv.brain_core import journal as journal_mod
+
+    mem = SessionMemory(tmp_path, "s_inc_perf")
+    mem.append("note", {"step": 1})
+
+    fsync_calls = 0
+    orig_fsync = os.fsync
+
+    def count_fsync(fd):
+        nonlocal fsync_calls
+        fsync_calls += 1
+        return orig_fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", count_fsync)
+    mem.append("note", {"step": 2}, durable=False)
+    assert fsync_calls == 0
+
+    loads_calls = 0
+    orig_loads = json.loads
+
+    def count_loads(s, *a, **kw):
+        nonlocal loads_calls
+        loads_calls += 1
+        return orig_loads(s, *a, **kw)
+
+    monkeypatch.setattr(journal_mod.json, "loads", count_loads)
+    assert len(mem.events()) == 2
+    assert loads_calls == 0
+
+    # External append reads and parses only the newly appended delta line.
+    ext = json.dumps({"seq": 3, "time": 1.0, "kind": "note", "data": {"step": 3}}) + "\n"
+    with open(mem.path, "ab") as fh:
+        fh.write(ext.encode("utf-8"))
+    assert len(mem.events()) == 3
+    assert loads_calls == 1
+
+    # Flush hook runs before os.fsync.
+    order: list[str] = []
+    SessionMemory.register_flush_hook(mem.path, 999999, lambda: order.append("hook"))
+
+    def record_fsync(fd):
+        order.append("fsync")
+        return orig_fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", record_fsync)
+    try:
+        mem.flush()
+    finally:
+        SessionMemory.unregister_flush_hook(mem.path, 999999)
+    assert order == ["hook", "fsync"]
+
+
+def test_session_store_load_single_read_and_is_active_cache_coherence(tmp_path, monkeypatch):
+    store = SessionStore(str(tmp_path))
+    s, _ = store.new("operator", None, None)
+
+    events_calls = 0
+    orig_events = SessionMemory.events
+
+    def count_events(self):
+        nonlocal events_calls
+        events_calls += 1
+        return orig_events(self)
+
+    monkeypatch.setattr(SessionMemory, "events", count_events)
+    loaded = store.load(s.id)
+    assert loaded.id == s.id
+    assert events_calls == 1
+
+    events_calls = 0
+    other_store = SessionStore(str(tmp_path))
+    assert store.is_active(s.id) is True
+    assert other_store.is_active(s.id) is True
+    assert events_calls == 0
+
+    store.set_status(s.id, "frozen")
+    assert store.is_active(s.id) is False
+    assert other_store.is_active(s.id) is False
+
+    store.delete(s.id)
+    assert s.id not in store._status_cache
+    store.close()
+    other_store.close()
+
+
+def test_session_and_task_store_async_perception_mime_and_drain(tmp_path, monkeypatch):
+    import base64
+    from nerv.platform.task_store import TaskStore
+
+    png_1x1 = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lfoAAAAASUVORK5CYII="
+    )
+    jpeg_bytes = b"\xff\xd8\xff\xe0FAKEJPEG\xff\xd9"
+
+    store = SessionStore(str(tmp_path))
+    s, _ = store.new("operator", None, None)
+    json_path = tmp_path / f"{s.id}.json"
+    before_json = json_path.read_text(encoding="utf-8")
+
+    save_calls = 0
+    orig_save = store.save
+
+    def count_save(*a, **kw):
+        nonlocal save_calls
+        save_calls += 1
+        return orig_save(*a, **kw)
+
+    monkeypatch.setattr(store, "save", count_save)
+    store.append_perception(
+        s.id,
+        {"frame_seq": 1},
+        [{"name": "cam_jpg", "data": jpeg_bytes}, {"name": "cam_png", "png": png_1x1}],
+    )
+    assert save_calls == 0
+    assert json_path.read_text(encoding="utf-8") == before_json
+
+    loaded = store.load(s.id)
+    refs = loaded.messages[-1]["images"]
+    assert refs[0]["ref"].endswith(".jpg")
+    assert refs[1]["ref"].endswith(".png")
+    assert (tmp_path / refs[0]["ref"]).read_bytes() == jpeg_bytes
+    assert (tmp_path / refs[1]["ref"]).read_bytes() == png_1x1
+
+    task_store = TaskStore(store, s.id, "task_1", "operator", "goal")
+    task_store.append_perception(s.id, {"frame_seq": 2}, [{"name": "cam_jpg", "data": jpeg_bytes}])
+    store.memory(s.id).flush()
+    task_loaded = task_store.get(s.id)
+    assert task_loaded.messages[-1]["images"][0]["ref"].endswith(".jpg")
+    assert (tmp_path / task_loaded.messages[-1]["images"][0]["ref"]).read_bytes() == jpeg_bytes
+
+    # Delete drains pending work safely before removing directory.
+    store.append_perception(s.id, {"frame_seq": 3}, [{"name": "cam_png", "png": png_1x1}])
+    assert store.delete(s.id) is True
+    assert not (tmp_path / s.id).exists()
+    store.close()

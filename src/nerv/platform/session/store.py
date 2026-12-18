@@ -9,10 +9,13 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
+import queue
 import shutil
 import time
 import threading
+import weakref
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 
@@ -21,6 +24,36 @@ from ...nerve import operator as op
 from ...brain_core.journal import SessionMemory
 
 _ROOT = os.getenv("NERV_SESSION_ROOT", paths.SESSIONS_DIR)
+_log = logging.getLogger(__name__)
+_PERCEPTION_QUEUE_MAXSIZE = 64
+_status_caches: dict[str, dict[str, str]] = {}
+_status_caches_guard = threading.Lock()
+
+
+def detect_image_format(img: dict) -> tuple[bytes, str, str] | None:
+    """Detect payload bytes, file extension, and MIME type from a frame dictionary."""
+    if not isinstance(img, dict):
+        return None
+    raw = img.get("data")
+    if raw is None:
+        raw = img.get("png")
+    if not raw:
+        return None
+    payload = bytes(raw) if not isinstance(raw, bytes) else raw
+    if payload.startswith(b"\xff\xd8\xff"):
+        return payload, ".jpg", "image/jpeg"
+    if payload.startswith(b"\x89PNG\r\n\x1a\n"):
+        return payload, ".png", "image/png"
+    mime = str(img.get("mime") or img.get("mimeType") or "").strip().lower()
+    if mime in ("image/jpeg", "image/jpg"):
+        return payload, ".jpg", "image/jpeg"
+    return payload, ".png", "image/png"
+
+
+def _unregister_hooks(token: int, paths_set: set[str]) -> None:
+    for path in list(paths_set):
+        SessionMemory.unregister_flush_hook(path, token)
+    paths_set.clear()
 
 
 def _now() -> str:
@@ -92,6 +125,158 @@ class SessionStore:
         self.root = os.path.abspath(root or os.environ.get("NERV_SESSION_ROOT") or _ROOT)
         os.makedirs(self.root, exist_ok=True)
         self._lock = threading.RLock()
+        with _status_caches_guard:
+            self._status_cache = _status_caches.setdefault(self.root, {})
+        self._perception_counts: dict[str, int] = {}
+        self._queue: queue.Queue = queue.Queue(maxsize=_PERCEPTION_QUEUE_MAXSIZE)
+        self._queue_cond = threading.Condition()
+        self._pending_by_sid: dict[str, int] = {}
+        self._cancelled_sids: set[str] = set()
+        self._dirty_sids: set[str] = set()
+        self._writer_thread: threading.Thread | None = None
+        self._closed = False
+        self._registered_hooks: set[str] = set()
+        self._hook_token = id(self)
+        weakref.finalize(self, _unregister_hooks, self._hook_token, self._registered_hooks)
+
+    def _ensure_flush_hook(self, sid: str) -> None:
+        journal_path = os.path.abspath(os.path.join(self.root, sid, "events.jsonl"))
+        if journal_path in self._registered_hooks:
+            return
+        store_ref = weakref.ref(self)
+
+        def _drain_hook() -> None:
+            store = store_ref()
+            if store is not None:
+                store._drain(sid)
+
+        SessionMemory.register_flush_hook(journal_path, self._hook_token, _drain_hook)
+        self._registered_hooks.add(journal_path)
+
+    def _ensure_writer(self) -> None:
+        if self._closed:
+            return
+        if self._writer_thread is None or not self._writer_thread.is_alive():
+            self._writer_thread = threading.Thread(
+                target=self._worker_loop,
+                name="nerv-perception-writer",
+                daemon=True,
+            )
+            self._writer_thread.start()
+
+    def _worker_loop(self) -> None:
+        while True:
+            item = self._queue.get()
+            if item is None:
+                self._queue.task_done()
+                return
+            sid, file_writes, event_kind, event_data = item
+            try:
+                with self._queue_cond:
+                    cancelled = sid in self._cancelled_sids
+                if not cancelled:
+                    for path_str, payload in file_writes:
+                        os.makedirs(os.path.dirname(path_str), exist_ok=True)
+                        with open(path_str, "wb") as f:
+                            f.write(payload)
+                    SessionMemory(self.root, sid).append(event_kind, event_data, durable=False)
+                    with self._queue_cond:
+                        self._dirty_sids.add(sid)
+            except Exception:
+                _log.exception("background perception write failed for session %s", sid)
+            finally:
+                with self._queue_cond:
+                    remaining = self._pending_by_sid.get(sid, 0) - 1
+                    if remaining <= 0:
+                        self._pending_by_sid.pop(sid, None)
+                    else:
+                        self._pending_by_sid[sid] = remaining
+                    self._queue_cond.notify_all()
+                self._queue.task_done()
+
+    def _enqueue_perception(self, sid: str, file_writes: list[tuple[str, bytes]],
+                            event_kind: str, event_data: dict) -> None:
+        self._ensure_flush_hook(sid)
+        with self._queue_cond:
+            if self._closed:
+                sync_write = True
+            else:
+                sync_write = False
+                self._ensure_writer()
+                self._pending_by_sid[sid] = self._pending_by_sid.get(sid, 0) + 1
+        if sync_write:
+            for path_str, payload in file_writes:
+                os.makedirs(os.path.dirname(path_str), exist_ok=True)
+                with open(path_str, "wb") as f:
+                    f.write(payload)
+            SessionMemory(self.root, sid).append(event_kind, event_data, durable=False)
+            with self._queue_cond:
+                self._dirty_sids.add(sid)
+            return
+        try:
+            self._queue.put((sid, file_writes, event_kind, event_data))
+        except Exception:
+            with self._queue_cond:
+                remaining = self._pending_by_sid.get(sid, 0) - 1
+                if remaining <= 0:
+                    self._pending_by_sid.pop(sid, None)
+                else:
+                    self._pending_by_sid[sid] = remaining
+                self._queue_cond.notify_all()
+            raise
+
+    def _drain(self, sid: str) -> None:
+        with self._queue_cond:
+            while self._pending_by_sid.get(sid, 0) > 0:
+                if self._closed and (self._writer_thread is None or not self._writer_thread.is_alive()) and self._queue.empty():
+                    break
+                self._queue_cond.wait(timeout=0.05)
+
+    def _drain_all(self) -> None:
+        with self._queue_cond:
+            while self._pending_by_sid:
+                if self._closed and (self._writer_thread is None or not self._writer_thread.is_alive()) and self._queue.empty():
+                    break
+                self._queue_cond.wait(timeout=0.05)
+
+    def flush(self, sid: str | None = None) -> None:
+        if sid is not None:
+            self._drain(sid)
+            self.memory(sid).flush()
+            with self._queue_cond:
+                self._dirty_sids.discard(sid)
+            return
+        self._drain_all()
+        with self._queue_cond:
+            dirty = list(self._dirty_sids)
+            self._dirty_sids.clear()
+        for dirty_sid in dirty:
+            self.memory(dirty_sid).flush()
+
+    def close(self, timeout: float = 5.0) -> None:
+        with self._queue_cond:
+            self._closed = True
+            worker = self._writer_thread
+        self._drain_all()
+        if worker is not None and worker.is_alive():
+            try:
+                self._queue.put(None, timeout=1.0)
+            except queue.Full:
+                pass
+            worker.join(timeout=timeout)
+        with self._queue_cond:
+            self._writer_thread = None
+            dirty = list(self._dirty_sids)
+            self._dirty_sids.clear()
+        for dirty_sid in dirty:
+            try:
+                self.memory(dirty_sid).flush()
+            except Exception:
+                pass
+        _unregister_hooks(self._hook_token, self._registered_hooks)
+
+    def shutdown(self, timeout: float = 5.0) -> None:
+        self.close(timeout=timeout)
 
     def memory(self, sid: str) -> SessionMemory:
         return SessionMemory(self.root, sid)
@@ -112,6 +297,7 @@ class SessionStore:
         return d
 
     def save(self, s: Session) -> None:
+        self._drain(s.id)
         memory = self.memory(s.id)
         events = memory.events()
         recorded = [e["data"] for e in events if e["kind"] == "message"]
@@ -127,6 +313,7 @@ class SessionStore:
         metadata = asdict(s)
         metadata.pop("messages")
         memory.append("metadata", metadata)
+        self._status_cache[s.id] = s.status
         tmp = self._path(s.id) + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(asdict(s), f, ensure_ascii=False, indent=2)
@@ -134,6 +321,7 @@ class SessionStore:
 
     def load(self, sid: str) -> Session:
         self._path(sid)
+        self._drain(sid)
         memory = self.memory(sid)
         if memory.path.exists():
             events = memory.events()
@@ -149,7 +337,10 @@ class SessionStore:
             metadata = next((e["data"] for e in reversed(events) if e["kind"] == "metadata"), None)
             if metadata is None:
                 raise ValueError("session journal has no metadata")
-            return _decode_session({**metadata, "messages": memory.messages()})
+            messages = [{**e["data"], "seq": e["seq"]} for e in events if e["kind"] == "message"]
+            session = _decode_session({**metadata, "messages": messages})
+            self._status_cache[sid] = session.status
+            return session
         with open(self._path(sid), encoding="utf-8") as f:
             s = _decode_session(json.load(f))
         # A migration snapshot is retained and never included in the session list.
@@ -161,6 +352,7 @@ class SessionStore:
         return os.path.exists(self._path(sid)) or os.path.isfile(os.path.join(self.root, sid, "events.jsonl"))
 
     def all(self) -> list[Session]:
+        self._drain_all()
         out = []
         ids = set()
         for entry in os.scandir(self.root):
@@ -192,6 +384,18 @@ class SessionStore:
         return s, frozen
 
     def delete(self, sid: str) -> bool:
+        self._path(sid)
+        with self._queue_cond:
+            self._cancelled_sids.add(sid)
+        try:
+            self._drain(sid)
+        finally:
+            with self._queue_cond:
+                self._cancelled_sids.discard(sid)
+                self._dirty_sids.discard(sid)
+        journal_path = os.path.abspath(os.path.join(self.root, sid, "events.jsonl"))
+        SessionMemory.unregister_flush_hook(journal_path, self._hook_token)
+        self._registered_hooks.discard(journal_path)
         existed = self.exists(sid)
         try:
             os.remove(self._path(sid))
@@ -200,6 +404,9 @@ class SessionStore:
         d = os.path.join(self.root, sid)
         if os.path.isdir(d):
             shutil.rmtree(d, ignore_errors=True)
+        SessionMemory.invalidate(journal_path)
+        self._status_cache.pop(sid, None)
+        self._perception_counts.pop(sid, None)
         return existed
 
     def get(self, sid: str) -> Session:
@@ -217,20 +424,37 @@ class SessionStore:
         self.save(s)
 
     def append_perception(self, sid: str, state: dict, images: list[dict]) -> None:
-        s = self.load(sid)
-        n = sum(1 for m in s.messages if m.get("role") == "perception")
+        self._path(sid)
+        memory = self.memory(sid)
+        if sid not in self._perception_counts:
+            with memory.transaction():
+                idx = memory._sync_index()
+                self._perception_counts[sid] = sum(
+                    1 for e in idx.events
+                    if e["kind"] == "message" and e["data"].get("role") == "perception"
+                )
+        n = self._perception_counts[sid]
+        self._perception_counts[sid] = n + 1
+        imgs_dir = os.path.join(self.root, sid, "imgs")
         refs: list[dict] = []
+        file_writes: list[tuple[str, bytes]] = []
         for i, img in enumerate(images or []):
-            if not img.get("png"):
+            detected = detect_image_format(img)
+            if detected is None:
                 continue
+            payload, ext, _mime = detected
             nm = (img.get("name") or f"cam{i}").replace("/", "_").replace(":", "_")
-            fn = f"{n}_{nm}.png"
-            with open(os.path.join(self._imgs_dir(sid), fn), "wb") as f:
-                f.write(img["png"])
+            fn = f"{n}_{nm}{ext}"
+            file_writes.append((os.path.join(imgs_dir, fn), payload))
             refs.append({"name": img.get("name", ""), "ref": f"{sid}/imgs/{fn}"})
-        s.messages.append({"role": "perception", "image_ref": refs[0]["ref"] if refs else None,
-                           "images": refs, "state": state, "ts": _now()})
-        self.save(s)
+        entry = {
+            "role": "perception",
+            "image_ref": refs[0]["ref"] if refs else None,
+            "images": refs,
+            "state": state,
+            "ts": _now(),
+        }
+        self._enqueue_perception(sid, file_writes, "message", entry)
 
     def set_brain(self, sid: str, brain: str) -> None:
         s = self.load(sid)
@@ -258,6 +482,9 @@ class SessionStore:
         self.save(s)
 
     def is_active(self, sid: str) -> bool:
+        status = self._status_cache.get(sid)
+        if status is not None:
+            return status == op.SESSION_ACTIVE
         return self.load(sid).status == op.SESSION_ACTIVE
 
 
@@ -271,5 +498,5 @@ def _serialized(method):
 # Read-modify-write operations share one host lock. Journal append also uses a
 # file lock; session deletion and snapshot reads cannot race a writer thread.
 for _name in ("save", "load", "new", "append", "append_perception", "delete", "set_brain",
-              "set_status", "set_armed", "set_core_task", "set_notes"):
+              "set_status", "set_armed", "set_core_task", "set_notes", "is_active"):
     setattr(SessionStore, _name, _serialized(getattr(SessionStore, _name)))

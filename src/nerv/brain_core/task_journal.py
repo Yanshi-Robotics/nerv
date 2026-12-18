@@ -13,8 +13,8 @@ class ScopedMemory:
                  "data": e["data"]["data"]} for e in self.journal.events()
                 if e["kind"] == "scoped_event" and e["data"]["scope"] == self.scope]
 
-    def append(self, kind, data):
-        e = self.journal.append("scoped_event", {"scope": self.scope, "kind": kind, "data": data})
+    def append(self, kind, data, *, durable: bool = True):
+        e = self.journal.append("scoped_event", {"scope": self.scope, "kind": kind, "data": data}, durable=durable)
         return {"seq": e["seq"], "time": e["time"], "kind": kind, "data": data}
 
     def messages(self):

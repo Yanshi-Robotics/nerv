@@ -230,3 +230,45 @@ def test_operator_supervision_allowed_after_external_agent_task_ends(task_host):
         hub.tasks.allow_operator_supervision(s.id)
     assert hub.tasks.cancel(s.id)['ok']
     assert hub.tasks.allow_operator_supervision(s.id) is True
+
+
+def test_robot_tasks_ev_progress_uses_ring_and_throttled_non_durable_writes(task_host, monkeypatch):
+    import os
+
+    hub, s = task_host
+    started = hub.tasks.start(s.id, 'progress ring test')['data']
+
+    fsync_calls = 0
+    orig_fsync = os.fsync
+
+    def count_fsync(fd):
+        nonlocal fsync_calls
+        fsync_calls += 1
+        return orig_fsync(fd)
+
+    monkeypatch.setattr(os, 'fsync', count_fsync)
+
+    # Emit 5 rapid progress events inside ROBOT_EVENTS_POLL_S.
+    for i in range(5):
+        hub.tasks.event(
+            s.id,
+            started['task_id'],
+            started['version'],
+            {'type': 'progress', 'text': f'step-{i}', 'state': {'frame_seq': i + 1}},
+        )
+
+    assert fsync_calls == 0
+    recent = hub.tasks.progress_recent(s.id)
+    assert len(recent) == 5 and recent[-1]['text'] == 'step-4'
+
+    # Coalesced intermediate progress should be flushed into journal on snapshot().
+    snap = hub.tasks.snapshot(s.id)
+    progress_events = [e for e in snap['events'] if e.get('type') == 'progress']
+    assert len(progress_events) == 2
+    assert progress_events[0]['text'] == 'step-0'
+    assert progress_events[1]['text'] == 'step-4'
+    assert fsync_calls == 0
+
+    # State transitions (cancel) remain durable (call os.fsync).
+    assert hub.tasks.cancel(s.id)['ok']
+    assert fsync_calls >= 1

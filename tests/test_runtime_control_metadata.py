@@ -199,3 +199,134 @@ def test_launcher_rejects_legacy_runtime_before_preparation():
     with pytest.raises(ValueError, match='metadata'):
         Launcher._runtime_protocol(SimpleNamespace(meta={'protocol_major':3}))
     Launcher._runtime_protocol(SimpleNamespace(meta={'protocol_major':3,'control_transport':CONTROL_TRANSPORT}))
+
+
+def test_mcp_bridge_pools_async_client_on_loop_and_closes_on_shutdown():
+    import asyncio
+
+    mcp_bridge.shutdown(timeout=2.0)
+    created_clients: list[httpx.AsyncClient] = []
+    orig_async_client = mcp_bridge.httpx.AsyncClient
+
+    def spy_async_client(*args, **kwargs):
+        hc = orig_async_client(*args, **kwargs)
+        created_clients.append(hc)
+        return hc
+
+    orig_cls = mcp_bridge.httpx.AsyncClient
+    mcp_bridge.httpx.AsyncClient = spy_async_client
+    try:
+        with endpoint('pooled-counter') as e:
+            claim(e, 'tok-pool')
+            for _ in range(4):
+                assert direct(e, 'read_count', {}).structuredContent == {'completed': 0}
+            assert len(created_clients) == 1
+            pooled = created_clients[0]
+            assert pooled.is_closed is False
+
+            # Standalone asyncio.run falls back to an ephemeral client without polluting _clients.
+            async def one_off():
+                async def op(session):
+                    return await session.call_tool('read_count', {})
+                return await mcp_bridge.with_session(e.url + '/mcp/', op, 3)
+
+            res = asyncio.run(one_off())
+            assert res.structuredContent == {'completed': 0}
+            assert len(created_clients) == 2
+            assert created_clients[1].is_closed is True
+            assert pooled.is_closed is False
+
+            mcp_bridge.shutdown(timeout=2.0)
+            assert pooled.is_closed is True
+            assert mcp_bridge._loop is None
+            assert mcp_bridge._loop_thread is None
+    finally:
+        mcp_bridge.httpx.AsyncClient = orig_cls
+
+
+def test_mcp_node_capabilities_reuses_epoch_revision_and_refreshes_on_bump_or_revocation(tmp_path, monkeypatch):
+    from nerv.platform import trust
+
+    monkeypatch.delenv(trust.TRUST_ALL_ENV, raising=False)
+    trust_path = str(tmp_path / 'trust.json')
+    monkeypatch.setenv('NERV_HOME', str(tmp_path))
+
+    class PreparableImpl(StrictCounter):
+        def __init__(self, name):
+            super().__init__(name)
+            self.prepared_extra = False
+
+        def prepare(self):
+            self.prepared_extra = True
+            return {'ok': True}
+
+        def actions(self):
+            base = super().actions()
+            if self.prepared_extra:
+                base.append(dict(name='extra_op', kind='read', parameters={'type': 'object', 'properties': {}}))
+            return base
+
+    impl = PreparableImpl('cap-cache')
+    node = BodyNode(impl, guidance='Inert metadata fixture', stop=StopFlag(), armed=True, require_control=True)
+    port = free_port()
+    server, thread = serve(build_app(node, []), port)
+    url = f'http://127.0.0.1:{port}'
+    body = RemoteBody('cap-cache', url)
+    session_count = 0
+    orig_with_session = mcp_bridge.with_session
+
+    async def spy_with_session(*a, **kw):
+        nonlocal session_count
+        session_count += 1
+        return await orig_with_session(*a, **kw)
+
+    import nerv.platform.client as client_mod
+    monkeypatch.setattr(client_mod, 'with_session', spy_with_session)
+    try:
+        store = trust.TrustStore(trust_path)
+        assert httpx.post(url + '/prepare', json={}).json()['ok'] is True
+        body.approve(store)
+        session_count = 0
+
+        # Repeated capabilities() + invoke() share one MCP session per invoke (0 extra discovery sessions).
+        c1 = body.capabilities()
+        assert any(op.name == 'extra_op' for op in c1.operations)
+        assert session_count == 1  # Initial discovery after approve()'s refresh()
+        c2 = body.capabilities()
+        assert c2 is c1
+        assert session_count == 1
+
+        claim(SimpleNamespace(url=url), 'tok-cap')
+        res = body.invoke('set_value', value=7, _control_token='tok-cap')
+        assert res.ok is True
+        assert session_count == 2  # Exactly 1 MCP session for invoke()
+
+        # Revoking trust reflects immediately on next capabilities() without an MCP session.
+        assert store.revoke(body.trust_key) is True
+        c3 = body.capabilities()
+        assert c3.operations == []
+        assert session_count == 2
+        body.approve(store)
+
+        # Bumping manifest_revision via /prepare triggers full MCP refresh.
+        session_count = 0
+        body.capabilities()
+        assert session_count == 1  # Initial discovery after approve()
+        assert httpx.post(url + '/prepare', json={}).json()['ok'] is True
+        body.capabilities()
+        assert session_count == 2
+
+        # Changing epoch triggers full MCP refresh.
+        node.epoch = 'restarted-epoch'
+        body.capabilities()
+        assert session_count == 3
+
+        # /health error falls back to full MCP refresh.
+        monkeypatch.setattr(body, 'health', lambda: None)
+        body.capabilities()
+        assert session_count == 4
+    finally:
+        body.close()
+        server.should_exit = True
+        thread.join(3)
+        assert not thread.is_alive()

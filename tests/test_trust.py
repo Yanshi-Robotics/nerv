@@ -178,3 +178,69 @@ def test_trust_store_same_instance_threads_and_multiprocess_do_not_drop_entries(
 
     approved = trust.TrustStore(path).list_approved()
     assert len(approved) == 28
+
+
+def test_trust_store_cache_hits_avoid_filelock_and_json_load_and_handle_same_mtime(tmp_path, monkeypatch):
+    import json
+    import os
+    from filelock import FileLock
+
+    monkeypatch.delenv(trust.TRUST_ALL_ENV, raising=False)
+    path = str(tmp_path / "trust.json")
+    writer = trust.TrustStore(path)
+    writer.approve("body:cached:sim", _tools("v1"), "guide")
+
+    lock_calls = 0
+    json_load_calls = 0
+    orig_acquire = FileLock.acquire
+    orig_json_load = json.load
+
+    def spy_acquire(self, *a, **kw):
+        nonlocal lock_calls
+        lock_calls += 1
+        return orig_acquire(self, *a, **kw)
+
+    def spy_json_load(*a, **kw):
+        nonlocal json_load_calls
+        json_load_calls += 1
+        return orig_json_load(*a, **kw)
+
+    monkeypatch.setattr(FileLock, "acquire", spy_acquire)
+    monkeypatch.setattr(json, "load", spy_json_load)
+
+    reader = trust.TrustStore(path)
+    for _ in range(5):
+        assert reader.check("body:cached:sim", _tools("v1"), "guide").state == trust.TRUSTED
+        assert reader.approved_record("body:cached:sim") is not None
+        assert "body:cached:sim" in reader.list_approved()
+        assert trust.TrustStore(path).check("body:cached:sim", _tools("v1"), "guide").state == trust.TRUSTED
+
+    assert lock_calls == 0
+    assert json_load_calls == 0
+
+    # Even if stat signature appears unchanged, approve()/revoke() bump generation and invalidate instantly.
+    monkeypatch.setattr(trust, "_stat_sig", lambda _p: (101, 1000, 123))
+    writer.approve("body:cached:sim", _tools("v2"), "guide")
+    assert reader.check("body:cached:sim", _tools("v2"), "guide").state == trust.TRUSTED
+    assert reader.check("body:cached:sim", _tools("v1"), "guide").state == trust.CHANGED
+    assert writer.revoke("body:cached:sim") is True
+    assert reader.check("body:cached:sim", _tools("v2"), "guide").state == trust.UNKNOWN
+
+    # Unpatched external file replacement with distinct stat triggers reload.
+    monkeypatch.undo()
+    monkeypatch.delenv(trust.TRUST_ALL_ENV, raising=False)
+    ext_payload = {
+        "version": trust.STORE_VERSION,
+        "nodes": {
+            "body:ext:sim": {
+                "hash": trust.manifest_hash(trust.manifest("", _tools("ext"), "g-ext")),
+                "label": "ext",
+                "manifest": trust.manifest("", _tools("ext"), "g-ext"),
+            }
+        },
+    }
+    ext_tmp = str(tmp_path / "ext.tmp")
+    with open(ext_tmp, "w", encoding="utf-8") as fh:
+        json.dump(ext_payload, fh)
+    os.replace(ext_tmp, path)
+    assert reader.check("body:ext:sim", _tools("ext"), "g-ext").state == trust.TRUSTED

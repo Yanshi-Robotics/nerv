@@ -1,10 +1,12 @@
 """Journaled tasks using the operator-selected execution scheme."""
 from __future__ import annotations
 
+import collections
 import threading
 import time
 import uuid
 
+from .. import config
 from ..brain_core.execution import ExternalExecution, object_schema
 from .task_store import TaskStore
 
@@ -26,6 +28,9 @@ class RobotTasks:
         self._generation = {}
         self._stopping = set()
         self._unknown_executions = {}
+        self._progress_ring: dict[str, collections.deque[dict]] = {}
+        self._last_progress_persist: dict[str, float] = {}
+        self._pending_progress: dict[str, tuple[str, int, dict]] = {}
         for session in hub.store.all():
             states = [e["data"] for e in hub.store.memory(session.id).events() if e["kind"] == "robot_task"]
             if states:
@@ -58,6 +63,16 @@ class RobotTasks:
             ("cancel", "Cancel the task locally without waiting for a model response.", object_schema()),
         ]
 
+    def _flush_pending_progress_locked(self, sid: str, task_id: str | None, version: int | None) -> None:
+        pending = self._pending_progress.pop(sid, None)
+        if pending is None:
+            return
+        p_task_id, p_version, payload = pending
+        if task_id is not None and (p_task_id != task_id or (version is not None and p_version != version)):
+            return
+        self.hub.store.memory(sid).append("robot_activity", payload, durable=False)
+        self._last_progress_persist[sid] = time.monotonic()
+
     def _save(self, sid, **fields):
         with self._lock:
             session = self.hub.store.get(sid)
@@ -68,6 +83,7 @@ class RobotTasks:
                 previous = {}
             identity["control_generation"] = fields.get("supervisor", previous.get("supervisor", {})).get("control_generation")
             state = {**previous, **fields, **identity, "updated_at": time.time()}
+            self._flush_pending_progress_locked(sid, state.get("task_id"), state.get("version"))
             # Durable before it becomes visible or may authorize an action.
             self.hub.store.memory(sid).append("robot_task", state)
             self._jobs[sid] = state
@@ -88,11 +104,38 @@ class RobotTasks:
                        "execution_id": event.get("execution_id"), "type": kind, "text": event.get("text") or event.get("message", ""),
                        "name": event.get("name", ""), "ok": False if kind == "model_error" else event.get("ok"),
                        "observation": event.get("state", {}).get("frame_seq")}
+            if kind == "progress":
+                ring = self._progress_ring.get(sid)
+                if ring is None:
+                    ring = collections.deque(maxlen=config.SIGNAL_LOG_MAXLEN)
+                    self._progress_ring[sid] = ring
+                ring.append({**payload, "time": time.time()})
+                now = time.monotonic()
+                last = self._last_progress_persist.get(sid)
+                if last is None or (now - last) >= config.ROBOT_EVENTS_POLL_S:
+                    self.hub.store.memory(sid).append("robot_activity", payload, durable=False)
+                    self._last_progress_persist[sid] = now
+                    self._pending_progress.pop(sid, None)
+                else:
+                    self._pending_progress[sid] = (task_id, version, payload)
+                return
+            self._flush_pending_progress_locked(sid, task_id, version)
             self.hub.store.memory(sid).append("robot_activity", payload)
+
+    def active_task_header(self, sid: str) -> dict | None:
+        with self._lock:
+            state = self._jobs.get(sid)
+            return dict(state) if state else None
+
+    def progress_recent(self, sid: str) -> list[dict]:
+        with self._lock:
+            return list(self._progress_ring.get(sid, ()))
 
     def snapshot(self, sid, after=0):
         with self._lock:
             state = dict(self._jobs.get(sid, {}))
+            if state:
+                self._flush_pending_progress_locked(sid, state.get("task_id"), state.get("version"))
         events = self.hub.store.memory(sid).events()
         activity = [{"source": "host", "type": e["kind"], **e["data"], "seq": e["seq"], "time": e["time"]}
                     for e in events if e["seq"] > after and e["kind"] in ("robot_activity", "robot_task", "external_agent_activity")]
@@ -100,7 +143,7 @@ class RobotTasks:
                 "cursor": events[-1]["seq"] if events else 0}
 
     def allow_operator_supervision(self, sid):
-        state = self.snapshot(sid)["task"] or {}
+        state = self.active_task_header(sid) or {}
         if state.get("status") in ACTIVE and state.get("supervisor", {}).get("kind") == "external_agent":
             raise ValueError("External tasks require acknowledged Agent observations")
         if state.get("status") in ACTIVE and state.get("scheme", {}).get("template") != "fixed_policy":
@@ -439,3 +482,10 @@ class RobotTasks:
             for sid, thread in list(self._threads.items()):
                 if not thread.is_alive():
                     self._threads.pop(sid, None)
+            for sid in list(self._pending_progress.keys()):
+                pending = self._pending_progress.pop(sid, None)
+                if pending is not None:
+                    try:
+                        self.hub.store.memory(sid).append("robot_activity", pending[2], durable=False)
+                    except Exception:
+                        pass

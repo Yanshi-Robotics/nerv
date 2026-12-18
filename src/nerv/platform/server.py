@@ -674,7 +674,7 @@ def runtime_operation(sid: str, operation: str, payload: dict):
     session = nerv.store.get(sid)
     if nerv._control_error(session) or not session.body:
         raise HTTPException(409, "this session does not control the robot")
-    task = nerv.tasks.snapshot(sid)["task"] or {}
+    task = nerv.tasks.active_task_header(sid) or {}
     active = task.get("status") in ("starting", "running", "updating", "stopping")
     if operation == "operator/supervise":
         try:

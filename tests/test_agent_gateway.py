@@ -632,3 +632,58 @@ def test_new_task_cannot_bypass_unqualified_skill_transition(gateway):
     result = gw.invoke(paired['token'], 'action', {**action, 'request_id':'second', 'task_id':next_task['task_id'], 'action':'other'})
     assert not result['ok'] and 'unverified' in result['message']
     robot.invoke.assert_called_once()
+
+
+def test_gateway_action_uses_active_task_header_and_zero_inflight_events_parses(gateway, monkeypatch):
+    from nerv.brain_core.journal import SessionMemory
+
+    gw, paired, hub, session, robot = gateway
+    task = start(gw, paired)
+    acknowledge(gw, paired)
+
+    snapshot_calls = 0
+    orig_snapshot = hub.tasks.snapshot
+
+    def spy_snapshot(*a, **kw):
+        nonlocal snapshot_calls
+        snapshot_calls += 1
+        return orig_snapshot(*a, **kw)
+
+    monkeypatch.setattr(hub.tasks, 'snapshot', spy_snapshot)
+
+    inflight_parses = 0
+    in_invoke = False
+    orig_events = SessionMemory.events
+
+    def spy_events(self):
+        nonlocal inflight_parses
+        if in_invoke:
+            inflight_parses += 1
+        return orig_events(self)
+
+    monkeypatch.setattr(SessionMemory, 'events', spy_events)
+
+    def timed_invoke(*_a, **_kw):
+        nonlocal in_invoke
+        in_invoke = True
+        try:
+            time.sleep(0.35)  # Exceeds BRIDGE_WATCHDOG_POLL_S (0.25s) to exercise is_current() polling.
+            return ActionResult(True, 'Completed')
+        finally:
+            in_invoke = False
+
+    robot.invoke.side_effect = timed_invoke
+
+    status_res = gw.invoke(paired['token'], 'task_status', {'project_id': 'project'})
+    assert status_res['task']['task_id'] == task['task_id']
+    res = gw.invoke(paired['token'], 'action', {
+        'project_id': 'project',
+        'request_id': 'zero-inflight',
+        'task_id': task['task_id'],
+        'version': task['version'],
+        'action': 'move',
+        'arguments': {},
+    })
+    assert res['ok'] is True
+    assert snapshot_calls == 0
+    assert inflight_parses == 0

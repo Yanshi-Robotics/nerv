@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import json
+import threading
 import time
 from typing import Any, Callable, Optional
 
@@ -42,6 +43,8 @@ class _McpNode:
         self.mcp_url = self.base + "/mcp/"
         self.timeout = timeout
         self._http = httpx.Client(timeout=timeout)
+        self._caps_lock = threading.RLock()
+        self._caps_key: tuple[str, int] | None = None
         self._caps: Capabilities | None = None
         self._raw: Capabilities | None = None
         self._trust: trust.TrustDecision | None = None
@@ -66,85 +69,109 @@ class _McpNode:
         return h
 
     def refresh(self) -> None:
-        self._caps = self._raw = self._trust = None
+        with self._caps_lock:
+            self._caps = self._raw = self._trust = self._caps_key = None
+
+    def _apply_trust(self, raw: Capabilities) -> Capabilities:
+        self._trust = trust.TrustStore().check(self.trust_key, raw.operations, raw.guidance, url=self.base)
+        if self._trust.allowed:
+            self._caps = raw
+        else:
+            self._caps = Capabilities(
+                name=self.name,
+                version=raw.version,
+                guidance="",
+                config=raw.config,
+                family=raw.family,
+                sensors=raw.sensors,
+                prepare_state=raw.prepare_state,
+                runtime_epoch=raw.runtime_epoch,
+                manifest_revision=raw.manifest_revision,
+            )
+        return self._caps
 
     # -- capabilities ---------------------------------------------------------------------
     def capabilities(self) -> Capabilities:
-        # A Runtime can prepare or restart at the same URL. Refresh the manifest
-        # on discovery rather than caching an unprepared/old generation forever.
-        self.refresh()
-        async def op(s):
-            tl = await s.list_tools()
-            kinds: dict = {}
-            family, sensors, version = "", [], ""
-            cfg: dict = {}
-            meta: dict = {}
-            try:
-                rl = await s.list_resources()
-                uris = {str(r.uri) for r in rl.resources}
-                if CAPABILITIES_URI in uris:
-                    rd = await s.read_resource(AnyUrl(CAPABILITIES_URI))
-                    for c in rd.contents:
-                        if getattr(c, "text", None):
-                            meta = json.loads(c.text) or {}
-                            kinds = meta.get("robot_actions" if self.what == "body" else "tools") or {}
-                            family = meta.get("family", "")
-                            sensors = list(meta.get("sensors") or [])
-                            version = str(meta.get("version", ""))
-                            break
-                if CONFIG_URI in uris:
-                    rd = await s.read_resource(AnyUrl(CONFIG_URI))
-                    for c in rd.contents:
-                        if getattr(c, "text", None):
-                            cfg = json.loads(c.text) or {}
-                            break
-            except Exception:
-                if self.what == "body":
-                    raise
-            tools = []
-            for t in tl.tools:
-                ro = bool(t.annotations and t.annotations.readOnlyHint)
-                kind = (kinds.get(t.name) or {}).get("kind") or (KIND_READ if ro else KIND_PRIMITIVE)
-                tools.append(ToolSpec(name=t.name, description=t.description or "",
-                                      parameters=t.inputSchema or {"type": "object", "properties": {}},
-                                      kind=kind))
-            guidance = ""
-            try:
-                pl = await s.list_prompts()
-                if any(p.name == GUIDANCE_PROMPT for p in pl.prompts):
-                    gp = await s.get_prompt(GUIDANCE_PROMPT, {})
-                    guidance = "".join(m.content.text for m in gp.messages
-                                       if getattr(m.content, "text", None))
-            except Exception:
-                pass
-            if meta.get("prepare_state", "ready") != "ready":
-                raise ValueError("Runtime capabilities are not ready: " + meta["prepare_state"])
-            if self.what == "body" and "robot_actions" in meta and set(kinds) != {t.name for t in tools}:
-                raise ValueError("Runtime capabilities changed during discovery; observe again")
-            return tools, guidance, cfg, family, sensors, version, meta
+        with self._caps_lock:
+            if self._caps is not None and self._raw is not None and self._caps_key is not None:
+                h = self.health()
+                if isinstance(h, dict) and h.get("ok") is not False:
+                    epoch = h.get("epoch")
+                    rev = h.get("manifest_revision")
+                    prep = h.get("prepare_state", "ready")
+                    if (isinstance(epoch, str) and bool(epoch) and type(rev) is int
+                            and prep == "ready" and (epoch, rev) == self._caps_key):
+                        return self._apply_trust(self._raw)
 
-        t0 = time.perf_counter()
-        tools, guidance, cfg, family, sensors, version, meta = run_sync(
-            with_session(self.mcp_url, op, self.timeout), self.timeout + config.BRIDGE_GRACE_S)
-        self._raw = Capabilities(name=self.name, version=version, **{"robot_actions" if self.what == "body" else "agent_tools": tools}, guidance=guidance,
-                                 config=cfg, family=family, sensors=sensors,
-                                 prepare_state=meta.get("prepare_state", "ready"),
-                                 runtime_epoch=meta.get("epoch", ""),
-                                 manifest_revision=meta.get("manifest_revision", 0))
-        self._trust = trust.TrustStore().check(self.trust_key, tools, guidance, url=self.base)
-        if self._trust.allowed:
-            self._caps = self._raw
-        else:
-            self._caps = Capabilities(name=self.name, version=version, guidance="",
-                                      config=cfg, family=family, sensors=sensors,
-                                 prepare_state=meta.get("prepare_state", "ready"),
-                                 runtime_epoch=meta.get("epoch", ""),
-                                 manifest_revision=meta.get("manifest_revision", 0))
-        log.record_node(self.log_kind, self.name, "capabilities", "handshake [mcp]",
-                        (time.perf_counter() - t0) * 1000,
-                        {"n_tools": len(tools), "tools": [t.name for t in tools],
-                         "trusted": self._trust.allowed, "family": family})
-        return self._caps
+            self._caps = self._raw = self._trust = self._caps_key = None
+
+            async def op(s):
+                tl = await s.list_tools()
+                kinds: dict = {}
+                family, sensors, version = "", [], ""
+                cfg: dict = {}
+                meta: dict = {}
+                try:
+                    rl = await s.list_resources()
+                    uris = {str(r.uri) for r in rl.resources}
+                    if CAPABILITIES_URI in uris:
+                        rd = await s.read_resource(AnyUrl(CAPABILITIES_URI))
+                        for c in rd.contents:
+                            if getattr(c, "text", None):
+                                meta = json.loads(c.text) or {}
+                                kinds = meta.get("robot_actions" if self.what == "body" else "tools") or {}
+                                family = meta.get("family", "")
+                                sensors = list(meta.get("sensors") or [])
+                                version = str(meta.get("version", ""))
+                                break
+                    if CONFIG_URI in uris:
+                        rd = await s.read_resource(AnyUrl(CONFIG_URI))
+                        for c in rd.contents:
+                            if getattr(c, "text", None):
+                                cfg = json.loads(c.text) or {}
+                                break
+                except Exception:
+                    if self.what == "body":
+                        raise
+                tools = []
+                for t in tl.tools:
+                    ro = bool(t.annotations and t.annotations.readOnlyHint)
+                    kind = (kinds.get(t.name) or {}).get("kind") or (KIND_READ if ro else KIND_PRIMITIVE)
+                    tools.append(ToolSpec(name=t.name, description=t.description or "",
+                                          parameters=t.inputSchema or {"type": "object", "properties": {}},
+                                          kind=kind))
+                guidance = ""
+                try:
+                    pl = await s.list_prompts()
+                    if any(p.name == GUIDANCE_PROMPT for p in pl.prompts):
+                        gp = await s.get_prompt(GUIDANCE_PROMPT, {})
+                        guidance = "".join(m.content.text for m in gp.messages
+                                           if getattr(m.content, "text", None))
+                except Exception:
+                    pass
+                if meta.get("prepare_state", "ready") != "ready":
+                    raise ValueError("Runtime capabilities are not ready: " + meta["prepare_state"])
+                if self.what == "body" and "robot_actions" in meta and set(kinds) != {t.name for t in tools}:
+                    raise ValueError("Runtime capabilities changed during discovery; observe again")
+                return tools, guidance, cfg, family, sensors, version, meta
+
+            t0 = time.perf_counter()
+            tools, guidance, cfg, family, sensors, version, meta = run_sync(
+                with_session(self.mcp_url, op, self.timeout), self.timeout + config.BRIDGE_GRACE_S)
+            epoch = meta.get("epoch", "")
+            rev = meta.get("manifest_revision", 0)
+            self._raw = Capabilities(name=self.name, version=version, **{"robot_actions" if self.what == "body" else "agent_tools": tools}, guidance=guidance,
+                                     config=cfg, family=family, sensors=sensors,
+                                     prepare_state=meta.get("prepare_state", "ready"),
+                                     runtime_epoch=epoch,
+                                     manifest_revision=rev)
+            self._caps_key = (epoch, rev) if isinstance(epoch, str) and bool(epoch) and type(rev) is int else None
+            caps = self._apply_trust(self._raw)
+            log.record_node(self.log_kind, self.name, "capabilities", "handshake [mcp]",
+                            (time.perf_counter() - t0) * 1000,
+                            {"n_tools": len(tools), "tools": [t.name for t in tools],
+                             "trusted": self._trust.allowed, "family": family})
+            return caps
 
     # -- invoke ---------------------------------------------------------------------------
     def invoke(self, name: str, *, _on_progress: Optional[Callable] = None,
@@ -389,3 +416,9 @@ class WorldControl:
             return self._http.post(self.base + W.RESET).json()
         except Exception as e:
             return {"ok": False, "message": str(e)}
+
+    def close(self) -> None:
+        try:
+            self._http.close()
+        except Exception:
+            pass

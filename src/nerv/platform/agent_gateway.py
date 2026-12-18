@@ -411,8 +411,8 @@ class AgentGateway:
             with self._admission_lock(pid):
                 return self._acknowledge_receipt(record, pid, session, args)
         if operation == "task_status":
-            snapshot = self.hub.tasks.snapshot(session.id)
-            return {"task": self._task_public(snapshot.get("task")), "control": self.control(pid)}
+            task = self.hub.tasks.active_task_header(session.id)
+            return {"task": self._task_public(task), "control": self.control(pid)}
         if operation == "events":
             return self._events(record, pid, session.id, args)
         if operation == "activity":
@@ -469,7 +469,7 @@ class AgentGateway:
         if operation == "action":
             with self._admission_lock(pid):
                 self._owns(record, pid)
-                state = self.hub.tasks.snapshot(session.id).get("task") or {}
+                state = self.hub.tasks.active_task_header(session.id) or {}
                 if (state.get("task_id") != args["task_id"] or state.get("version") != args["version"]
                         or state.get("status") != "running"):
                     raise ValueError("External task identity changed or is no longer running")
@@ -594,7 +594,8 @@ class AgentGateway:
     def _stop_expired(self, item):
         pid, lease = item
         try:
-            state = self.hub.tasks.snapshot(lease["session_id"]).get("task") or {}
+            getter = getattr(self.hub.tasks, "active_task_header", None)
+            state = (getter(lease["session_id"]) if callable(getter) else self.hub.tasks.snapshot(lease["session_id"]).get("task")) or {}
             if state.get("task_id") == lease.get("task_id") and state.get("status") in {"running", "starting", "updating"}:
                 self.hub.tasks.cancel(lease["session_id"], reason="External observation supervision expired",
                                       expected_task_id=lease["task_id"])

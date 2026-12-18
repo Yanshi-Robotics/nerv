@@ -15,10 +15,12 @@ the length caps below raise the bar, and the human reading the manifest is the p
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import os
 import tempfile
+import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -30,6 +32,22 @@ TRUST_ALL_ENV = "NERV_TRUST_ALL"
 UNKNOWN, CHANGED, TRUSTED = "unknown", "changed", "trusted"
 FENCE_OPEN = "<<<BEGIN_NODE_TEXT"
 FENCE_CLOSE = ">>>END_NODE_TEXT"
+
+_CACHE_LOCK = threading.RLock()
+_CACHE: dict[str, tuple[tuple[int, int, int] | None, int, dict]] = {}
+_GENERATIONS: dict[str, int] = {}
+
+
+def _canonical(path: str) -> str:
+    return os.path.realpath(path)
+
+
+def _stat_sig(path: str) -> tuple[int, int, int] | None:
+    try:
+        st = os.stat(path)
+        return (st.st_ino, st.st_mtime_ns, st.st_size)
+    except FileNotFoundError:
+        return None
 
 
 def trust_all_enabled() -> bool:
@@ -106,12 +124,35 @@ class TrustStore:
         home = os.environ.get("NERV_HOME") or os.path.dirname(paths.TRUST_FILE)
         self.path = path or os.path.join(home, os.path.basename(paths.TRUST_FILE))
         self._lock = FileLock(self.path + ".lock")
-        with self._acquire():
-            self._data = self._load()
+        self._data = self._cached_data()
 
     def _acquire(self) -> FileLock:
         os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
         return self._lock
+
+    def _cached_data(self) -> dict:
+        canon = _canonical(self.path)
+        sig = _stat_sig(self.path)
+        with _CACHE_LOCK:
+            gen = _GENERATIONS.get(canon, 0)
+            entry = _CACHE.get(canon)
+            if entry is not None and entry[0] == sig and entry[1] == gen:
+                self._data = entry[2]
+                return entry[2]
+        with self._acquire():
+            sig = _stat_sig(self.path)
+            with _CACHE_LOCK:
+                gen = _GENERATIONS.get(canon, 0)
+                entry = _CACHE.get(canon)
+                if entry is not None and entry[0] == sig and entry[1] == gen:
+                    self._data = entry[2]
+                    return entry[2]
+            data = self._load()
+            sig = _stat_sig(self.path)
+            with _CACHE_LOCK:
+                _CACHE[canon] = (sig, _GENERATIONS.get(canon, 0), data)
+            self._data = data
+            return data
 
     def _load(self) -> dict:
         try:
@@ -137,15 +178,19 @@ class TrustStore:
             finally:
                 if os.path.exists(tmp):
                     os.unlink(tmp)
+            canon = _canonical(self.path)
+            sig = _stat_sig(self.path)
+            with _CACHE_LOCK:
+                _GENERATIONS[canon] = _GENERATIONS.get(canon, 0) + 1
+                _CACHE[canon] = (sig, _GENERATIONS[canon], self._data)
 
     def check(self, key: str, tools, guidance: str, url: str = "") -> TrustDecision:
         """`key` is the node's trust identity (`body:<profile>:<mode>`, `body:<name>`, `tool:<name>`)."""
         m = manifest(url, tools, guidance)
         if trust_all_enabled():
             return TrustDecision(TRUSTED, m, reason=f"{TRUST_ALL_ENV} is on — development only")
-        with self._acquire():
-            self._data = self._load()
-            rec = self._data["nodes"].get(key)
+        data = self._cached_data()
+        rec = data["nodes"].get(key)
         if rec is None:
             return TrustDecision(UNKNOWN, m, reason="this node has not been approved yet")
         if rec.get("hash") == manifest_hash(m):
@@ -156,30 +201,33 @@ class TrustStore:
                              changes=manifest_diff(old, m))
 
     def approved_record(self, key: str) -> dict | None:
-        with self._acquire():
-            self._data = self._load()
-            return self._data["nodes"].get(key)
+        data = self._cached_data()
+        rec = data["nodes"].get(key)
+        return copy.deepcopy(rec) if rec is not None else None
 
     def list_approved(self) -> dict:
-        with self._acquire():
-            self._data = self._load()
-            return dict(self._data["nodes"])
+        data = self._cached_data()
+        return {k: copy.deepcopy(v) for k, v in data["nodes"].items()}
 
     def approve(self, key: str, tools, guidance: str, label: str = "", url: str = "") -> str:
         m = manifest(url, tools, guidance)
         h = manifest_hash(m)
         with self._acquire():
-            self._data = self._load()
-            self._data["nodes"][key] = {"hash": h, "label": label or key,
-                                        "approved_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                                        "manifest": m}
+            fresh = self._load()
+            nodes = dict(fresh.get("nodes", {}))
+            nodes[key] = {"hash": h, "label": label or key,
+                          "approved_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                          "manifest": m}
+            self._data = {**fresh, "nodes": nodes}
             self._save()
         return h
 
     def revoke(self, key: str) -> bool:
         with self._acquire():
-            self._data = self._load()
-            if self._data["nodes"].pop(key, None) is None:
+            fresh = self._load()
+            nodes = dict(fresh.get("nodes", {}))
+            if nodes.pop(key, None) is None:
                 return False
+            self._data = {**fresh, "nodes": nodes}
             self._save()
         return True

@@ -252,8 +252,10 @@ class Nerv:
         # Stop the command producer before physics, then discard cached clients.
         for node_key in pair:
             self.launcher.stop(node_key)
-        self._bodies.pop(body, None)
-        self._worlds.pop(f"{world}/{body}", None)
+        if body_client := self._bodies.pop(body, None):
+            body_client.close()
+        if world_client := self._worlds.pop(f"{world}/{body}", None):
+            world_client.close()
         self._bound_runtime = None
         for sid in frozen:
             if self.tasks._jobs.get(sid, {}).get("status") in {"starting", "running", "updating", "stopping"}:
@@ -756,4 +758,13 @@ class Nerv:
         from .project_api import shutdown as shutdown_projects
         shutdown_projects(self)
         self.tasks.shutdown()
+        if hasattr(self.store, "close"):
+            self.store.close()
         self.launcher.stop_all()
+        for mapping in (self._bodies, self._tools, self._worlds):
+            for client in list(mapping.values()):
+                try:
+                    client.close()
+                except Exception:
+                    pass
+            mapping.clear()
