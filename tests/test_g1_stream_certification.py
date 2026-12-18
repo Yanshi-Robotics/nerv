@@ -1077,3 +1077,75 @@ def test_supervision_expiry_setpoint_toctou_race_25_trials(g1_cert):
     assert rec["ok"] is True
     pre = client.post("/executions/preempt", json={"token": tok, "generation": gen, "mode": "early_stop"})
     assert pre.status_code == 200 and pre.json()["stop_confirmed"] is True
+
+
+def test_supervision_expiry_queued_supervise_recovery_5_trials(g1_cert):
+    """Queued supervise()+setpoint(seq=1) behind an active supervision halt recovers cleanly for seq=2."""
+    client: TestClient = g1_cert["client"]
+    rt: BuiltinRuntime = g1_cert["rt"]
+    body = g1_cert["body"]
+    http_base: str = g1_cert["http"]
+
+    tok, gen = _reset_and_claim(g1_cert)
+    try:
+        for i in range(5):
+            obs0, _ = rt.observe()
+            assert rt.supervise(obs0["frame_seq"])["ok"] is True
+            r_start = rt.setpoint(
+                execution_id=f"p2cd-{i}",
+                seq=1,
+                ttl_ms=3000.0,
+                target={"vx": 0.6, "vy": 0.0, "wz": 0.0},
+            )
+            assert r_start["ok"] is True
+            time.sleep(0.30)
+
+            with rt._supervision_lock:
+                rt._supervision_deadline = time.monotonic()
+
+            poll_deadline = time.monotonic() + 3.0
+            while not (rt._supervision_expired and body._stream_settling):
+                if time.monotonic() >= poll_deadline:
+                    pytest.fail(
+                        f"trial {i}: supervision halt did not enter _stream_settling in time "
+                        f"(expired={rt._supervision_expired}, settling={body._stream_settling})"
+                    )
+                time.sleep(0.002)
+
+            # Immediately refresh supervision and start a new stream while _halt_active_stream_for_supervision
+            # is still settling inside _supervision_halt_lock.
+            obs1, _ = rt.observe()
+            assert rt.supervise(obs1["frame_seq"])["ok"] is True
+            r_new = rt.setpoint(
+                execution_id=f"p2cd-new-{i}",
+                seq=1,
+                ttl_ms=1500.0,
+                target={"vx": 0.5, "vy": 0.0, "wz": 0.0},
+            )
+            assert r_new["ok"] is True, r_new
+            assert rt._stream_running is True
+            assert rt._last_skill == "stream_velocity"
+            assert rt._last_skill_stopped is False
+            assert body._stream_active is True
+
+            time.sleep(0.15)
+            r_seq2 = rt.setpoint(
+                execution_id=f"p2cd-new-{i}",
+                seq=2,
+                ttl_ms=1500.0,
+                target={"vx": 0.5, "vy": 0.0, "wz": 0.0},
+            )
+            assert r_seq2["ok"] is True, r_seq2
+            assert body._stream_active is True
+            assert rt._stream_running is True
+            assert rt._last_skill_stopped is False
+
+            pre = client.post("/executions/preempt", json={"token": tok, "generation": gen, "mode": "early_stop"})
+            assert pre.status_code == 200 and pre.json()["stop_confirmed"] is True, pre.text
+            assert body._stream_active is False and body._stream_settling is False
+            assert rt._stream_running is False and rt._last_skill_stopped is True
+            assert body.held is False
+            assert not _god(http_base)["fallen"]
+    finally:
+        rt._last_skill = None
+        rt._last_skill_stopped = True

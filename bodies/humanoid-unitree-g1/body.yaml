@@ -123,7 +123,7 @@ buses:
           body/families/humanoid.py: b2600b2443a76eb7e3b83ec6c31a54eb1d275a6beb50630b07d51480e6a4798b
           body/stopping.py: 83755d28857c54e0eba8c74bad6ab8e81edb690dba1753754157eb24897308ff
           body/bus_zmq.py: 9bd1856c7311ed156209e82d3cb5e4eda235d9c8ae7b9978b7099fffd5bf3ea4
-          runtime/builtin.py: 1232a8bba8bb950d841d6cb01dee5893325c7ceb4984bd98e7e22145ca00dc44
+          runtime/builtin.py: 458e3674993b66a20644f7686ffeef2e502d056afacd7393100082b6573eaf10
           world/mujoco_node.py: a695e15a2ce37cc9915669e1abc357695723d6bc096f7b2474b03ac27b8760dd
           world/composition.py: 9f2dd1068077dc1f83554bdbf3274410709534dd4a23605cb91e71b925f33fd7
           world/bus_server.py: 736e3c994fdd7c24d634885c0080205426e3d54a7060badf5d7d7e1338963495

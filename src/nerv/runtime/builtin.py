@@ -480,56 +480,56 @@ class BuiltinRuntime:
         if not callable(setpoint_fn):
             return {"ok": False, "message": "runtime does not support continuous setpoints"}
 
-        self._sync_stream_completion()
-        exec_st = self._impl_execution_status()
-        runner_running = getattr(getattr(self._impl, "runner", None), "running", "")
-        if runner_running and runner_running != "stream_velocity":
-            return {"ok": False, "message": f"another skill ({runner_running}) is still running"}
+        with self._supervision_halt_lock:
+            self._sync_stream_completion()
+            exec_st = self._impl_execution_status()
+            runner_running = getattr(getattr(self._impl, "runner", None), "running", "")
+            if runner_running and runner_running != "stream_velocity":
+                return {"ok": False, "message": f"another skill ({runner_running}) is still running"}
 
-        is_skill = bool(getattr(self.binding, "configuration", {}).get("skill_transitions")) and any(
-            action["name"] == "stream_velocity" and action.get("kind") == "skill"
-            for action in self._impl.tools()
-        )
-        starting_new_stream = not (getattr(self, "_stream_running", False) and exec_st.get("running"))
-        prev_skill = self._last_skill
-        prev_stopped = self._last_skill_stopped
-        if starting_new_stream and is_skill:
-            evidence = self._impl.status().get("stop_evidence", {})
-            if evidence.get("stop_confirmed") is not True:
-                return {
-                    "ok": False,
-                    "message": "Current stable-stop evidence is unavailable",
-                    "data": {"stop_confirmed": False, "stop_state": "stop_unconfirmed"},
-                }
-            if not getattr(self._impl, "_standing_ready", lambda: True)():
-                return {
-                    "ok": False,
-                    "message": "Standing feedback handover is not complete",
-                    "data": {
-                        "stop_confirmed": True,
-                        "stop_state": "stopped",
-                        "control_ready": False,
-                        "reason": "standing_handover_pending",
-                    },
-                }
-            if not self._last_skill_stopped:
-                return {
-                    "ok": False,
-                    "message": "Previous motion stop is unconfirmed; operator recovery is required",
-                }
-            if self._last_skill is not None and self._last_skill != "stream_velocity":
-                contract = self.skill_transition_config()
-                if (
-                    not self._last_skill_stopped
-                    or not contract.get("validated")
-                    or [self._last_skill, "stream_velocity"] not in contract.get("pairs", [])
-                ):
+            is_skill = bool(getattr(self.binding, "configuration", {}).get("skill_transitions")) and any(
+                action["name"] == "stream_velocity" and action.get("kind") == "skill"
+                for action in self._impl.tools()
+            )
+            starting_new_stream = not (getattr(self, "_stream_running", False) and exec_st.get("running"))
+            prev_skill = self._last_skill
+            prev_stopped = self._last_skill_stopped
+            if starting_new_stream and is_skill:
+                evidence = self._impl.status().get("stop_evidence", {})
+                if evidence.get("stop_confirmed") is not True:
                     return {
                         "ok": False,
-                        "message": "Runtime skill transition is unqualified or stopping is unconfirmed",
+                        "message": "Current stable-stop evidence is unavailable",
+                        "data": {"stop_confirmed": False, "stop_state": "stop_unconfirmed"},
                     }
+                if not getattr(self._impl, "_standing_ready", lambda: True)():
+                    return {
+                        "ok": False,
+                        "message": "Standing feedback handover is not complete",
+                        "data": {
+                            "stop_confirmed": True,
+                            "stop_state": "stopped",
+                            "control_ready": False,
+                            "reason": "standing_handover_pending",
+                        },
+                    }
+                if not self._last_skill_stopped:
+                    return {
+                        "ok": False,
+                        "message": "Previous motion stop is unconfirmed; operator recovery is required",
+                    }
+                if self._last_skill is not None and self._last_skill != "stream_velocity":
+                    contract = self.skill_transition_config()
+                    if (
+                        not self._last_skill_stopped
+                        or not contract.get("validated")
+                        or [self._last_skill, "stream_velocity"] not in contract.get("pairs", [])
+                    ):
+                        return {
+                            "ok": False,
+                            "message": "Runtime skill transition is unqualified or stopping is unconfirmed",
+                        }
 
-        with self._supervision_halt_lock:
             with self._supervision_lock:
                 pre_expired = bool(
                     self.external_supervision_config().get("validated")
