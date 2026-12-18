@@ -1149,3 +1149,312 @@ def test_supervision_expiry_queued_supervise_recovery_5_trials(g1_cert):
     finally:
         rt._last_skill = None
         rt._last_skill_stopped = True
+
+
+def test_concurrent_execution_status_during_setpoint_clearance_window(g1_cert):
+    """HTTP RACE A: concurrent POST /executions/status during setpoint(seq=1) clearance check never breaks seq=2."""
+    client: TestClient = g1_cert["client"]
+    rt: BuiltinRuntime = g1_cert["rt"]
+    body = g1_cert["body"]
+    http_base: str = g1_cert["http"]
+
+    tok, gen = _reset_and_claim(g1_cert)
+    orig_check = body._stream_clearance_check
+    entered = threading.Event()
+    proceed = threading.Event()
+    r1_box: dict = {}
+
+    def paused_clearance_check(vx, vy, wz):
+        res = orig_check(vx, vy, wz)
+        entered.set()
+        assert proceed.wait(timeout=5.0), "timed out waiting to release clearance check"
+        return res
+
+    def send_seq1():
+        r = client.post(
+            "/executions/setpoint",
+            json={
+                "token": tok,
+                "generation": gen,
+                "execution_id": "race-a",
+                "seq": 1,
+                "ttl_ms": 1500.0,
+                "target": {"vx": 0.5, "vy": 0.0, "wz": 0.0},
+                "action": "stream_velocity",
+            },
+        )
+        r1_box["status"] = r.status_code
+        r1_box["json"] = r.json()
+
+    body._stream_clearance_check = paused_clearance_check
+    try:
+        th = threading.Thread(target=send_seq1, daemon=True)
+        th.start()
+        assert entered.wait(timeout=5.0), "setpoint(seq=1) did not enter _stream_clearance_check"
+        assert rt._stream_starting is True
+        assert rt._stream_running is True
+        assert body._stream_active is False
+
+        # Concurrent /executions/status poll must return immediately without clobbering _stream_running.
+        st_resp = client.post("/executions/status")
+        assert st_resp.status_code == 200
+        assert rt._stream_running is True
+        assert rt._last_skill_stopped is False
+
+        proceed.set()
+        th.join(timeout=10.0)
+        assert not th.is_alive()
+    finally:
+        proceed.set()
+        body._stream_clearance_check = orig_check
+
+    assert r1_box["status"] == 200 and r1_box["json"]["ok"] is True, r1_box
+    assert rt._stream_starting is False
+    assert rt._stream_running is True
+    assert body._stream_active is True
+
+    r2 = client.post(
+        "/executions/setpoint",
+        json={
+            "token": tok,
+            "generation": gen,
+            "execution_id": "race-a",
+            "seq": 2,
+            "ttl_ms": 1500.0,
+            "target": {"vx": 0.5, "vy": 0.0, "wz": 0.0},
+            "action": "stream_velocity",
+        },
+    )
+    assert r2.status_code == 200 and r2.json()["ok"] is True, r2.text
+    assert rt._stream_running is True
+    assert body._stream_active is True
+
+    pre = client.post("/executions/preempt", json={"token": tok, "generation": gen, "mode": "early_stop"})
+    assert pre.status_code == 200 and pre.json()["stop_confirmed"] is True, pre.text
+    assert body._stream_active is False
+    assert rt._stream_running is False
+    assert not _god(http_base)["fallen"]
+
+
+def test_concurrent_preempt_during_setpoint_clearance_window(g1_cert):
+    """HTTP RACE B: concurrent early_stop preempt vs setpoint(seq=1) never leaves stream active post-preempt."""
+    client: TestClient = g1_cert["client"]
+    rt: BuiltinRuntime = g1_cert["rt"]
+    body = g1_cert["body"]
+    http_base: str = g1_cert["http"]
+
+    # Sub-case A: preempt arrives while setpoint(seq=1) is inside _stream_clearance_check().
+    tok, gen = _reset_and_claim(g1_cert)
+    orig_check = body._stream_clearance_check
+    entered = threading.Event()
+    proceed = threading.Event()
+    sp_box: dict = {}
+    pre_box: dict = {}
+
+    def paused_clearance_check(vx, vy, wz):
+        res = orig_check(vx, vy, wz)
+        entered.set()
+        assert proceed.wait(timeout=5.0), "timed out waiting to release clearance check"
+        return res
+
+    def send_seq1():
+        r = client.post(
+            "/executions/setpoint",
+            json={
+                "token": tok,
+                "generation": gen,
+                "execution_id": "race-b-in",
+                "seq": 1,
+                "ttl_ms": 1500.0,
+                "target": {"vx": 0.5, "vy": 0.0, "wz": 0.0},
+                "action": "stream_velocity",
+            },
+        )
+        sp_box["status"] = r.status_code
+        sp_box["json"] = r.json()
+
+    def send_preempt():
+        r = client.post(
+            "/executions/preempt",
+            json={"token": tok, "generation": gen, "mode": "early_stop"},
+        )
+        pre_box["status"] = r.status_code
+        pre_box["json"] = r.json()
+
+    body._stream_clearance_check = paused_clearance_check
+    try:
+        th_sp = threading.Thread(target=send_seq1, daemon=True)
+        th_sp.start()
+        assert entered.wait(timeout=5.0), "setpoint(seq=1) did not enter _stream_clearance_check"
+
+        th_pre = threading.Thread(target=send_preempt, daemon=True)
+        th_pre.start()
+        time.sleep(0.05)
+        # Preempt must wait behind _supervision_halt_lock instead of prematurely returning stop_confirmed=True.
+        assert th_pre.is_alive()
+
+        proceed.set()
+        th_sp.join(timeout=10.0)
+        th_pre.join(timeout=10.0)
+        assert not th_sp.is_alive() and not th_pre.is_alive()
+    finally:
+        proceed.set()
+        body._stream_clearance_check = orig_check
+
+    assert pre_box["status"] == 200 and pre_box["json"]["ok"] is True, pre_box
+    assert pre_box["json"]["stop_confirmed"] is True and pre_box["json"]["held"] is False
+    assert sp_box["status"] == 409 and sp_box["json"]["ok"] is False, sp_box
+    assert body._stream_active is False
+    assert rt._stream_running is False
+    assert rt._last_skill_stopped is True
+    assert body._cmd.tolist() == [0.0, 0.0, 0.0]
+    assert not _god(http_base)["fallen"]
+
+    # Sub-case B: preempt arrives while setpoint(seq=1) is queued on _supervision_halt_lock (before setpoint_fn).
+    tok2, gen2 = _reset_and_claim(g1_cert)
+    r_start = client.post(
+        "/executions/setpoint",
+        json={
+            "token": tok2,
+            "generation": gen2,
+            "execution_id": "race-b-q0",
+            "seq": 1,
+            "ttl_ms": 3000.0,
+            "target": {"vx": 0.6, "vy": 0.0, "wz": 0.0},
+            "action": "stream_velocity",
+        },
+    )
+    assert r_start.status_code == 200 and r_start.json()["ok"] is True
+    time.sleep(0.30)
+
+    with rt._supervision_lock:
+        rt._supervision_deadline = time.monotonic()
+    poll_deadline = time.monotonic() + 3.0
+    while not (rt._supervision_expired and body._stream_settling):
+        assert time.monotonic() < poll_deadline, "supervision halt did not enter _stream_settling"
+        time.sleep(0.002)
+
+    obs1, _ = rt.observe()
+    assert rt.supervise(obs1["frame_seq"])["ok"] is True
+
+    q_sp_box: dict = {}
+    q_pre_box: dict = {}
+    clearance_calls = {"n": 0}
+
+    def counted_clearance(vx, vy, wz):
+        clearance_calls["n"] += 1
+        return orig_check(vx, vy, wz)
+
+    body._stream_clearance_check = counted_clearance
+    try:
+        th_q_sp = threading.Thread(
+            target=lambda: q_sp_box.update(
+                client.post(
+                    "/executions/setpoint",
+                    json={
+                        "token": tok2,
+                        "generation": gen2,
+                        "execution_id": "race-b-q1",
+                        "seq": 1,
+                        "ttl_ms": 1500.0,
+                        "target": {"vx": 0.5, "vy": 0.0, "wz": 0.0},
+                        "action": "stream_velocity",
+                    },
+                ).json()
+            ),
+            daemon=True,
+        )
+        th_q_sp.start()
+        time.sleep(0.05)
+
+        th_q_pre = threading.Thread(
+            target=lambda: q_pre_box.update(
+                client.post(
+                    "/executions/preempt",
+                    json={"token": tok2, "generation": gen2, "mode": "early_stop"},
+                ).json()
+            ),
+            daemon=True,
+        )
+        th_q_pre.start()
+        th_q_sp.join(timeout=10.0)
+        th_q_pre.join(timeout=10.0)
+        assert not th_q_sp.is_alive() and not th_q_pre.is_alive()
+    finally:
+        body._stream_clearance_check = orig_check
+
+    assert q_pre_box.get("ok") is True and q_pre_box.get("stop_confirmed") is True, q_pre_box
+    assert q_sp_box.get("ok") is False, q_sp_box
+    assert clearance_calls["n"] == 0, "queued setpoint must abort before calling body.setpoint()"
+    assert body._stream_active is False
+    assert rt._stream_running is False
+    assert rt._last_skill_stopped is True
+    assert body._cmd.tolist() == [0.0, 0.0, 0.0]
+    assert not _god(http_base)["fallen"]
+
+
+def test_cancel_current_fences_queued_setpoint_5_trials(g1_cert):
+    """Probe 3B: cancel_current() fences setpoint() queued on _supervision_halt_lock across 5/5 trials."""
+    rt: BuiltinRuntime = g1_cert["rt"]
+    body = g1_cert["body"]
+    http_base: str = g1_cert["http"]
+
+    _reset_and_claim(g1_cert)
+    try:
+        for i in range(5):
+            obs0, _ = rt.observe()
+            assert rt.supervise(obs0["frame_seq"])["ok"] is True
+            r_start = rt.setpoint(
+                execution_id=f"p3b-{i}",
+                seq=1,
+                ttl_ms=3000.0,
+                target={"vx": 0.6, "vy": 0.0, "wz": 0.0},
+            )
+            assert r_start["ok"] is True, r_start
+            time.sleep(0.30)
+
+            with rt._supervision_lock:
+                rt._supervision_deadline = time.monotonic()
+
+            poll_deadline = time.monotonic() + 3.0
+            while not (rt._supervision_expired and body._stream_settling):
+                if time.monotonic() >= poll_deadline:
+                    pytest.fail(
+                        f"trial {i}: supervision halt did not enter _stream_settling in time "
+                        f"(expired={rt._supervision_expired}, settling={body._stream_settling})"
+                    )
+                time.sleep(0.002)
+
+            obs1, _ = rt.observe()
+            assert rt.supervise(obs1["frame_seq"])["ok"] is True
+
+            sp_res: dict = {}
+            th = threading.Thread(
+                target=lambda idx=i: sp_res.update(
+                    rt.setpoint(
+                        execution_id=f"p3b-rec-{idx}",
+                        seq=1,
+                        ttl_ms=1500.0,
+                        target={"vx": 0.5, "vy": 0.0, "wz": 0.0},
+                    )
+                ),
+                daemon=True,
+            )
+            th.start()
+            time.sleep(0.05)
+
+            c_res = rt.cancel_current("deadman_ttl_expired")
+            th.join(timeout=10.0)
+            assert not th.is_alive()
+            time.sleep(0.15)
+
+            assert c_res["ok"] is True and c_res["stop_confirmed"] is True, c_res
+            assert sp_res["ok"] is False and "cancelled" in sp_res["message"].lower(), sp_res
+            assert rt._stream_running is False
+            assert rt._last_skill_stopped is True
+            assert body._stream_active is False
+            assert body._cmd.tolist() == [0.0, 0.0, 0.0]
+            assert not _god(http_base)["fallen"]
+    finally:
+        rt._last_skill = None
+        rt._last_skill_stopped = True

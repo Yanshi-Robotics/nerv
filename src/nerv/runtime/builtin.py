@@ -29,6 +29,9 @@ class BuiltinRuntime:
         self._last_skill = None
         self._last_skill_stopped = True
         self._stream_running = False
+        self._stream_starting = False
+        self._cancel_seq = 0
+        self._preempt_seq = 0
         self._sensor_bus = None
         self._sensor_lock = threading.Lock()
         self._supervision_lock = threading.RLock()
@@ -290,12 +293,27 @@ class BuiltinRuntime:
         return {"running": bool(runner_running), "execution": runner_running}
 
     def _sync_stream_completion(self):
-        if not getattr(self, "_stream_running", False) or not self._impl:
-            return
+        with self._supervision_lock:
+            if (
+                not getattr(self, "_stream_running", False)
+                or getattr(self, "_stream_starting", False)
+                or not self._impl
+            ):
+                return
+            impl = self._impl
         if not self._impl_execution_status().get("running"):
-            if self._impl.status().get("stop_evidence", {}).get("stop_confirmed") is True:
-                self._last_skill_stopped = True
-            self._stream_running = False
+            stop_confirmed = impl.status().get("stop_evidence", {}).get("stop_confirmed") is True
+            with self._supervision_lock:
+                if (
+                    not getattr(self, "_stream_running", False)
+                    or getattr(self, "_stream_starting", False)
+                    or self._impl is not impl
+                ):
+                    return
+                if not self._impl_execution_status().get("running"):
+                    if stop_confirmed:
+                        self._last_skill_stopped = True
+                    self._stream_running = False
 
     def invoke(self, name, _control_guard=nullcontext, **kwargs):
         if self._impl is None:
@@ -419,6 +437,49 @@ class BuiltinRuntime:
             return None
         return self._as_jpeg(data, mime)
 
+    def _halt_cancelled_or_preempted_locked(self, *, use_preempt: bool, reason: str):
+        impl = self._impl
+        if impl is None:
+            return
+        if use_preempt:
+            preempt_fn = getattr(impl, "preempt", None)
+            if callable(preempt_fn):
+                try:
+                    res = dict(preempt_fn(mode="early_stop", reason=reason) or {})
+                except Exception:
+                    res = {}
+            else:
+                cancel_fn = getattr(impl, "cancel_current", None) or getattr(impl, "stop_stream", None)
+                if callable(cancel_fn):
+                    try:
+                        res = dict(cancel_fn(reason) or {})
+                    except Exception:
+                        res = {}
+                else:
+                    self.stop.request()
+                    res = {}
+            running_after = bool(self._impl_execution_status().get("running"))
+            with self._supervision_lock:
+                if res.get("stop_confirmed") is True and not res.get("held"):
+                    self._stream_running = False
+                    self._last_skill_stopped = True
+                elif not running_after:
+                    self._stream_running = False
+            return
+        cancel_fn = getattr(impl, "cancel_current", None) or getattr(impl, "stop_stream", None) or getattr(impl, "hold", None)
+        res = {}
+        if callable(cancel_fn):
+            try:
+                res = dict(cancel_fn(reason) or {})
+            except Exception:
+                res = {}
+        running_after = bool(self._impl_execution_status().get("running"))
+        with self._supervision_lock:
+            if not running_after:
+                self._stream_running = False
+            if res.get("stop_confirmed") is True:
+                self._last_skill_stopped = True
+
     def preempt(self, *, mode="early_stop", reason="preempt"):
         if mode not in ("early_stop", "retarget"):
             return {"ok": False, "message": "Unsupported preempt mode"}
@@ -431,26 +492,41 @@ class BuiltinRuntime:
                 "stop_evidence": {"stop_confirmed": True, "stop_state": "stopped"},
                 "message": f"Preempted ({mode})",
             }
-        preempt_fn = getattr(self._impl, "preempt", None)
-        if callable(preempt_fn):
-            res = dict(preempt_fn(mode=mode, reason=reason) or {})
-        else:
-            if getattr(getattr(self._impl, "runner", None), "running", ""):
-                self.stop.request()
-            ev = (self._impl.status() or {}).get("stop_evidence") or {"stop_confirmed": False}
-            res = {
-                "ok": True,
-                "mode": mode,
-                "held": bool(getattr(self._impl, "held", False)),
-                "stop_confirmed": bool(ev.get("stop_confirmed")),
-                "stop_evidence": ev,
-            }
-        if res.get("stop_confirmed") is True and not res.get("held"):
-            self._stream_running = False
-            self._last_skill_stopped = True
-        elif not self._impl_execution_status().get("running"):
-            self._stream_running = False
-        return res
+        with self._supervision_lock:
+            self._preempt_seq += 1
+        with self._supervision_halt_lock:
+            impl = self._impl
+            if impl is None:
+                return {
+                    "ok": True,
+                    "mode": mode,
+                    "held": False,
+                    "stop_confirmed": True,
+                    "stop_evidence": {"stop_confirmed": True, "stop_state": "stopped"},
+                    "message": f"Preempted ({mode})",
+                }
+            preempt_fn = getattr(impl, "preempt", None)
+            if callable(preempt_fn):
+                res = dict(preempt_fn(mode=mode, reason=reason) or {})
+            else:
+                if getattr(getattr(impl, "runner", None), "running", ""):
+                    self.stop.request()
+                ev = (impl.status() or {}).get("stop_evidence") or {"stop_confirmed": False}
+                res = {
+                    "ok": True,
+                    "mode": mode,
+                    "held": bool(getattr(impl, "held", False)),
+                    "stop_confirmed": bool(ev.get("stop_confirmed")),
+                    "stop_evidence": ev,
+                }
+            running_after = bool(self._impl_execution_status().get("running"))
+            with self._supervision_lock:
+                if res.get("stop_confirmed") is True and not res.get("held"):
+                    self._stream_running = False
+                    self._last_skill_stopped = True
+                elif not running_after:
+                    self._stream_running = False
+            return res
 
     def setpoint(
         self,
@@ -473,6 +549,8 @@ class BuiltinRuntime:
             )
             if expired:
                 self._supervision_expired = True
+            entry_cancel_seq = self._cancel_seq
+            entry_preempt_seq = self._preempt_seq
         if expired:
             self._halt_active_stream_for_supervision()
             return {"ok": False, "message": "External supervision expired"}
@@ -491,9 +569,10 @@ class BuiltinRuntime:
                 action["name"] == "stream_velocity" and action.get("kind") == "skill"
                 for action in self._impl.tools()
             )
-            starting_new_stream = not (getattr(self, "_stream_running", False) and exec_st.get("running"))
-            prev_skill = self._last_skill
-            prev_stopped = self._last_skill_stopped
+            with self._supervision_lock:
+                starting_new_stream = not (getattr(self, "_stream_running", False) and exec_st.get("running"))
+                prev_skill = self._last_skill
+                prev_stopped = self._last_skill_stopped
             if starting_new_stream and is_skill:
                 evidence = self._impl.status().get("stop_evidence", {})
                 if evidence.get("stop_confirmed") is not True:
@@ -513,17 +592,17 @@ class BuiltinRuntime:
                             "reason": "standing_handover_pending",
                         },
                     }
-                if not self._last_skill_stopped:
+                if not prev_stopped:
                     return {
                         "ok": False,
                         "message": "Previous motion stop is unconfirmed; operator recovery is required",
                     }
-                if self._last_skill is not None and self._last_skill != "stream_velocity":
+                if prev_skill is not None and prev_skill != "stream_velocity":
                     contract = self.skill_transition_config()
                     if (
-                        not self._last_skill_stopped
+                        not prev_stopped
                         or not contract.get("validated")
-                        or [self._last_skill, "stream_velocity"] not in contract.get("pairs", [])
+                        or [prev_skill, "stream_velocity"] not in contract.get("pairs", [])
                     ):
                         return {
                             "ok": False,
@@ -538,20 +617,30 @@ class BuiltinRuntime:
                         or (self._supervision_deadline is not None and time.monotonic() >= self._supervision_deadline)
                     )
                 )
-                if pre_expired:
-                    self._supervision_expired = True
-                    if self._impl:
-                        self.stop.request()
+                cancelled = self._cancel_seq != entry_cancel_seq
+                preempted = self._preempt_seq != entry_preempt_seq
+                if pre_expired or cancelled or preempted:
+                    if pre_expired:
+                        self._supervision_expired = True
+                        if self._impl:
+                            self.stop.request()
                     if starting_new_stream:
                         self._stream_running = False
+                        self._stream_starting = False
                         self._last_skill = prev_skill
                         self._last_skill_stopped = prev_stopped
                 elif starting_new_stream:
                     self._last_skill = "stream_velocity"
                     self._last_skill_stopped = False
                     self._stream_running = True
-            if pre_expired:
-                self._halt_active_stream_for_supervision_locked()
+                    self._stream_starting = True
+            if pre_expired or cancelled or preempted:
+                if pre_expired:
+                    self._halt_active_stream_for_supervision_locked()
+                if cancelled:
+                    return {"ok": False, "message": "Execution was cancelled"}
+                if preempted:
+                    return {"ok": False, "message": "Execution was preempted"}
                 return {"ok": False, "message": "External supervision expired"}
 
             try:
@@ -572,6 +661,9 @@ class BuiltinRuntime:
                         self._last_skill = prev_skill
                         self._last_skill_stopped = prev_stopped
                 raise
+            finally:
+                with self._supervision_lock:
+                    self._stream_starting = False
             if res.get("ok") is False and not self._impl_execution_status().get("running"):
                 stop_confirmed = self._impl.status().get("stop_evidence", {}).get("stop_confirmed") is True
                 with self._supervision_lock:
@@ -589,12 +681,25 @@ class BuiltinRuntime:
                         or (self._supervision_deadline is not None and time.monotonic() >= self._supervision_deadline)
                     )
                 )
+                cancelled = self._cancel_seq != entry_cancel_seq
+                preempted = self._preempt_seq != entry_preempt_seq
                 if post_expired:
                     self._supervision_expired = True
                     if self._impl:
                         self.stop.request()
-            if post_expired:
-                self._halt_active_stream_for_supervision_locked()
+                stream_active_now = self._is_stream_active()
+            if post_expired or cancelled or preempted:
+                if post_expired:
+                    self._halt_active_stream_for_supervision_locked()
+                elif (cancelled or preempted) and stream_active_now:
+                    self._halt_cancelled_or_preempted_locked(
+                        use_preempt=(preempted and not cancelled),
+                        reason="cancelled" if cancelled else "preempt",
+                    )
+                if cancelled:
+                    return {"ok": False, "message": "Execution was cancelled"}
+                if preempted:
+                    return {"ok": False, "message": "Execution was preempted"}
                 return {"ok": False, "message": "External supervision expired"}
             return res
 
@@ -609,6 +714,7 @@ class BuiltinRuntime:
         # observation receipts as well so manual takeover is not held behind an
         # expired external lease, and a later Agent needs a new observation.
         with self._supervision_lock:
+            self._cancel_seq += 1
             if self._impl:
                 self.stop.request()
             self._frames.clear()
@@ -618,12 +724,18 @@ class BuiltinRuntime:
         if self._impl is None:
             return {"ok": True, "accepted": True, "dispatch_revoked": True,
                     "stop_confirmed": False, "stop_state": "offline"}
-        cancel = getattr(self._impl, 'cancel_current', self._impl.hold)
-        result = cancel(reason)
-        self._stream_running = False
-        if result.get("stop_confirmed") is True:
-            self._last_skill_stopped = True
-        return {**result, "accepted": True, "dispatch_revoked": True}
+        with self._supervision_halt_lock:
+            impl = self._impl
+            if impl is None:
+                return {"ok": True, "accepted": True, "dispatch_revoked": True,
+                        "stop_confirmed": False, "stop_state": "offline"}
+            cancel = getattr(impl, 'cancel_current', impl.hold)
+            result = dict(cancel(reason) or {})
+            with self._supervision_lock:
+                self._stream_running = False
+                if result.get("stop_confirmed") is True:
+                    self._last_skill_stopped = True
+            return {**result, "accepted": True, "dispatch_revoked": True}
 
     def hold(self, reason="operator"):
         if self._impl:
