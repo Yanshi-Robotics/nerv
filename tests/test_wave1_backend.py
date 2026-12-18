@@ -211,7 +211,15 @@ def test_robot_actions_precedence_and_default_scheme_inference(tmp_path, monkeyp
 
     so_sim = resolve_robot_actions(hub, "arm-lerobot-so101", "sim")
     assert so_sim["source"] == "descriptor"
-    assert [a["name"] for a in so_sim["actions"]] == ["move_joints", "nudge", "set_gripper"]
+    assert [a["name"] for a in so_sim["actions"]] == [
+        "move_joints",
+        "nudge",
+        "set_gripper",
+        "move_pose",
+        "move_delta",
+        "stream_joints",
+        "stream_pose",
+    ]
 
     so_real = resolve_robot_actions(hub, "arm-lerobot-so101", "real")
     assert [a["name"] for a in so_real["actions"]] == ["move_joints", "nudge_joints", "set_gripper", "snack_into_box"]
@@ -223,7 +231,15 @@ def test_robot_actions_precedence_and_default_scheme_inference(tmp_path, monkeyp
     # Default scheme picks external_vlm for primitives, external_skills for skills-only, and reuses idempotently.
     s_so = ensure_default_scheme(hub, "arm-lerobot-so101", "sim")
     assert s_so is not None and s_so.template == "external_vlm"
-    assert s_so.actions == ["move_joints", "nudge", "set_gripper"]
+    assert s_so.actions == [
+        "move_joints",
+        "nudge",
+        "set_gripper",
+        "move_pose",
+        "move_delta",
+        "stream_joints",
+        "stream_pose",
+    ]
     assert ensure_default_scheme(hub, "arm-lerobot-so101", "sim").id == s_so.id
 
     s_g1 = ensure_default_scheme(hub, "humanoid-unitree-g1", "sim")

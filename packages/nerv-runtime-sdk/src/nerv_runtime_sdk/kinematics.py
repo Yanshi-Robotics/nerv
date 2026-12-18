@@ -164,15 +164,35 @@ def ros_optical_to_opengl_transform() -> np.ndarray:
     return np.diag([1.0, -1.0, -1.0, 1.0]).astype(np.float64)
 
 
+def _coerce_int(val: Any, label: str) -> int:
+    if isinstance(val, (bool, np.bool_)):
+        raise ValueError(f"{label} must be an integer, not bool")
+    if isinstance(val, (float, np.floating)) and not math.isfinite(float(val)):
+        raise ValueError(f"{label} must be an integer")
+    try:
+        return int(val)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"{label} must be an integer") from exc
+
+
+def _coerce_float(val: Any, label: str) -> float:
+    if isinstance(val, (bool, np.bool_)):
+        raise ValueError(f"{label} must be numeric, not bool")
+    try:
+        return float(val)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"{label} must be numeric") from exc
+
+
 def pinhole_intrinsics_from_fovy(
     width: int,
     height: int,
     fovy_deg: float,
 ) -> tuple[float, float, float, float]:
     """Compute ``(fx, fy, cx, cy)`` for integer-indexed pixel centers ``cx=(W-1)/2, cy=(H-1)/2``."""
-    w = int(width)
-    h = int(height)
-    fov = float(fovy_deg)
+    w = _coerce_int(width, "width")
+    h = _coerce_int(height, "height")
+    fov = _coerce_float(fovy_deg, "fovy_deg")
     if w <= 0 or h <= 0:
         raise ValueError("width and height must be positive integers")
     if not math.isfinite(fov) or fov <= 0.0 or fov >= 180.0:
@@ -194,21 +214,21 @@ def _resolve_intrinsics(
     cx: float | None = None,
     cy: float | None = None,
 ) -> tuple[float, float, float, float]:
-    w = int(width)
-    h = int(height)
+    w = _coerce_int(width, "width")
+    h = _coerce_int(height, "height")
     if w <= 0 or h <= 0:
         raise ValueError("width and height must be positive integers")
     if fx is None or fy is None:
         if fovy_deg is None:
             raise ValueError("either fovy_deg or explicit fx and fy must be provided")
         fx_val, fy_val, cx_def, cy_def = pinhole_intrinsics_from_fovy(w, h, fovy_deg)
-        cx_val = cx_def if cx is None else float(cx)
-        cy_val = cy_def if cy is None else float(cy)
+        cx_val = cx_def if cx is None else _coerce_float(cx, "cx")
+        cy_val = cy_def if cy is None else _coerce_float(cy, "cy")
     else:
-        fx_val = float(fx)
-        fy_val = float(fy)
-        cx_val = (float(w) - 1.0) * 0.5 if cx is None else float(cx)
-        cy_val = (float(h) - 1.0) * 0.5 if cy is None else float(cy)
+        fx_val = _coerce_float(fx, "fx")
+        fy_val = _coerce_float(fy, "fy")
+        cx_val = (float(w) - 1.0) * 0.5 if cx is None else _coerce_float(cx, "cx")
+        cy_val = (float(h) - 1.0) * 0.5 if cy is None else _coerce_float(cy, "cy")
     for label, val in (("fx", fx_val), ("fy", fy_val), ("cx", cx_val), ("cy", cy_val)):
         if not math.isfinite(val):
             raise ValueError(f"{label} must be finite")
@@ -220,7 +240,10 @@ def _resolve_intrinsics(
 def _validate_se3(transform: np.ndarray | None) -> np.ndarray:
     if transform is None:
         return np.eye(4, dtype=np.float64)
-    t = np.asarray(transform, dtype=np.float64)
+    try:
+        t = np.asarray(transform, dtype=np.float64)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("T_base_from_camera must be a finite (4, 4) matrix") from exc
     if t.shape != (4, 4) or not np.isfinite(t).all():
         raise ValueError("T_base_from_camera must be a finite (4, 4) matrix")
     return t
@@ -245,20 +268,30 @@ def pinhole_deproject_pixel(
     max_depth_m: float = 20.0,
 ) -> dict[str, Any]:
     """Deproject image pixel ``(u, v)`` and metric planar depth ``depth_m`` into robot ``base`` frame."""
-    u_val = float(u)
-    v_val = float(v)
-    d_val = float(depth_m)
-    d_out = d_val if math.isfinite(d_val) else 0.0
-    base_fail = {
+    empty_fail = {
         "camera": str(camera),
-        "u": u_val if math.isfinite(u_val) else 0.0,
-        "v": v_val if math.isfinite(v_val) else 0.0,
+        "u": 0.0,
+        "v": 0.0,
         "x_base": 0.0,
         "y_base": 0.0,
         "z_base": 0.0,
-        "depth_m": d_out,
+        "depth_m": 0.0,
         "valid": False,
         "frame": "base",
+    }
+    try:
+        u_val = _coerce_float(u, "u")
+        v_val = _coerce_float(v, "v")
+        d_val = _coerce_float(depth_m, "depth_m")
+    except (TypeError, ValueError, OverflowError) as exc:
+        return {"ok": False, **empty_fail, "reason": str(exc)}
+
+    d_out = d_val if math.isfinite(d_val) else 0.0
+    base_fail = {
+        **empty_fail,
+        "u": u_val if math.isfinite(u_val) else 0.0,
+        "v": v_val if math.isfinite(v_val) else 0.0,
+        "depth_m": d_out,
     }
     if convention not in ("opengl", "ros_optical"):
         return {"ok": False, **base_fail, "reason": f"unsupported convention {convention!r}"}
@@ -267,11 +300,10 @@ def pinhole_deproject_pixel(
             width=width, height=height, fovy_deg=fovy_deg, fx=fx, fy=fy, cx=cx, cy=cy
         )
         t_bc = _validate_se3(T_base_from_camera)
-    except ValueError as exc:
+        w = _coerce_int(width, "width")
+        h = _coerce_int(height, "height")
+    except (ValueError, TypeError, OverflowError) as exc:
         return {"ok": False, **base_fail, "reason": str(exc)}
-
-    w = int(width)
-    h = int(height)
     if not (math.isfinite(u_val) and math.isfinite(v_val)) or not (0.0 <= u_val < float(w) and 0.0 <= v_val < float(h)):
         return {"ok": True, **base_fail, "reason": "pixel_out_of_bounds"}
     if not math.isfinite(d_val) or d_val <= 0.0:
@@ -758,10 +790,16 @@ def fk_reachability_mask(
     """Project sampled FK workspace points into the camera plane to form a base-frame reachability mask."""
     if convention not in ("opengl", "ros_optical"):
         raise ValueError(f"unsupported convention {convention!r}")
-    rows = max(1, int(grid_rows))
-    cols = max(1, int(grid_cols))
-    w = int(width)
-    h = int(height)
+    if isinstance(grid_rows, (bool, np.bool_)) or not isinstance(grid_rows, (int, np.integer)):
+        raise ValueError("grid_rows must be an integer in [1, 64]")
+    if isinstance(grid_cols, (bool, np.bool_)) or not isinstance(grid_cols, (int, np.integer)):
+        raise ValueError("grid_cols must be an integer in [1, 64]")
+    rows = int(grid_rows)
+    cols = int(grid_cols)
+    if rows < 1 or rows > 64 or cols < 1 or cols > 64:
+        raise ValueError(f"grid_rows and grid_cols must be in [1, 64], got ({rows}, {cols})")
+    w = _coerce_int(width, "width")
+    h = _coerce_int(height, "height")
     fx_v, fy_v, cx_v, cy_v = _resolve_intrinsics(
         width=w, height=h, fovy_deg=fovy_deg, fx=fx, fy=fy, cx=cx, cy=cy
     )

@@ -599,6 +599,61 @@ def test_robot_calibration_schema_and_wrist_fk(tmp_path):
     with pytest.raises(ValueError, match="orthonormal"):
         validate_robot_calibration(bad_cal)
 
+    # M2A-H1: Reject boolean coercion (bool & np.bool_) on schema_version and optical scalars
+    for bad_bool in (True, np.bool_(True)):
+        with pytest.raises(ValueError, match="schema_version"):
+            validate_robot_calibration({**cal_payload, "schema_version": bad_bool})
+    for bad_field in ("fx", "fy", "cx", "cy"):
+        for bad_bool in (True, False, np.bool_(True), np.bool_(False)):
+            bad_opt = json.loads(json.dumps(cal_payload))
+            bad_opt["cameras"]["camera:top"][bad_field] = bad_bool
+            with pytest.raises(ValueError, match="not bool"):
+                validate_robot_calibration(bad_opt)
+    for bad_bool in (True, np.bool_(True)):
+        bad_fov = json.loads(json.dumps(cal_payload))
+        bad_fov["cameras"]["camera:wrist"]["fovy_deg"] = bad_bool
+        with pytest.raises(ValueError, match="not bool"):
+            validate_robot_calibration(bad_fov)
+        bad_dim = json.loads(json.dumps(cal_payload))
+        bad_dim["cameras"]["camera:top"]["width"] = bad_bool
+        with pytest.raises(ValueError, match="width and height"):
+            validate_robot_calibration(bad_dim)
+
+
+def test_m2a_h1_kinematics_rejects_bool_and_non_numeric_without_raising():
+    for bad_val in ("bad", None, True, False, np.bool_(True), np.bool_(False)):
+        res = pinhole_deproject_pixel(bad_val, 240, 0.7, width=640, height=480, fovy_deg=55.0)
+        assert res["ok"] is False and res["valid"] is False and res["frame"] == "base"
+        res_d = pinhole_deproject_pixel(320, 240, bad_val, width=640, height=480, fovy_deg=55.0)
+        assert res_d["ok"] is False and res_d["valid"] is False and res_d["frame"] == "base"
+
+    for bad_dim in (True, False, np.bool_(True), np.bool_(False), None, "bad", float("inf"), float("-inf"), float("nan")):
+        res_w = pinhole_deproject_pixel(320, 240, 0.7, width=bad_dim, height=480, fovy_deg=55.0)
+        assert res_w["ok"] is False and res_w["valid"] is False and res_w["frame"] == "base"
+        res_h = pinhole_deproject_pixel(320, 240, 0.7, width=640, height=bad_dim, fovy_deg=55.0)
+        assert res_h["ok"] is False and res_h["valid"] is False and res_h["frame"] == "base"
+        res_fov = pinhole_deproject_pixel(320, 240, 0.7, width=640, height=480, fovy_deg=bad_dim)
+        assert res_fov["ok"] is False and res_fov["valid"] is False and res_fov["frame"] == "base"
+
+    for bad_scalar in (np.bool_(True), np.bool_(False)):
+        res_fx = pinhole_deproject_pixel(320, 240, 0.7, width=640, height=480, fx=bad_scalar, fy=500.0)
+        assert res_fx["ok"] is False and res_fx["valid"] is False
+        res_cx = pinhole_deproject_pixel(320, 240, 0.7, width=640, height=480, fovy_deg=55.0, cx=bad_scalar)
+        assert res_cx["ok"] is False and res_cx["valid"] is False
+
+    for bad_bool in (True, np.bool_(True)):
+        with pytest.raises(ValueError, match="not bool"):
+            pinhole_intrinsics_from_fovy(bad_bool, 480, 55.0)
+        with pytest.raises(ValueError, match="not bool"):
+            pinhole_intrinsics_from_fovy(640, 480, bad_bool)
+
+    so101 = SO101Kinematics()
+    for bad_grid in (0, -1, 65, True, np.bool_(True), 16.5):
+        with pytest.raises(ValueError):
+            fk_reachability_mask(so101, np.eye(4), width=640, height=480, fovy_deg=55.0, grid_rows=bad_grid, grid_cols=16)
+        with pytest.raises(ValueError):
+            fk_reachability_mask(so101, np.eye(4), width=640, height=480, fovy_deg=55.0, grid_rows=16, grid_cols=bad_grid)
+
 
 def test_sdk_has_zero_nerv_or_mujoco_imports():
     import ast

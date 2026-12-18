@@ -165,12 +165,22 @@ def T_base_from_wrist(
     return kin.wrist_camera_pose(q_arr, frame=frame)
 
 
+def _coerce_scalar(val: Any, label: str) -> float:
+    if isinstance(val, (bool, np.bool_)):
+        raise ValueError(f"{label} must be a number, not bool")
+    try:
+        return float(val)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"{label} must be a valid number") from exc
+
+
 def validate_robot_calibration(data: Mapping[str, Any]) -> dict[str, Any]:
     """Validate hardware ``.robot_calibration.json`` schema v1 strictly in ``frame='base'``."""
     if not isinstance(data, Mapping):
         raise ValueError("calibration payload must be a JSON object")
     _check_no_world_leakage(data, "calibration")
-    if data.get("schema_version") != 1:
+    schema_version = data.get("schema_version")
+    if isinstance(schema_version, (bool, np.bool_)) or schema_version != 1:
         raise ValueError("calibration schema_version must equal 1")
     if data.get("frame") != "base":
         raise ValueError(f"calibration frame must be 'base', got {data.get('frame')!r}")
@@ -193,19 +203,19 @@ def validate_robot_calibration(data: Mapping[str, Any]) -> dict[str, Any]:
         width = entry.get("width")
         height = entry.get("height")
         if (
-            not isinstance(width, int)
-            or isinstance(width, bool)
-            or not isinstance(height, int)
-            or isinstance(height, bool)
-            or width <= 0
-            or height <= 0
+            not isinstance(width, (int, np.integer))
+            or isinstance(width, (bool, np.bool_))
+            or not isinstance(height, (int, np.integer))
+            or isinstance(height, (bool, np.bool_))
+            or int(width) <= 0
+            or int(height) <= 0
         ):
             raise ValueError(f"camera {cam_name!r} must have positive integer width and height")
 
         norm_entry: dict[str, Any] = {
             "convention": convention,
-            "width": width,
-            "height": height,
+            "width": int(width),
+            "height": int(height),
         }
 
         has_fovy = "fovy_deg" in entry and entry["fovy_deg"] is not None
@@ -213,24 +223,24 @@ def validate_robot_calibration(data: Mapping[str, Any]) -> dict[str, Any]:
         if not has_fovy and not has_fx_fy:
             raise ValueError(f"camera {cam_name!r} must specify fovy_deg or (fx, fy)")
         if has_fovy:
-            fovy = float(entry["fovy_deg"])
+            fovy = _coerce_scalar(entry["fovy_deg"], f"camera {cam_name!r} fovy_deg")
             if not math.isfinite(fovy) or fovy <= 0.0 or fovy >= 180.0:
                 raise ValueError(f"camera {cam_name!r} fovy_deg must be in (0, 180)")
             norm_entry["fovy_deg"] = fovy
         if has_fx_fy:
-            fx = float(entry["fx"])
-            fy = float(entry["fy"])
+            fx = _coerce_scalar(entry["fx"], f"camera {cam_name!r} fx")
+            fy = _coerce_scalar(entry["fy"], f"camera {cam_name!r} fy")
             if not (math.isfinite(fx) and math.isfinite(fy)) or fx <= 0.0 or fy <= 0.0:
                 raise ValueError(f"camera {cam_name!r} fx and fy must be finite and positive")
             norm_entry["fx"] = fx
             norm_entry["fy"] = fy
             if "cx" in entry and entry["cx"] is not None:
-                cx = float(entry["cx"])
+                cx = _coerce_scalar(entry["cx"], f"camera {cam_name!r} cx")
                 if not math.isfinite(cx):
                     raise ValueError(f"camera {cam_name!r} cx must be finite")
                 norm_entry["cx"] = cx
             if "cy" in entry and entry["cy"] is not None:
-                cy = float(entry["cy"])
+                cy = _coerce_scalar(entry["cy"], f"camera {cam_name!r} cy")
                 if not math.isfinite(cy):
                     raise ValueError(f"camera {cam_name!r} cy must be finite")
                 norm_entry["cy"] = cy
