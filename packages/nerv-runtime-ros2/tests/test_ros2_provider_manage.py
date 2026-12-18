@@ -16,8 +16,29 @@ def test_describe_and_scheme_options():
 
     opts = provider.manage("scheme_options")
     names = [a["name"] for a in opts["actions"]]
-    assert names == ["drive_velocity", "move_relative", "stop_base"]
+    assert names == ["drive_velocity", "move_relative", "stop_base", "stream_velocity"]
     assert all(a["kind"] == "primitive" for a in opts["actions"])
+
+    kite_opts = provider.manage("scheme_options", {"robot": "drone-kite1"})
+    assert [a["name"] for a in kite_opts["actions"]] == [
+        "takeoff",
+        "land",
+        "hover_hold",
+        "fly_velocity",
+        "fly_relative",
+        "stream_velocity",
+    ]
+    manip_opts = provider.manage("scheme_options", {"robot": "mobile-manipulator-lekiwi"})
+    assert [a["name"] for a in manip_opts["actions"]] == [
+        "drive_velocity",
+        "move_relative",
+        "stop_base",
+        "stream_velocity",
+        "move_joints",
+        "move_pose",
+        "move_delta",
+        "set_gripper",
+    ]
 
 
 def test_environment_is_read_only_and_reports_fields(monkeypatch):

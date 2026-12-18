@@ -20,7 +20,7 @@ def test_pinhole_camera_info_matches_lekiwi_65deg_fovy():
     expected_f = 240.0 / math.tan(math.radians(32.5))
     assert info["k"][0] == pytest.approx(expected_f, rel=1e-6)
     assert info["k"][4] == pytest.approx(expected_f, rel=1e-6)
-    assert info["k"][2] == 320.0 and info["k"][5] == 240.0
+    assert info["k"][2] == 319.5 and info["k"][5] == 239.5
     assert info["d"] == [0.0, 0.0, 0.0, 0.0, 0.0]
     assert info["frame_id"] == "front_camera_optical_frame"
 

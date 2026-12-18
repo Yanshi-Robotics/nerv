@@ -25,6 +25,14 @@ actions:
     kind: primitive
     modes: [sim, real]
     description: Publish a zero-velocity burst and confirm a quiet odometry window.
+  - name: stream_velocity
+    kind: primitive
+    modes: [sim, real]
+    description: Run a continuous 20-50 Hz slew-limited velocity setpoint stream bounded by deadman ttl_ms with live LiDAR braking.
+  - name: deproject_pixel
+    kind: read
+    modes: [sim, real]
+    description: Deproject an image pixel (u, v) using live metric depth into robot base frame coordinates.
 sensors:
   - name: "camera:front"
     camera: "front_camera"
@@ -88,11 +96,14 @@ buses:
       cameras:
         "camera:front":
           image_topic: "/front_camera/image_raw"
+          depth_topic: "/front_camera/depth/image_raw"
           info_topic: "/front_camera/camera_info"
       control_rate_hz: 20.0
       max_linear_x_m_s: 0.30
       max_linear_y_m_s: 0.30
       max_angular_z_rad_s: 1.50
+      max_linear_accel_m_s2: 1.20
+      max_angular_accel_rad_s2: 4.00
       default_linear_m_s: 0.18
       default_angular_rad_s: 0.60
       max_move_m: 1.50
@@ -104,6 +115,7 @@ buses:
       hold_linear_m_s: 0.03
       hold_angular_rad_s: 0.08
       hold_still_s: 0.20
+      hold_max_sample_gap_s: 0.50
       hold_settle_s: 2.0
       hold_burst_count: 5
       supervision_timeout_s: 20.0
@@ -143,11 +155,14 @@ buses:
       cameras:
         "camera:front":
           image_topic: "/front_camera/image_raw"
+          depth_topic: "/front_camera/depth/image_raw"
           info_topic: "/front_camera/camera_info"
       control_rate_hz: 20.0
       max_linear_x_m_s: 0.25
       max_linear_y_m_s: 0.25
       max_angular_z_rad_s: 1.20
+      max_linear_accel_m_s2: 1.00
+      max_angular_accel_rad_s2: 3.50
       default_linear_m_s: 0.15
       default_angular_rad_s: 0.50
       max_move_m: 1.00
@@ -159,6 +174,7 @@ buses:
       hold_linear_m_s: 0.03
       hold_angular_rad_s: 0.08
       hold_still_s: 0.20
+      hold_max_sample_gap_s: 0.50
       hold_settle_s: 2.0
       hold_burst_count: 5
       supervision_timeout_s: 20.0

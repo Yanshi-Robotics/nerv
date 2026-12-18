@@ -183,7 +183,7 @@ def test_live_ros2_world_bridge_topics_services_runtime_and_lidar_brake(monkeypa
             ci_msg = received["camera_info"][-1]
             expected_f = 240.0 / math.tan(math.radians(32.5))
             assert ci_msg.k[0] == pytest.approx(expected_f, rel=1e-4)
-            assert ci_msg.k[2] == pytest.approx(320.0) and ci_msg.k[5] == pytest.approx(240.0)
+            assert ci_msg.k[2] == pytest.approx(319.5) and ci_msg.k[5] == pytest.approx(239.5)
             assert list(ci_msg.d) == [0.0, 0.0, 0.0, 0.0, 0.0]
 
             odom_msg = received["odom"][-1]
@@ -925,5 +925,109 @@ def test_live_brain_core_shared_world_and_single_world_end_to_end(tmp_path, monk
         core.shutdown()
         hub.launcher.stop_all()
         assert not hub.launcher.nodes
+
+
+def test_live_lekiwi_full_rgbd_arm_and_stream_velocity(monkeypatch):
+    monkeypatch.setenv("ROS_DOMAIN_ID", "73")
+
+    from nerv_bridge_mujoco_ros2.world_bridge import MuJoCoRos2Sim, Ros2WorldPublisher
+    from nerv_runtime_ros2.runtime import Ros2Runtime
+    from nerv_runtime_sdk.contracts import EnvironmentBinding, RobotProfile
+
+    arena_full = REPO_ROOT / "nerv-assets" / "build" / "city-sandbox-lekiwi-full.xml"
+    sim = MuJoCoRos2Sim(arena_full, body_name="mobile-manipulator-lekiwi", enable_renderer=True)
+    bridge = Ros2WorldPublisher(sim, odom_hz=40.0, lidar_hz=10.0, camera_fps=12.0)
+
+    profile = RobotProfile(
+        id="mobile-manipulator-lekiwi",
+        family="mobile_manipulator",
+        label="LeKiwi Full Live",
+        configuration={"sensors": [{"name": "camera:front"}, {"name": "camera:wrist"}, {"name": "lidar:scan"}]},
+    )
+    binding = EnvironmentBinding(
+        id="mobile-manipulator-lekiwi:sim:city-sandbox",
+        profile_id="mobile-manipulator-lekiwi",
+        mode="sim",
+        provider="ros2",
+        world="city-sandbox",
+        configuration={
+            "ros_domain_id": 73,
+            "use_sim_time": False,
+            "cmd_vel_topic": "/base_controller/cmd_vel",
+            "odom_topic": "/base_controller/odom",
+            "scan_topic": "/scan",
+            "joint_states_topic": "/joint_states",
+            "arm_command_topic": "/arm_controller/joint_commands",
+            "cameras": {
+                "camera:front": {
+                    "image_topic": "/front_camera/image_raw",
+                    "depth_topic": "/front_camera/depth/image_raw",
+                    "info_topic": "/front_camera/camera_info",
+                },
+                "camera:wrist": {
+                    "image_topic": "/wrist_camera/image_raw",
+                    "depth_topic": "/wrist_camera/depth/image_raw",
+                    "info_topic": "/wrist_camera/camera_info",
+                },
+            },
+            "supervision_cameras": ["camera:front"],
+            "control_rate_hz": 30.0,
+            "hold_still_s": 0.15,
+            "hold_max_sample_gap_s": 0.50,
+            "hold_settle_s": 1.5,
+            "arm_settle_tol_deg": 4.0,
+            "arm_stop_vel_tol_rad_s": 0.15,
+            "arm_settle_timeout_s": 2.0,
+            "prepare_wait_s": 4.0,
+        },
+    )
+    rt = Ros2Runtime(profile, binding)
+    try:
+        sim.start()
+        bridge.start()
+        rt.prepare()
+        rt.set_armed(True)
+
+        # Wait for live depth + camera_info + joint_states over rclpy.
+        deadline = time.monotonic() + 8.0
+        while time.monotonic() < deadline:
+            if (
+                rt._transport.latest_depth("camera:front") is not None
+                and rt._transport.latest_depth("camera:wrist") is not None
+                and rt._transport.latest_camera_info("camera:front") is not None
+                and rt._transport.latest_joints() is not None
+                and rt._transport.latest_odom() is not None
+            ):
+                break
+            time.sleep(0.05)
+
+        ci_front = rt._transport.latest_camera_info("camera:front")
+        assert ci_front is not None
+        assert ci_front.cx == pytest.approx(319.5) and ci_front.cy == pytest.approx(239.5)
+
+        # Live RGB-D deproject_pixel on ground plane (< 5 mm vertical error).
+        dep = rt.invoke("deproject_pixel", camera="camera:front", u=319.5, v=360.0)
+        assert dep["ok"] is True and dep["data"]["valid"] is True
+        assert abs(dep["data"]["z_base"] - 0.0) < 0.005
+
+        # Live 6-axis arm closure over /arm_controller/joint_commands <-> /joint_states.
+        mv = rt.invoke("move_joints", targets={"arm_shoulder_pan": 22.0}, duration_s=0.4)
+        assert mv["ok"] is True and mv["data"]["stop_confirmed"] is True
+        assert mv["data"]["measured_deg"]["arm_shoulder_pan"] == pytest.approx(22.0, abs=4.0)
+
+        sg = rt.invoke("set_gripper", percent=80.0, duration_s=0.4)
+        assert sg["ok"] is True and sg["data"]["stop_confirmed"] is True
+        assert sg["data"]["gripper_percent"] == pytest.approx(80.0, abs=6.0)
+
+        # Live setpoint + soft preempt over /base_controller/cmd_vel <-> /base_controller/odom.
+        sp = rt.setpoint(execution_id="live-sp", seq=1, ttl_ms=500.0, target={"vx": 0.12, "vy": 0.0, "wz": 0.0})
+        assert sp["ok"] is True
+        time.sleep(0.20)
+        pre = rt.preempt(mode="early_stop", reason="live_smoke")
+        assert pre["ok"] is True and pre["stop_confirmed"] is True and pre["held"] is False
+    finally:
+        rt.close()
+        bridge.stop()
+        sim.stop()
 
 

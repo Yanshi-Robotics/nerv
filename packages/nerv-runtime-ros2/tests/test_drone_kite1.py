@@ -425,6 +425,7 @@ def test_ros2_runtime_aerial_geofence_and_provider_schema(tmp_path: Path) -> Non
         "hover_hold",
         "fly_velocity",
         "fly_relative",
+        "stream_velocity",
     }
 
     transport = InMemoryRos2Transport()

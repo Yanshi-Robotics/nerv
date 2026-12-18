@@ -23,7 +23,7 @@ import secrets
 import signal
 import threading
 import time
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 import uuid
 
 import numpy as np
@@ -124,8 +124,8 @@ def pinhole_camera_info_dict(
     """Compute exact pinhole intrinsics matching MuJoCo vertical FOV."""
     fy = (float(height) * 0.5) / math.tan(math.radians(float(fovy_deg)) * 0.5)
     fx = fy
-    cx = float(width) * 0.5
-    cy = float(height) * 0.5
+    cx = (float(width) - 1.0) * 0.5
+    cy = (float(height) - 1.0) * 0.5
     return {
         "frame_id": frame_id,
         "width": int(width),
@@ -294,6 +294,12 @@ class MuJoCoRos2Sim:
                 self.arm_dadr.append(int(self.model.jnt_dofadr[jid]))
                 aid = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_ACTUATOR, jname)
                 self.arm_act_ids.append(int(aid))
+        self._arm_lock = threading.Lock()
+        self._arm_targets: dict[str, float] = {}
+        self._arm_joint_index: dict[str, int] = {name: i for i, name in enumerate(self.arm_joint_names)}
+        self._arm_max_vel_rad_s: float = float(self.phys.get("arm_max_vel_rad_s", 3.0))
+        if not math.isfinite(self._arm_max_vel_rad_s) or self._arm_max_vel_rad_s <= 0.0:
+            raise ValueError("arm_max_vel_rad_s must be finite and positive")
 
         # Locate optional aerial quadrotor thrust/spin actuators and propeller joints.
         self.rotor_thrust_act_ids = [
@@ -567,6 +573,8 @@ class MuJoCoRos2Sim:
                 self._cmd_twist = (0.0, 0.0, 0.0)
                 self._cmd_vz = 0.0
                 self._cmd_wall_mono = 0.0
+            with self._arm_lock:
+                self._arm_targets.clear()
 
             self._flight_state = "landed"
             self._z_hold_m = float(self.spawn_pose[2])
@@ -608,6 +616,35 @@ class MuJoCoRos2Sim:
             self._cmd_twist = (float(vx), float(vy), float(wz))
             self._cmd_vz = float(vz)
             self._cmd_wall_mono = now
+
+    def _clamp_arm_target(self, aid: int, value: float) -> float:
+        lo = float(self.model.actuator_ctrlrange[aid, 0])
+        hi = float(self.model.actuator_ctrlrange[aid, 1])
+        if lo < hi:
+            return min(max(float(value), lo), hi)
+        return float(value)
+
+    def set_arm_targets(self, names: Sequence[str], positions: Sequence[float]) -> None:
+        if len(names) != len(positions):
+            raise ValueError(f"arm joint command length mismatch: {len(names)} names vs {len(positions)} positions")
+        updates: dict[str, float] = {}
+        for raw_name, raw_pos in zip(names, positions):
+            name = str(raw_name)
+            idx = self._arm_joint_index.get(name)
+            if idx is None:
+                continue
+            aid = self.arm_act_ids[idx]
+            if aid < 0:
+                continue
+            if isinstance(raw_pos, (bool, np.bool_)):
+                raise ValueError(f"arm target for {name!r} must be numeric, not bool")
+            pos = float(raw_pos)
+            if not math.isfinite(pos):
+                raise ValueError(f"arm target for {name!r} must be finite")
+            updates[name] = self._clamp_arm_target(aid, pos)
+        if updates:
+            with self._arm_lock:
+                self._arm_targets.update(updates)
 
     def active_cmd_vel(self, *, now_mono: float | None = None) -> tuple[float, float, float]:
         vx, vy, _vz, wz = self.active_cmd_vel_3d(now_mono=now_mono)
@@ -960,6 +997,8 @@ class MuJoCoRos2Sim:
 
         vx, vy, vz, wz = self.active_cmd_vel_3d(now_mono=now_mono)
         wheel_targets = self.kinematics.inverse(vx, vy, wz) if self.has_wheels else None
+        with self._arm_lock:
+            arm_targets = dict(self._arm_targets)
         with self._lock:
             if wheel_targets is not None:
                 for idx, aid in enumerate(self.wheel_act_ids):
@@ -967,6 +1006,20 @@ class MuJoCoRos2Sim:
                         self.data.ctrl[aid] = float(wheel_targets[idx])
             elif self.is_quadrotor:
                 self._step_quadrotor_controller_unlocked(vx, vy, vz, wz)
+            if arm_targets:
+                max_step = self._arm_max_vel_rad_s * float(self.model.opt.timestep)
+                for jname, target in arm_targets.items():
+                    idx = self._arm_joint_index.get(jname)
+                    if idx is None:
+                        continue
+                    aid = self.arm_act_ids[idx]
+                    if aid < 0:
+                        continue
+                    cur_ctrl = float(self.data.ctrl[aid])
+                    diff = target - cur_ctrl
+                    if abs(diff) > max_step:
+                        diff = math.copysign(max_step, diff)
+                    self.data.ctrl[aid] = self._clamp_arm_target(aid, cur_ctrl + diff)
             mujoco.mj_step(self.model, self.data)
             if self.has_wheels:
                 wq = [float(self.data.qpos[a]) for a in self.wheel_qadr]
@@ -1071,6 +1124,29 @@ class MuJoCoRos2Sim:
                 renderer.update_scene(self.data, camera=camera_name)
                 t = float(self.data.time)
             return renderer.render().copy(), t
+
+        return self._render.run(_job)
+
+    def render_camera_rgbd(self, camera_name: str) -> tuple[np.ndarray, np.ndarray, float]:
+        import mujoco
+
+        if self._render is None:
+            raise RuntimeError("Renderer is disabled")
+        cid = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_CAMERA, camera_name)
+        if cid < 0:
+            raise KeyError(f"Camera {camera_name!r} not found")
+
+        def _job(renderer: Any) -> tuple[np.ndarray, np.ndarray, float]:
+            with self._lock:
+                renderer.update_scene(self.data, camera=camera_name)
+                t = float(self.data.time)
+            rgb = renderer.render().copy()
+            renderer.enable_depth_rendering()
+            try:
+                depth = np.ascontiguousarray(renderer.render(), dtype="<f4").copy()
+            finally:
+                renderer.disable_depth_rendering()
+            return rgb, depth, t
 
         return self._render.run(_job)
 
@@ -1676,7 +1752,7 @@ class Ros2WorldPublisher:
                 else None
             )
 
-            cam_pubs: list[tuple[str, str, Any, Any, dict[str, Any]]] = []
+            cam_pubs: list[tuple[str, str, Any, Any, Any, dict[str, Any]]] = []
             avail_cams = set(self.sim.model_cameras())
             if "front_camera" in avail_cams:
                 cam_pubs.append(
@@ -1684,6 +1760,7 @@ class Ros2WorldPublisher:
                         "front_camera",
                         "front_camera_optical_frame",
                         node.create_publisher(RosImage, self._topic("/front_camera/image_raw"), cam_qos),
+                        node.create_publisher(RosImage, self._topic("/front_camera/depth/image_raw"), cam_qos),
                         node.create_publisher(CameraInfo, self._topic("/front_camera/camera_info"), cam_qos),
                         self.sim.camera_info("front_camera", "front_camera_optical_frame"),
                     )
@@ -1694,6 +1771,7 @@ class Ros2WorldPublisher:
                         "wrist_camera",
                         "wrist_camera_optical_frame",
                         node.create_publisher(RosImage, self._topic("/wrist_camera/image_raw"), cam_qos),
+                        node.create_publisher(RosImage, self._topic("/wrist_camera/depth/image_raw"), cam_qos),
                         node.create_publisher(CameraInfo, self._topic("/wrist_camera/camera_info"), cam_qos),
                         self.sim.camera_info("wrist_camera", "wrist_camera_optical_frame"),
                     )
@@ -1716,11 +1794,24 @@ class Ros2WorldPublisher:
                     vz=msg.linear.z,
                 )
 
+            def _on_arm_joint_commands(msg: Any) -> None:
+                try:
+                    self.sim.set_arm_targets(msg.name, msg.position)
+                except Exception as err:
+                    _log.warning("Ignored invalid arm joint command: %s", err)
+
             node.create_subscription(
                 TwistStamped, self._topic("/base_controller/cmd_vel"), _on_twist_stamped, reliable_qos
             )
             if self.enable_cmd_vel_compat:
                 node.create_subscription(Twist, self._topic("/cmd_vel"), _on_twist, reliable_qos)
+            if self.sim.arm_joint_names:
+                node.create_subscription(
+                    JointState,
+                    self._topic("/arm_controller/joint_commands"),
+                    _on_arm_joint_commands,
+                    reliable_qos,
+                )
 
             # Dynamic parameters for traffic light & junction sign control (atomic validation + sync).
             node.declare_parameter("traffic_light_mode", self.sim.traffic_light.mode)
@@ -2001,11 +2092,11 @@ class Ros2WorldPublisher:
             period = 1.0 / self.camera_fps
             while not self._stop_event.is_set() and ctx.ok():
                 t0 = time.perf_counter()
-                for cam_name, frame_id, img_pub, info_pub, info_dict in cam_pubs:
+                for cam_name, frame_id, img_pub, depth_pub, info_pub, info_dict in cam_pubs:
                     if self._stop_event.is_set():
                         break
                     try:
-                        rgb, sim_t = self.sim.render_camera(cam_name)
+                        rgb, depth, sim_t = self.sim.render_camera_rgbd(cam_name)
                         sec, nsec = _sim_time_to_ros_stamp(sim_t)
                         img_msg = RosImage()
                         img_msg.header.stamp.sec = sec
@@ -2017,6 +2108,17 @@ class Ros2WorldPublisher:
                         img_msg.is_bigendian = 0
                         img_msg.step = int(rgb.shape[1]) * 3
                         img_msg.data = rgb.tobytes()
+
+                        depth_msg = RosImage()
+                        depth_msg.header.stamp.sec = sec
+                        depth_msg.header.stamp.nanosec = nsec
+                        depth_msg.header.frame_id = frame_id
+                        depth_msg.height = int(depth.shape[0])
+                        depth_msg.width = int(depth.shape[1])
+                        depth_msg.encoding = "32FC1"
+                        depth_msg.is_bigendian = 0
+                        depth_msg.step = int(depth.shape[1]) * 4
+                        depth_msg.data = depth.tobytes()
 
                         ci = CameraInfo()
                         ci.header.stamp.sec = sec
@@ -2031,6 +2133,7 @@ class Ros2WorldPublisher:
                         ci.p = list(info_dict["p"])
 
                         img_pub.publish(img_msg)
+                        depth_pub.publish(depth_msg)
                         info_pub.publish(ci)
                     except Exception as err:
                         if self._stop_event.is_set():

@@ -25,6 +25,34 @@ actions:
     kind: primitive
     modes: [sim, real]
     description: Publish a zero-velocity burst and confirm a quiet odometry window.
+  - name: stream_velocity
+    kind: primitive
+    modes: [sim, real]
+    description: Run a continuous 20-50 Hz slew-limited velocity setpoint stream bounded by deadman ttl_ms with live LiDAR braking.
+  - name: move_joints
+    kind: primitive
+    modes: [sim, real]
+    description: Move LeKiwi arm joints to target angles in degrees.
+  - name: move_pose
+    kind: primitive
+    modes: [sim, real]
+    description: Move the LeKiwi end-effector to a base-frame Cartesian pose solved via DLS IK.
+  - name: move_delta
+    kind: primitive
+    modes: [sim, real]
+    description: Move the LeKiwi end-effector by a base-frame displacement solved via DLS IK.
+  - name: set_gripper
+    kind: primitive
+    modes: [sim, real]
+    description: Open or close the LeKiwi gripper between 0 (closed) and 100 (open).
+  - name: deproject_pixel
+    kind: read
+    modes: [sim, real]
+    description: Deproject an image pixel (u, v) using live metric depth into robot base frame coordinates.
+  - name: fk_reachability_mask
+    kind: read
+    modes: [sim, real]
+    description: Compute base-frame workspace envelope and camera-plane reachability mask for the LeKiwi arm.
 sensors:
   - name: "camera:front"
     camera: "front_camera"
@@ -91,18 +119,23 @@ buses:
       scan_topic: "/scan"
       imu_topic: "/imu/data"
       joint_states_topic: "/joint_states"
+      arm_command_topic: "/arm_controller/joint_commands"
       cameras:
         "camera:front":
           image_topic: "/front_camera/image_raw"
+          depth_topic: "/front_camera/depth/image_raw"
           info_topic: "/front_camera/camera_info"
         "camera:wrist":
           image_topic: "/wrist_camera/image_raw"
+          depth_topic: "/wrist_camera/depth/image_raw"
           info_topic: "/wrist_camera/camera_info"
       supervision_cameras: ["camera:front"]
       control_rate_hz: 20.0
       max_linear_x_m_s: 0.25
       max_linear_y_m_s: 0.25
       max_angular_z_rad_s: 1.20
+      max_linear_accel_m_s2: 1.20
+      max_angular_accel_rad_s2: 4.00
       default_linear_m_s: 0.15
       default_angular_rad_s: 0.50
       max_move_m: 1.50
@@ -114,8 +147,14 @@ buses:
       hold_linear_m_s: 0.03
       hold_angular_rad_s: 0.08
       hold_still_s: 0.20
+      hold_max_sample_gap_s: 0.50
       hold_settle_s: 2.0
       hold_burst_count: 5
+      arm_max_vel_rad_s: 3.0
+      arm_settle_tol_deg: 3.0
+      arm_stop_vel_tol_rad_s: 0.10
+      arm_settle_timeout_s: 2.0
+      arm_default_duration_s: 1.5
       supervision_timeout_s: 20.0
       max_observation_age_s: 20.0
       watchdog_poll_s: 0.05
@@ -150,18 +189,23 @@ buses:
       scan_topic: "/scan"
       imu_topic: "/imu/data"
       joint_states_topic: "/joint_states"
+      arm_command_topic: "/arm_controller/joint_commands"
       cameras:
         "camera:front":
           image_topic: "/front_camera/image_raw"
+          depth_topic: "/front_camera/depth/image_raw"
           info_topic: "/front_camera/camera_info"
         "camera:wrist":
           image_topic: "/wrist_camera/image_raw"
+          depth_topic: "/wrist_camera/depth/image_raw"
           info_topic: "/wrist_camera/camera_info"
       supervision_cameras: ["camera:front"]
       control_rate_hz: 20.0
       max_linear_x_m_s: 0.20
       max_linear_y_m_s: 0.20
       max_angular_z_rad_s: 1.00
+      max_linear_accel_m_s2: 1.00
+      max_angular_accel_rad_s2: 3.50
       default_linear_m_s: 0.12
       default_angular_rad_s: 0.45
       max_move_m: 1.00
@@ -173,8 +217,14 @@ buses:
       hold_linear_m_s: 0.03
       hold_angular_rad_s: 0.08
       hold_still_s: 0.20
+      hold_max_sample_gap_s: 0.50
       hold_settle_s: 2.0
       hold_burst_count: 5
+      arm_max_vel_rad_s: 3.0
+      arm_settle_tol_deg: 3.0
+      arm_stop_vel_tol_rad_s: 0.10
+      arm_settle_timeout_s: 2.0
+      arm_default_duration_s: 1.5
       supervision_timeout_s: 20.0
       max_observation_age_s: 20.0
       watchdog_poll_s: 0.05
