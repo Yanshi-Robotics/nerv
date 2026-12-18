@@ -208,6 +208,7 @@ class BodyNode:
     def invalidate_control(self):
         with self._control_lock:
             self._cancel_setpoint_timer_locked()
+            self._setpoint_seq.clear()
             self._control_token = None
 
     def cancel(self, reason="cancelled", expected=None):
@@ -699,6 +700,8 @@ def build_app(node: BodyNode, cors_origins: list[str]) -> FastAPI:
             node._allowed_actions = frozenset(allowed)
             node._control_deadline = time.monotonic() + duration
             node._action_budget = budget
+            node._cancel_setpoint_timer_locked()
+            node._setpoint_seq.clear()
         def expire():
             time.sleep(duration)
             node.cancel("control_grant_expired", expected=token)

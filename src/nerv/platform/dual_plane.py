@@ -424,7 +424,10 @@ def register_routes(app: FastAPI, get_hub, shutdown_event: threading.Event) -> N
 
         if method == "tools/call":
             op_name = str(params.get("name") or "")
-            op_args = dict(params.get("arguments") or {})
+            raw_args = params.get("arguments")
+            if raw_args is not None and not isinstance(raw_args, dict):
+                return _jsonrpc_error(req_id, -32602, "Tool arguments must be an object")
+            op_args = dict(raw_args or {})
             allowed_ops = OPERATIONS if (sess.brain_id or not record.get("world_grants")) else DISCOVERY_OPERATIONS
             if op_name not in allowed_ops and op_name not in DISCOVERY_OPERATIONS:
                 return JSONResponse(

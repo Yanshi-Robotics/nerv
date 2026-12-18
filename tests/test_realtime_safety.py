@@ -1210,3 +1210,209 @@ def test_streamable_http_mcp_sse_notifications_and_shutdown(tmp_path, monkeypatc
         th.join(5.0)
         project_api.shutdown(hub)
         hub.shutdown()
+
+
+# ---------------------------------------------------------------------------
+# 12. M1D Iteration 2 regression tests (preempt/cancel race, MCP args, seq reset)
+# ---------------------------------------------------------------------------
+def test_preempt_race_with_concurrent_task_cancel_keeps_motion_phase_idle(realtime_gateway):
+    gw, paired, hub, session, robot, held_state = realtime_gateway
+    token = paired["token"]
+    obs = gw.invoke(token, "observe", {"project_id": "project"})
+    gw.invoke(token, "acknowledge", {"project_id": "project", "receipt_id": obs["receipt_id"]})
+    task = gw.invoke(
+        token,
+        "task_start",
+        {"project_id": "project", "request_id": "race-preempt-cancel-start", "goal": "Preempt race"},
+    )["data"]
+
+    entered_preempt = threading.Event()
+    release_preempt = threading.Event()
+
+    def _post(path, payload=None):
+        if path == "/executions/preempt":
+            entered_preempt.set()
+            assert release_preempt.wait(2.0)
+            return {"ok": True, "held": False, "stop_confirmed": True}
+        return {"ok": True, "running": False}
+
+    robot.post.side_effect = _post
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        preempt_fut = pool.submit(
+            gw.invoke,
+            token,
+            "action_preempt",
+            {
+                "project_id": "project",
+                "request_id": "race-preempt-id",
+                "task_id": task["task_id"],
+                "version": task["version"],
+                "mode": "early_stop",
+            },
+        )
+        assert entered_preempt.wait(2.0)
+        assert hub.tasks.motion_phase(session.id) == "decelerating"
+
+        cancel_res = gw.invoke(
+            token,
+            "task_cancel",
+            {"project_id": "project", "request_id": "race-cancel-id"},
+        )
+        assert cancel_res["ok"] is True
+        assert held_state["value"] is True
+        assert hub.tasks.snapshot(session.id)["task"]["status"] == "cancelled"
+        assert hub.tasks.motion_phase(session.id) == "idle"
+
+        release_preempt.set()
+        preempt_res = preempt_fut.result(2.0)
+
+    assert preempt_res["ok"] is True
+    assert hub.tasks.snapshot(session.id)["task"]["status"] == "cancelled"
+    assert hub.tasks.motion_phase(session.id) == "idle"
+
+
+def test_streamable_http_mcp_tools_call_rejects_non_dict_arguments(tmp_path, monkeypatch):
+    from nerv.platform import server
+
+    _srv, project_api, hub, pid, token = _build_ws_server_fixture(tmp_path, monkeypatch)
+    try:
+        with TestClient(server.app) as client:
+            init = client.post(
+                "/api/agent/mcp",
+                headers={"Authorization": f"Bearer {token}"},
+                json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+            )
+            assert init.status_code == 200
+            mcp_sid = init.headers["mcp-session-id"]
+
+            for idx, bad_args in enumerate(("not_a_dict", ["a", "b"], 42, False), start=2):
+                resp = client.post(
+                    "/api/agent/mcp",
+                    headers={"Authorization": f"Bearer {token}", "Mcp-Session-Id": mcp_sid},
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": idx,
+                        "method": "tools/call",
+                        "params": {"name": "observe", "arguments": bad_args},
+                    },
+                )
+                assert resp.status_code in (200, 400)
+                payload = resp.json()
+                assert payload["jsonrpc"] == "2.0"
+                assert payload["id"] == idx
+                assert payload["error"]["code"] == -32602
+
+            ok_resp = client.post(
+                "/api/agent/mcp",
+                headers={"Authorization": f"Bearer {token}", "Mcp-Session-Id": mcp_sid},
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 99,
+                    "method": "tools/call",
+                    "params": {"name": "observe", "arguments": {"project_id": pid}},
+                },
+            )
+            assert ok_resp.status_code == 200
+            assert ok_resp.json()["result"]["isError"] is False
+    finally:
+        project_api.shutdown(hub)
+        hub.shutdown()
+
+
+def test_body_node_control_claim_and_invalidate_reset_setpoint_seq():
+    impl = SimpleNamespace(
+        name="fixture-seq-reset",
+        family="mobile_base",
+        version="1.2.0",
+        held=False,
+        actions=lambda: [{"name": "stream_velocity", "kind": "primitive", "description": "s", "parameters": {}}],
+        observe=lambda: ({}, []),
+        invoke=lambda name, **kw: {"ok": True},
+        preempt=lambda mode="early_stop", reason="preempt": {"ok": True, "stop_confirmed": True},
+        status=lambda: {"held": False, "stop_evidence": {"stop_confirmed": True}},
+        stream_jpeg=lambda: None,
+        sensor_names=lambda: [],
+        config_options=lambda: [],
+        set_option=lambda k, v: {"ok": True},
+        hold=lambda reason="operator": {"ok": True, "held": True},
+        cancel_current=lambda reason="cancelled": {"ok": True, "stop_confirmed": True},
+        release=lambda: {"ok": True, "held": False},
+        execution_status=lambda: {"running": False},
+        close=lambda: None,
+    )
+    node = BodyNode(impl, guidance="test", stop=StopFlag(), armed=True, require_control=True)
+    app = build_app(node, [])
+    with TestClient(app) as client:
+        # Generation 1: send high seq on default and named execution_id
+        c1 = client.post(
+            "/control/claim",
+            json={
+                "token": "tok-g1",
+                "owner": "agent-1",
+                "generation": 1,
+                "allowed_actions": ["stream_velocity"],
+                "max_runtime_s": 30.0,
+                "action_budget": 10,
+            },
+        )
+        assert c1.status_code == 200 and c1.json()["ok"] is True
+        r1 = client.post(
+            "/executions/setpoint",
+            json={"token": "tok-g1", "generation": 1, "seq": 5, "ttl_ms": 200, "target": {"vx": 0.1}},
+        )
+        assert r1.status_code == 200 and r1.json()["ok"] is True
+        r2 = client.post(
+            "/executions/setpoint",
+            json={
+                "token": "tok-g1",
+                "generation": 1,
+                "execution_id": "shared-exec",
+                "seq": 7,
+                "ttl_ms": 200,
+                "target": {"vx": 0.2},
+            },
+        )
+        assert r2.status_code == 200 and r2.json()["ok"] is True
+
+        # Preempt cancels the setpoint timer without calling invalidate_control(), leaving _setpoint_seq populated.
+        pre = client.post(
+            "/executions/preempt",
+            json={"token": "tok-g1", "generation": 1, "mode": "early_stop"},
+        )
+        assert pre.status_code == 200 and pre.json()["ok"] is True
+
+        # Generation 2: /control/claim must clear _setpoint_seq so seq=1 succeeds on reused/default IDs
+        c2 = client.post(
+            "/control/claim",
+            json={
+                "token": "tok-g2",
+                "owner": "agent-1",
+                "generation": 2,
+                "allowed_actions": ["stream_velocity"],
+                "max_runtime_s": 30.0,
+                "action_budget": 10,
+            },
+        )
+        assert c2.status_code == 200 and c2.json()["ok"] is True
+        r3 = client.post(
+            "/executions/setpoint",
+            json={"token": "tok-g2", "generation": 2, "seq": 1, "ttl_ms": 200, "target": {"vx": 0.3}},
+        )
+        assert r3.status_code == 200 and r3.json()["ok"] is True
+        r4 = client.post(
+            "/executions/setpoint",
+            json={
+                "token": "tok-g2",
+                "generation": 2,
+                "execution_id": "shared-exec",
+                "seq": 1,
+                "ttl_ms": 200,
+                "target": {"vx": 0.4},
+            },
+        )
+        assert r4.status_code == 200 and r4.json()["ok"] is True
+
+        # invalidate_control() also clears _setpoint_seq
+        node.invalidate_control()
+        assert node._setpoint_seq == {}
