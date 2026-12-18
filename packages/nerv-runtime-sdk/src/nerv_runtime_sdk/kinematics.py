@@ -589,6 +589,41 @@ def _positional_sigma_min(kin: SerialArmKinematics, q_rad: np.ndarray, *, frame:
     return float(sv[-1]) if sv.size else 0.0
 
 
+def _solve_3x3_spd(
+    a00: float,
+    a01: float,
+    a02: float,
+    a11: float,
+    a12: float,
+    a22: float,
+    b0: float,
+    b1: float,
+    b2: float,
+) -> tuple[float, float, float] | None:
+    """Solve 3x3 symmetric positive-definite system via closed-form Cholesky; return None if ill-conditioned."""
+    if not (a00 > 1e-15):
+        return None
+    l00 = math.sqrt(a00)
+    l10 = a01 / l00
+    l20 = a02 / l00
+    d11 = a11 - l10 * l10
+    if not (d11 > 1e-15):
+        return None
+    l11 = math.sqrt(d11)
+    l21 = (a12 - l20 * l10) / l11
+    d22 = a22 - l20 * l20 - l21 * l21
+    if not (d22 > 1e-15):
+        return None
+    l22 = math.sqrt(d22)
+    y0 = b0 / l00
+    y1 = (b1 - l10 * y0) / l11
+    y2 = (b2 - l20 * y0 - l21 * y1) / l22
+    x2 = y2 / l22
+    x1 = (y1 - l21 * x2) / l11
+    x0 = (y0 - l10 * x1 - l20 * x2) / l00
+    return (x0, x1, x2)
+
+
 def solve_ik(
     kin: SerialArmKinematics,
     target_pos_m: Sequence[float] | np.ndarray,
@@ -683,45 +718,320 @@ def solve_ik(
     max_step = float(ik_max_step_rad)
     tol = float(reach_tolerance_m)
     min_sig = float(min_sigma)
+    rw = float(rot_weight)
+    stall_patience = 24
+
+    root_tf = kin._root_transform(frame)
+    r_c00, r_c01, r_c02, r_cx = float(root_tf[0, 0]), float(root_tf[0, 1]), float(root_tf[0, 2]), float(root_tf[0, 3])
+    r_c10, r_c11, r_c12, r_cy = float(root_tf[1, 0]), float(root_tf[1, 1]), float(root_tf[1, 2]), float(root_tf[1, 3])
+    r_c20, r_c21, r_c22, r_cz = float(root_tf[2, 0]), float(root_tf[2, 1]), float(root_tf[2, 2]), float(root_tf[2, 3])
+
+    link_specs_unpacked: list[tuple[float, ...]] = []
+    for t_link, axis_arr in zip(kin._link_tfs, kin._axes):
+        ax_r, ay_r, az_r = float(axis_arr[0]), float(axis_arr[1]), float(axis_arr[2])
+        a_norm = math.sqrt(ax_r * ax_r + ay_r * ay_r + az_r * az_r)
+        if a_norm <= 1e-12:
+            raise ValueError("axis must have non-zero norm")
+        kx, ky, kz = ax_r / a_norm, ay_r / a_norm, az_r / a_norm
+        is_z = ax_r == 0.0 and ay_r == 0.0 and az_r == 1.0
+        link_specs_unpacked.append(
+            (
+                float(t_link[0, 0]), float(t_link[0, 1]), float(t_link[0, 2]), float(t_link[0, 3]),
+                float(t_link[1, 0]), float(t_link[1, 1]), float(t_link[1, 2]), float(t_link[1, 3]),
+                float(t_link[2, 0]), float(t_link[2, 1]), float(t_link[2, 2]), float(t_link[2, 3]),
+                ax_r, ay_r, az_r,
+                kx, ky, kz,
+                1.0 if is_z else 0.0,
+            )
+        )
+
+    ee_tf = kin._ee_tf
+    e00, e01, e02, ex_ee = float(ee_tf[0, 0]), float(ee_tf[0, 1]), float(ee_tf[0, 2]), float(ee_tf[0, 3])
+    e10, e11, e12, ey_ee = float(ee_tf[1, 0]), float(ee_tf[1, 1]), float(ee_tf[1, 2]), float(ee_tf[1, 3])
+    e20, e21, e22, ez_ee = float(ee_tf[2, 0]), float(ee_tf[2, 1]), float(ee_tf[2, 2]), float(ee_tf[2, 3])
+
+    lo_list = [float(limits[i, 0]) for i in range(n_joints)]
+    hi_list = [float(limits[i, 1]) for i in range(n_joints)]
+    q0_list = [float(q0[i]) for i in range(n_joints)]
+    tx, ty, tz = float(target[0]), float(target[1]), float(target[2])
+
+    def _fk_jac_scalar(
+        q_vals: Sequence[float],
+    ) -> tuple[
+        float,
+        float,
+        float,
+        tuple[float, float, float, float, float, float, float, float, float],
+        list[float],
+        list[float],
+        list[float],
+        list[float],
+        list[float],
+        list[float],
+    ]:
+        c00, c01, c02, cx = r_c00, r_c01, r_c02, r_cx
+        c10, c11, c12, cy = r_c10, r_c11, r_c12, r_cy
+        c20, c21, c22, cz = r_c20, r_c21, r_c22, r_cz
+
+        px_l = [0.0] * n_joints
+        py_l = [0.0] * n_joints
+        pz_l = [0.0] * n_joints
+        zx_l = [0.0] * n_joints
+        zy_l = [0.0] * n_joints
+        zz_l = [0.0] * n_joints
+
+        for idx in range(n_joints):
+            (
+                l00, l01, l02, lx,
+                l10, l11, l12, ly,
+                l20, l21, l22, lz,
+                ax_r, ay_r, az_r,
+                kx, ky, kz,
+                is_z_flag,
+            ) = link_specs_unpacked[idx]
+            qi = q_vals[idx]
+
+            px = c00 * lx + c01 * ly + c02 * lz + cx
+            py = c10 * lx + c11 * ly + c12 * lz + cy
+            pz = c20 * lx + c21 * ly + c22 * lz + cz
+
+            m00 = c00 * l00 + c01 * l10 + c02 * l20
+            m01 = c00 * l01 + c01 * l11 + c02 * l21
+            m02 = c00 * l02 + c01 * l12 + c02 * l22
+            m10 = c10 * l00 + c11 * l10 + c12 * l20
+            m11 = c10 * l01 + c11 * l11 + c12 * l21
+            m12 = c10 * l02 + c11 * l12 + c12 * l22
+            m20 = c20 * l00 + c21 * l10 + c22 * l20
+            m21 = c20 * l01 + c21 * l11 + c22 * l21
+            m22 = c20 * l02 + c21 * l12 + c22 * l22
+
+            c_ang = math.cos(qi)
+            s_ang = math.sin(qi)
+            if is_z_flag != 0.0:
+                c00 = m00 * c_ang + m01 * s_ang
+                c01 = -m00 * s_ang + m01 * c_ang
+                c02 = m02
+                c10 = m10 * c_ang + m11 * s_ang
+                c11 = -m10 * s_ang + m11 * c_ang
+                c12 = m12
+                c20 = m20 * c_ang + m21 * s_ang
+                c21 = -m20 * s_ang + m21 * c_ang
+                c22 = m22
+                zx = m02
+                zy = m12
+                zz = m22
+            else:
+                v_ang = 1.0 - c_ang
+                j00 = c_ang + kx * kx * v_ang
+                j01 = kx * ky * v_ang - kz * s_ang
+                j02 = kx * kz * v_ang + ky * s_ang
+                j10 = ky * kx * v_ang + kz * s_ang
+                j11 = c_ang + ky * ky * v_ang
+                j12 = ky * kz * v_ang - kx * s_ang
+                j20 = kz * kx * v_ang - ky * s_ang
+                j21 = kz * ky * v_ang + kx * s_ang
+                j22 = c_ang + kz * kz * v_ang
+                c00 = m00 * j00 + m01 * j10 + m02 * j20
+                c01 = m00 * j01 + m01 * j11 + m02 * j21
+                c02 = m00 * j02 + m01 * j12 + m02 * j22
+                c10 = m10 * j00 + m11 * j10 + m12 * j20
+                c11 = m10 * j01 + m11 * j11 + m12 * j21
+                c12 = m10 * j02 + m11 * j12 + m12 * j22
+                c20 = m20 * j00 + m21 * j10 + m22 * j20
+                c21 = m20 * j01 + m21 * j11 + m22 * j21
+                c22 = m20 * j02 + m21 * j12 + m22 * j22
+                zx = c00 * ax_r + c01 * ay_r + c02 * az_r
+                zy = c10 * ax_r + c11 * ay_r + c12 * az_r
+                zz = c20 * ax_r + c21 * ay_r + c22 * az_r
+
+            cx, cy, cz = px, py, pz
+            px_l[idx] = px
+            py_l[idx] = py
+            pz_l[idx] = pz
+            zx_l[idx] = zx
+            zy_l[idx] = zy
+            zz_l[idx] = zz
+
+        p_ee_x = c00 * ex_ee + c01 * ey_ee + c02 * ez_ee + cx
+        p_ee_y = c10 * ex_ee + c11 * ey_ee + c12 * ez_ee + cy
+        p_ee_z = c20 * ex_ee + c21 * ey_ee + c22 * ez_ee + cz
+        ee_r = (
+            c00 * e00 + c01 * e10 + c02 * e20,
+            c00 * e01 + c01 * e11 + c02 * e21,
+            c00 * e02 + c01 * e12 + c02 * e22,
+            c10 * e00 + c11 * e10 + c12 * e20,
+            c10 * e01 + c11 * e11 + c12 * e21,
+            c10 * e02 + c11 * e12 + c12 * e22,
+            c20 * e00 + c21 * e10 + c22 * e20,
+            c20 * e01 + c21 * e11 + c22 * e21,
+            c20 * e02 + c21 * e12 + c22 * e22,
+        )
+
+        jv0 = [0.0] * n_joints
+        jv1 = [0.0] * n_joints
+        jv2 = [0.0] * n_joints
+        for idx in range(n_joints):
+            dx = p_ee_x - px_l[idx]
+            dy = p_ee_y - py_l[idx]
+            dz = p_ee_z - pz_l[idx]
+            zx = zx_l[idx]
+            zy = zy_l[idx]
+            zz = zz_l[idx]
+            jv0[idx] = zy * dz - zz * dy
+            jv1[idx] = zz * dx - zx * dz
+            jv2[idx] = zx * dy - zy * dx
+
+        return p_ee_x, p_ee_y, p_ee_z, ee_r, jv0, jv1, jv2, zx_l, zy_l, zz_l
 
     best_well: tuple[float, float, np.ndarray, np.ndarray] | None = None
     best_any: tuple[float, float, np.ndarray, np.ndarray] | None = None
 
     for trial in range(restarts):
-        q = q0.copy() if trial == 0 else rng.uniform(limits[:, 0], limits[:, 1])
-        for _ in range(iterations):
-            pose = kin.fk(q, frame=frame)
-            pos_err = target - pose[:3, 3]
-            err_m = float(np.linalg.norm(pos_err))
-            jac = kin.jacobian(q, frame=frame)
-            j_pos = jac[:3, :]
-            if err_m <= tol * 0.2 and rot_t is None:
-                sig = float(np.linalg.svd(j_pos, compute_uv=False)[-1])
-                if sig >= min_sig:
-                    break
-            if rot_t is None:
-                a = j_pos @ j_pos.T + damping * np.eye(3, dtype=np.float64)
-                step = j_pos.T @ np.linalg.solve(a, pos_err)
-            else:
-                r_err = _matrix_to_rotvec(rot_t @ pose[:3, :3].T)
-                j_w = np.vstack([j_pos, float(rot_weight) * jac[3:, :]])
-                e_w = np.concatenate([pos_err, float(rot_weight) * r_err])
-                a = j_w @ j_w.T + damping * np.eye(6, dtype=np.float64)
-                step = j_w.T @ np.linalg.solve(a, e_w)
-            step = np.clip(step, -max_step, max_step)
-            q = np.clip(q + step, limits[:, 0], limits[:, 1])
+        q_list = q0_list.copy() if trial == 0 else rng.uniform(limits[:, 0], limits[:, 1]).tolist()
+        best_trial_res = float("inf")
+        best_trial_q = q_list.copy()
+        best_imp_res = float("inf")
+        no_imp = 0
 
-        pose = kin.fk(q, frame=frame)
-        err_m = float(np.linalg.norm(target - pose[:3, 3]))
-        sig = _positional_sigma_min(kin, q, frame=frame)
-        cand = (err_m, sig, q.copy(), pose.copy())
+        for _ in range(iterations):
+            p_x, p_y, p_z, ee_r, jv0, jv1, jv2, jw0, jw1, jw2 = _fk_jac_scalar(q_list)
+            ex = tx - p_x
+            ey = ty - p_y
+            ez = tz - p_z
+            err_m = math.sqrt(ex * ex + ey * ey + ez * ez)
+
+            if rot_t is None:
+                res_m = err_m
+                if err_m <= tol * 0.2:
+                    j_pos = np.array((jv0, jv1, jv2), dtype=np.float64)
+                    sig = float(np.linalg.svd(j_pos, compute_uv=False)[-1]) if j_pos.size else 0.0
+                    if sig >= min_sig:
+                        break
+            else:
+                r_mat = np.array(
+                    (
+                        (ee_r[0], ee_r[1], ee_r[2]),
+                        (ee_r[3], ee_r[4], ee_r[5]),
+                        (ee_r[6], ee_r[7], ee_r[8]),
+                    ),
+                    dtype=np.float64,
+                )
+                r_err = _matrix_to_rotvec(rot_t @ r_mat.T)
+                r_norm = float(np.linalg.norm(r_err))
+                res_m = math.sqrt(err_m * err_m + (rw * r_norm) ** 2)
+
+            if res_m < best_trial_res:
+                best_trial_res = res_m
+                best_trial_q = q_list.copy()
+
+            if res_m < best_imp_res - 1e-4:
+                best_imp_res = res_m
+                no_imp = 0
+            elif res_m > tol:
+                no_imp += 1
+                if no_imp >= stall_patience:
+                    q_list = best_trial_q
+                    break
+
+            if rot_t is None:
+                a00 = damping
+                a01 = 0.0
+                a02 = 0.0
+                a11 = damping
+                a12 = 0.0
+                a22 = damping
+                for j in range(n_joints):
+                    x0 = jv0[j]
+                    x1 = jv1[j]
+                    x2 = jv2[j]
+                    a00 += x0 * x0
+                    a01 += x0 * x1
+                    a02 += x0 * x2
+                    a11 += x1 * x1
+                    a12 += x1 * x2
+                    a22 += x2 * x2
+                w = _solve_3x3_spd(a00, a01, a02, a11, a12, a22, ex, ey, ez)
+                if w is not None:
+                    w0, w1, w2 = w
+                else:
+                    a_mat = np.array([[a00, a01, a02], [a01, a11, a12], [a02, a12, a22]], dtype=np.float64)
+                    w_arr = np.linalg.solve(a_mat, np.array((ex, ey, ez), dtype=np.float64))
+                    w0, w1, w2 = float(w_arr[0]), float(w_arr[1]), float(w_arr[2])
+                max_dq = 0.0
+                for j in range(n_joints):
+                    s_j = jv0[j] * w0 + jv1[j] * w1 + jv2[j] * w2
+                    if s_j > max_step:
+                        s_j = max_step
+                    elif s_j < -max_step:
+                        s_j = -max_step
+                    qj = q_list[j]
+                    qn = qj + s_j
+                    lo = lo_list[j]
+                    hi = hi_list[j]
+                    if qn < lo:
+                        qn = lo
+                    elif qn > hi:
+                        qn = hi
+                    dq = abs(qn - qj)
+                    if dq > max_dq:
+                        max_dq = dq
+                    q_list[j] = qn
+                if max_dq < 1e-7:
+                    break
+            else:
+                j_pos = np.array((jv0, jv1, jv2), dtype=np.float64)
+                j_rot = np.array((jw0, jw1, jw2), dtype=np.float64)
+                j_w = np.vstack([j_pos, rw * j_rot])
+                e_w = np.array(
+                    [ex, ey, ez, rw * float(r_err[0]), rw * float(r_err[1]), rw * float(r_err[2])],
+                    dtype=np.float64,
+                )
+                a_mat6 = j_w @ j_w.T + damping * np.eye(6, dtype=np.float64)
+                step_arr = j_w.T @ np.linalg.solve(a_mat6, e_w)
+                max_dq = 0.0
+                for j in range(n_joints):
+                    s_j = float(step_arr[j])
+                    if s_j > max_step:
+                        s_j = max_step
+                    elif s_j < -max_step:
+                        s_j = -max_step
+                    qj = q_list[j]
+                    qn = qj + s_j
+                    lo = lo_list[j]
+                    hi = hi_list[j]
+                    if qn < lo:
+                        qn = lo
+                    elif qn > hi:
+                        qn = hi
+                    dq = abs(qn - qj)
+                    if dq > max_dq:
+                        max_dq = dq
+                    q_list[j] = qn
+                if max_dq < 1e-7:
+                    break
+
+        p_x, p_y, p_z, ee_r, jv0, jv1, jv2, _jw0, _jw1, _jw2 = _fk_jac_scalar(q_list)
+        err_m = math.sqrt((tx - p_x) ** 2 + (ty - p_y) ** 2 + (tz - p_z) ** 2)
+        j_pos_end = np.array((jv0, jv1, jv2), dtype=np.float64)
+        sig = float(np.linalg.svd(j_pos_end, compute_uv=False)[-1]) if j_pos_end.size else 0.0
+        q_arr = np.array(q_list, dtype=np.float64)
+        pose = np.array(
+            (
+                (ee_r[0], ee_r[1], ee_r[2], p_x),
+                (ee_r[3], ee_r[4], ee_r[5], p_y),
+                (ee_r[6], ee_r[7], ee_r[8], p_z),
+                (0.0, 0.0, 0.0, 1.0),
+            ),
+            dtype=np.float64,
+        )
+        cand = (err_m, sig, q_arr, pose)
         if best_any is None or err_m < best_any[0]:
             best_any = cand
         if sig >= min_sig and (best_well is None or err_m < best_well[0]):
             best_well = cand
-        if trial == 0 and err_m <= tol and sig >= min_sig and kin.in_limits(q):
+        if trial == 0 and err_m <= tol and sig >= min_sig and kin.in_limits(q_arr):
             break
-        if err_m <= tol and sig >= min_sig and kin.in_limits(q):
+        if err_m <= tol and sig >= min_sig and kin.in_limits(q_arr):
             break
 
     chosen = best_well if best_well is not None else best_any

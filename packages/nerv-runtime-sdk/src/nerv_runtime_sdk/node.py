@@ -102,6 +102,7 @@ class BodyNode:
         self._setpoint_exec_id = ""
         self._setpoint_seq: dict[str, int] = {}
         self._setpoint_timer: threading.Timer | None = None
+        self._control_expiry_timer: threading.Timer | None = None
         self._setpoint_last_target: dict | None = None
         self._setpoint_deadline = 0.0
         self.stop_join_timeout_s = stop_join_timeout_s
@@ -221,6 +222,12 @@ class BodyNode:
             timer.cancel()
         self._setpoint_active = False
 
+    def _cancel_control_expiry_timer_locked(self) -> None:
+        timer = self._control_expiry_timer
+        self._control_expiry_timer = None
+        if timer is not None:
+            timer.cancel()
+
     def setpoint_active(self) -> bool:
         with self._control_lock:
             return bool(self._setpoint_active and time.monotonic() < self._setpoint_deadline)
@@ -228,10 +235,12 @@ class BodyNode:
     def close_timers(self) -> None:
         with self._control_lock:
             self._cancel_setpoint_timer_locked()
+            self._cancel_control_expiry_timer_locked()
 
     def invalidate_control(self):
         with self._control_lock:
             self._cancel_setpoint_timer_locked()
+            self._cancel_control_expiry_timer_locked()
             self._setpoint_seq.clear()
             self._control_token = None
 
@@ -725,11 +734,18 @@ def build_app(node: BodyNode, cors_origins: list[str]) -> FastAPI:
             node._control_deadline = time.monotonic() + duration
             node._action_budget = budget
             node._cancel_setpoint_timer_locked()
+            node._cancel_control_expiry_timer_locked()
             node._setpoint_seq.clear()
-        def expire():
-            time.sleep(duration)
-            node.cancel("control_grant_expired", expected=token)
-        threading.Thread(target=expire, daemon=True, name="control-expiry").start()
+            timer = threading.Timer(
+                duration,
+                node.cancel,
+                args=("control_grant_expired",),
+                kwargs={"expected": token},
+            )
+            timer.daemon = True
+            timer.name = "control-expiry"
+            node._control_expiry_timer = timer
+            timer.start()
         return {"ok": True}
 
     @app.post("/stop")

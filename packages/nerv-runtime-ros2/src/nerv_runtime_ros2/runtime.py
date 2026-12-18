@@ -331,7 +331,7 @@ class Ros2Runtime:
         self.binding = binding
         self.name = str(profile.id)
         self.family = str(profile.family)
-        self.version = "1.2.0"
+        self.version = "1.2.1"
 
         raw_cfg = dict(getattr(binding, "configuration", None) or {})
         self.settings: dict[str, Any] = {**DEFAULT_SETTINGS, **raw_cfg}
@@ -460,6 +460,7 @@ class Ros2Runtime:
         self._sp_deadline = 0.0
         self._sp_latest_frame_seq: int | None = None
         self._sp_thread: threading.Thread | None = None
+        self._sp_epoch: int = 0
         self._last_cmd_twist: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
         self._last_cmd_mono = 0.0
         self._motion_phase = "idle"
@@ -1231,12 +1232,32 @@ class Ros2Runtime:
             raise InterruptedError("external supervision lease expired")
 
     def _write_velocity(
-        self, token: int, vx: float, vy: float, wz: float, control_guard: Any, vz: float = 0.0
-    ) -> None:
+        self,
+        token: int,
+        vx: float,
+        vy: float,
+        wz: float,
+        control_guard: Any,
+        vz: float = 0.0,
+        *,
+        expected_epoch: int | None = None,
+    ) -> bool:
         self._check_supervision_active()
+        wrote = True
         with control_guard():
             def _send() -> None:
+                nonlocal wrote
                 with self._cmd_lock:
+                    if expected_epoch is not None:
+                        with self._sp_lock:
+                            if (
+                                self._sp_epoch != expected_epoch
+                                or self._sp_stop.is_set()
+                                or self._preempt_requested.is_set()
+                                or self._stopping_or_preempting > 0
+                            ):
+                                wrote = False
+                                return
                     if vx != 0.0 or vy != 0.0 or vz != 0.0 or wz != 0.0:
                         self._stop_window.mark_motion_dispatched()
                     if vz != 0.0 or self._is_aerial:
@@ -1245,6 +1266,7 @@ class Ros2Runtime:
                         self._transport.publish_cmd_vel(vx, vy, wz)
 
             self.dispatch.write(token, _send)
+        return wrote
 
     def _apply_aerial_geofence(
         self,
@@ -1367,18 +1389,21 @@ class Ros2Runtime:
     def _stop_setpoint_thread(self) -> bool:
         with self._sp_lock:
             self._sp_active = False
+            self._sp_epoch += 1
             self._sp_stop.set()
             self._sp_wake.set()
             th = self._sp_thread
         if th is not None and th.is_alive() and threading.current_thread() is not th:
             th.join(timeout=0.5)
-        with self._sp_lock:
-            alive = th is not None and th.is_alive() and threading.current_thread() is not th
-            if self._sp_thread is th and not alive:
-                self._sp_thread = None
-            if self._motion_phase == "moving" and not self.execution.status().get("running"):
-                self._motion_phase = "idle"
-            return not (self._sp_thread is not None and self._sp_thread.is_alive())
+        with self.execution._lock:
+            exec_running = bool(self.execution.status().get("running"))
+            with self._sp_lock:
+                alive = th is not None and th.is_alive() and threading.current_thread() is not th
+                if self._sp_thread is th and not alive:
+                    self._sp_thread = None
+                if self._motion_phase == "moving" and not exec_running:
+                    self._motion_phase = "idle"
+                return not (self._sp_thread is not None and self._sp_thread.is_alive())
 
     def _parse_velocity_target(self, target: Mapping[str, Any]) -> tuple[bool, tuple[float, float, float, float] | None, str]:
         if not isinstance(target, Mapping) or not target:
@@ -1449,6 +1474,7 @@ class Ros2Runtime:
         *,
         max_end: float | None = None,
         progress_cb: Any = None,
+        expected_epoch: int | None = None,
     ) -> dict[str, Any]:
         rate_hz = min(50.0, max(20.0, float(self.settings["control_rate_hz"])))
         period = 1.0 / rate_hz
@@ -1464,30 +1490,32 @@ class Ros2Runtime:
 
         while True:
             with self._sp_lock:
-                stop_req = stop.is_set() or self._sp_stop.is_set() or self._preempt_requested.is_set()
+                epoch_lost = expected_epoch is not None and self._sp_epoch != expected_epoch
+                stop_req = stop.is_set() or self._sp_stop.is_set() or self._preempt_requested.is_set() or epoch_lost
                 preempted = self._preempt_requested.is_set()
                 target_twist = self._sp_target
                 deadline = self._sp_deadline
                 now = time.monotonic()
                 if stop_req:
                     stop_reason = "preempt" if preempted else "cancelled"
-                    self._sp_active = False
-                    self._last_cmd_twist = (0.0, 0.0, 0.0, 0.0)
-                    if not self._sp_stop.is_set():
-                        self._motion_phase = "decelerating"
+                    if not epoch_lost:
+                        self._sp_active = False
+                        self._last_cmd_twist = (0.0, 0.0, 0.0, 0.0)
+                        if not self._sp_stop.is_set() and self._stopping_or_preempting == 0:
+                            self._motion_phase = "decelerating"
                     break
                 if now >= deadline:
                     stop_reason = "deadman_ttl_expired"
                     self._sp_active = False
                     self._last_cmd_twist = (0.0, 0.0, 0.0, 0.0)
-                    if not self._sp_stop.is_set():
+                    if not self._sp_stop.is_set() and self._stopping_or_preempting == 0:
                         self._motion_phase = "decelerating"
                     break
                 if max_end is not None and now >= max_end:
                     stop_reason = "duration_complete"
                     self._sp_active = False
                     self._last_cmd_twist = (0.0, 0.0, 0.0, 0.0)
-                    if not self._sp_stop.is_set():
+                    if not self._sp_stop.is_set() and self._stopping_or_preempting == 0:
                         self._motion_phase = "decelerating"
                     break
 
@@ -1511,19 +1539,41 @@ class Ros2Runtime:
                     brake_events += 1
 
             try:
-                self._write_velocity(token, cmd_vx, cmd_vy, cmd_wz, control_guard, vz=cmd_vz)
+                wrote = self._write_velocity(
+                    token,
+                    cmd_vx,
+                    cmd_vy,
+                    cmd_wz,
+                    control_guard,
+                    vz=cmd_vz,
+                    expected_epoch=expected_epoch,
+                )
             except InterruptedError:
                 with self._sp_lock:
-                    self._sp_active = False
-                    self._last_cmd_twist = (0.0, 0.0, 0.0, 0.0)
-                    if not self._sp_stop.is_set():
-                        self._motion_phase = "decelerating"
+                    epoch_lost = expected_epoch is not None and self._sp_epoch != expected_epoch
+                    if not epoch_lost:
+                        self._sp_active = False
+                        self._last_cmd_twist = (0.0, 0.0, 0.0, 0.0)
+                        if not self._sp_stop.is_set() and self._stopping_or_preempting == 0:
+                            self._motion_phase = "decelerating"
                 stop_reason = "dispatch_revoked"
+                break
+            if not wrote:
+                with self._sp_lock:
+                    epoch_lost = expected_epoch is not None and self._sp_epoch != expected_epoch
+                    preempted = self._preempt_requested.is_set()
+                    if not epoch_lost:
+                        self._sp_active = False
+                        self._last_cmd_twist = (0.0, 0.0, 0.0, 0.0)
+                        if not self._sp_stop.is_set() and self._stopping_or_preempting == 0:
+                            self._motion_phase = "decelerating"
+                    stop_reason = "preempt" if preempted else "cancelled"
                 break
             cur_twist = (cmd_vx, cmd_vy, cmd_vz, cmd_wz)
             with self._sp_lock:
-                self._last_cmd_twist = cur_twist
-                self._last_cmd_mono = last_cmd_mono
+                if expected_epoch is None or self._sp_epoch == expected_epoch:
+                    self._last_cmd_twist = cur_twist
+                    self._last_cmd_mono = last_cmd_mono
             ticks += 1
 
             next_tick += period
@@ -1532,7 +1582,8 @@ class Ros2Runtime:
                 next_tick = now_after
             while True:
                 with self._sp_lock:
-                    stop_req = stop.is_set() or self._sp_stop.is_set() or self._preempt_requested.is_set()
+                    epoch_lost = expected_epoch is not None and self._sp_epoch != expected_epoch
+                    stop_req = stop.is_set() or self._sp_stop.is_set() or self._preempt_requested.is_set() or epoch_lost
                     deadline = self._sp_deadline
                 if stop_req:
                     break
@@ -1552,37 +1603,69 @@ class Ros2Runtime:
             "geofence_events": geofence_events,
         }
 
-    def _standalone_setpoint_loop(self, token: int) -> None:
+    def _standalone_setpoint_loop(self, token: int, epoch: int) -> None:
+        my_thread = threading.current_thread()
+
+        def _owns_transition() -> bool:
+            return (
+                self._sp_thread is my_thread
+                and self._sp_epoch == epoch
+                and not self._sp_active
+                and self._stopping_or_preempting == 0
+                and not self._preempt_requested.is_set()
+                and not self._sp_stop.is_set()
+            )
+
         try:
-            outcome = self._run_setpoint_loop(token, self._sp_stop, nullcontext)
+            outcome = self._run_setpoint_loop(
+                token,
+                self._sp_stop,
+                nullcontext,
+                expected_epoch=epoch,
+            )
             reason = outcome["stop_reason"]
             if reason in ("deadman_ttl_expired", "duration_complete"):
+                cb = None
                 with self._sp_lock:
-                    emit_decel = not self._sp_active and not self._sp_stop.is_set()
-                if emit_decel:
-                    self._emit_decelerating()
-                self._zero_velocity_burst(abort_event=self._sp_stop)
-                if not self._sp_stop.is_set():
-                    ev = self._confirm_stop(
-                        timeout_s=min(float(self.settings["hold_settle_s"]), 1.5),
-                        abort_event=self._sp_stop,
-                    )
-                    ev = {**ev, "reason": reason}
+                    owns = _owns_transition()
+                    if owns:
+                        self._motion_phase = "decelerating"
+                        cb = self._active_progress_cb
+                if owns:
+                    if cb is not None:
+                        try:
+                            cb(1.0, "decelerating")
+                        except Exception:
+                            pass
+                    self._zero_velocity_burst(abort_event=self._sp_stop)
                     with self._sp_lock:
-                        if not self._sp_active and not self._sp_stop.is_set():
-                            self._last_stop_evidence = dict(ev)
-                            self._motion_phase = "settled" if ev.get("stop_confirmed") else "idle"
+                        owns = _owns_transition()
+                    if owns:
+                        ev = self._confirm_stop(
+                            timeout_s=min(float(self.settings["hold_settle_s"]), 1.5),
+                            abort_event=self._sp_stop,
+                        )
+                        ev = {**ev, "reason": reason}
+                        with self._sp_lock:
+                            if _owns_transition():
+                                self._last_stop_evidence = dict(ev)
+                                self._motion_phase = "settled" if ev.get("stop_confirmed") else "idle"
         finally:
-            with self._sp_lock:
-                if self._sp_thread is threading.current_thread():
-                    self._sp_thread = None
-                if (
-                    not self._sp_active
-                    and not self._preempt_requested.is_set()
-                    and self._motion_phase == "decelerating"
-                    and not self.execution.status().get("running")
-                ):
-                    self._motion_phase = "idle"
+            with self.execution._lock:
+                exec_running = bool(self.execution.status().get("running"))
+                with self._sp_lock:
+                    if self._sp_thread is my_thread:
+                        self._sp_thread = None
+                    if (
+                        self._sp_epoch == epoch
+                        and not self._sp_active
+                        and self._stopping_or_preempting == 0
+                        and not self._preempt_requested.is_set()
+                        and not self._sp_stop.is_set()
+                        and self._motion_phase == "decelerating"
+                        and not exec_running
+                    ):
+                        self._motion_phase = "idle"
 
     def setpoint(
         self,
@@ -1628,61 +1711,65 @@ class Ros2Runtime:
                 return {"ok": False, "message": "stale setpoint seq"}
             if not is_stream_exec and self._sp_thread is not None and self._sp_thread.is_alive() and not self._sp_active:
                 old_th = self._sp_thread
+                self._sp_epoch += 1
                 self._sp_stop.set()
                 self._sp_wake.set()
         if old_th is not None and threading.current_thread() is not old_th:
             old_th.join(timeout=0.5)
-        with self._sp_lock:
+        with self.execution._lock, self.dispatch._lock:
             if self.held:
                 return {"ok": False, "held": True, "message": "Runtime is held"}
-            if self._stopping_or_preempting > 0:
-                return {"ok": False, "message": "runtime is stopping/preempting"}
             cur_exec_st = self.execution.status()
             if cur_exec_st.get("running") and cur_exec_st.get("name") != "stream_velocity":
                 return {"ok": False, "message": f"another execution ({cur_exec_st.get('name')}) is active"}
             cur_is_stream = bool(cur_exec_st.get("running") and cur_exec_st.get("name") == "stream_velocity")
-            if cur_is_stream:
-                if not (self._sp_active and self._motion_phase == "moving"):
-                    return {"ok": False, "message": "stream_velocity is decelerating and cannot accept new setpoints"}
-            if self._sp_active and seq <= self._sp_seq_by_exec.get(exec_id, -1):
-                return {"ok": False, "message": "stale setpoint seq"}
             if not cur_is_stream:
-                if self._sp_thread is old_th and (old_th is None or not old_th.is_alive()):
-                    self._sp_thread = None
-                if self._sp_thread is not None and self._sp_thread.is_alive() and not self._sp_active:
-                    return {"ok": False, "message": "previous setpoint servo still stopping"}
-                if token is None:
-                    try:
-                        token = self.dispatch.token()
-                    except RuntimeError as exc:
-                        return {"ok": False, "message": str(exc)}
-            self._sp_seq_by_exec[exec_id] = seq
-            self._sp_exec_id = exec_id
-            if not cur_is_stream:
-                self._sp_exec_name = "setpoint"
-            self._sp_arm_only = False
-            self._last_action_arm_only = False
-            self._last_stop_evidence = None
-            if parsed_target != (0.0, 0.0, 0.0, 0.0) or self._last_cmd_twist != (0.0, 0.0, 0.0, 0.0):
-                self._stop_window.mark_motion_dispatched()
-            self._sp_target = parsed_target
-            self._sp_deadline = time.monotonic() + float(ttl_ms) / 1000.0
-            self._sp_latest_frame_seq = latest_frame_seq
-            self._sp_active = True
-            self._motion_phase = "moving"
-            self._preempt_requested.clear()
-            self._sp_stop.clear()
-            self._sp_wake.set()
-            if not cur_is_stream and (self._sp_thread is None or not self._sp_thread.is_alive()):
-                assert token is not None
-                th = threading.Thread(
-                    target=self._standalone_setpoint_loop,
-                    args=(token,),
-                    name="ros2-setpoint-servo",
-                    daemon=True,
-                )
-                self._sp_thread = th
-                th.start()
+                try:
+                    token = self.dispatch.token()
+                except RuntimeError as exc:
+                    return {"ok": False, "message": str(exc)}
+            with self._sp_lock:
+                if self._stopping_or_preempting > 0:
+                    return {"ok": False, "message": "runtime is stopping/preempting"}
+                if cur_is_stream:
+                    if not (self._sp_active and self._motion_phase == "moving"):
+                        return {"ok": False, "message": "stream_velocity is decelerating and cannot accept new setpoints"}
+                if self._sp_active and seq <= self._sp_seq_by_exec.get(exec_id, -1):
+                    return {"ok": False, "message": "stale setpoint seq"}
+                if not cur_is_stream:
+                    if self._sp_thread is old_th and (old_th is None or not old_th.is_alive()):
+                        self._sp_thread = None
+                    if self._sp_thread is not None and self._sp_thread.is_alive() and not self._sp_active:
+                        return {"ok": False, "message": "previous setpoint servo still stopping"}
+                self._sp_seq_by_exec[exec_id] = seq
+                self._sp_exec_id = exec_id
+                if not cur_is_stream:
+                    self._sp_exec_name = "setpoint"
+                self._sp_arm_only = False
+                self._last_action_arm_only = False
+                self._last_stop_evidence = None
+                if parsed_target != (0.0, 0.0, 0.0, 0.0) or self._last_cmd_twist != (0.0, 0.0, 0.0, 0.0):
+                    self._stop_window.mark_motion_dispatched()
+                self._sp_target = parsed_target
+                self._sp_deadline = time.monotonic() + float(ttl_ms) / 1000.0
+                self._sp_latest_frame_seq = latest_frame_seq
+                self._sp_active = True
+                self._motion_phase = "moving"
+                self._preempt_requested.clear()
+                self._sp_stop.clear()
+                self._sp_wake.set()
+                if not cur_is_stream and (self._sp_thread is None or not self._sp_thread.is_alive()):
+                    assert token is not None
+                    self._sp_epoch += 1
+                    ep = self._sp_epoch
+                    th = threading.Thread(
+                        target=self._standalone_setpoint_loop,
+                        args=(token, ep),
+                        name="ros2-setpoint-servo",
+                        daemon=True,
+                    )
+                    self._sp_thread = th
+                    th.start()
 
         return {
             "ok": True,
@@ -1718,6 +1805,7 @@ class Ros2Runtime:
                     self._motion_phase = "decelerating"
                     progress_cb = self._active_progress_cb
                     arm_only = self._sp_arm_only
+                    self._sp_epoch += 1
                     self._preempt_requested.set()
                     self._sp_stop.set()
                     self._sp_wake.set()
@@ -1749,7 +1837,8 @@ class Ros2Runtime:
                 sp_thread.join(timeout=0.5)
 
             settle_budget = min(float(self.settings["hold_settle_s"]), 1.5)
-            worker = self.execution._worker
+            with self.execution._lock:
+                worker = self.execution._worker
             if worker is not None and worker.is_alive() and threading.current_thread() is not worker:
                 worker.join(timeout=settle_budget)
 
@@ -1760,17 +1849,19 @@ class Ros2Runtime:
                 evidence = self._confirm_stop(timeout_s=settle_budget)
                 evidence = {**evidence, "reason": reason}
 
-            with self._sp_lock:
-                self._last_cmd_twist = (0.0, 0.0, 0.0, 0.0)
-                self._last_stop_evidence = dict(evidence)
-                self._last_action_arm_only = bool(arm_only and self._is_manipulator)
-                self._motion_phase = "settled" if evidence.get("stop_confirmed") else "idle"
-                if self._sp_thread is sp_thread and (sp_thread is None or not sp_thread.is_alive()):
-                    self._sp_thread = None
-                if self._stopping_or_preempting <= 1 and not self.execution.status().get("running"):
-                    self._preempt_requested.clear()
-                    self._sp_stop.clear()
-                    self._sp_arm_only = False
+            with self.execution._lock:
+                exec_running = bool(self.execution.status().get("running"))
+                with self._sp_lock:
+                    self._last_cmd_twist = (0.0, 0.0, 0.0, 0.0)
+                    self._last_stop_evidence = dict(evidence)
+                    self._last_action_arm_only = bool(arm_only and self._is_manipulator)
+                    self._motion_phase = "settled" if evidence.get("stop_confirmed") else "idle"
+                    if self._sp_thread is sp_thread and (sp_thread is None or not sp_thread.is_alive()):
+                        self._sp_thread = None
+                    if self._stopping_or_preempting <= 1 and not exec_running:
+                        self._preempt_requested.clear()
+                        self._sp_stop.clear()
+                        self._sp_arm_only = False
         finally:
             if entered:
                 with self._sp_lock:
@@ -2353,32 +2444,42 @@ class Ros2Runtime:
             if not self._stop_setpoint_thread():
                 raise RuntimeError("previous setpoint servo still stopping")
             with control_guard():
-                with self._sp_lock:
-                    if self._stopping_or_preempting > 0:
-                        raise RuntimeError("runtime is stopping/preempting")
+                with self.execution._finalizer_lock, self.execution._lock, self.dispatch._lock:
                     if self.execution.status()["running"]:
                         raise RuntimeError("another execution is still running")
-                    if self._sp_active or (self._sp_thread is not None and self._sp_thread.is_alive()):
-                        raise RuntimeError("previous setpoint servo still stopping")
                     is_arm_action = name in ("move_joints", "move_pose", "move_delta", "set_gripper")
                     is_stop_action = name in ("stop_base", "hover_hold")
-                    self._preempt_requested.clear()
-                    self._sp_stop.clear()
-                    self._active_progress_cb = progress_cb
-                    self._motion_phase = "decelerating" if is_stop_action else "moving"
-                    self._sp_arm_only = is_arm_action
-                    self._last_action_arm_only = is_arm_action
-                    self._last_stop_evidence = None
-                    started_state = self.execution.start(name, operation, expected_token=expected_token)
+                    with self._sp_lock:
+                        if self._stopping_or_preempting > 0:
+                            raise RuntimeError("runtime is stopping/preempting")
+                        if self._sp_active or (self._sp_thread is not None and self._sp_thread.is_alive()):
+                            raise RuntimeError("previous setpoint servo still stopping")
+                        self._preempt_requested.clear()
+                        self._sp_stop.clear()
+                        self._active_progress_cb = progress_cb
+                        self._motion_phase = "decelerating" if is_stop_action else "moving"
+                        self._sp_arm_only = is_arm_action
+                        self._last_action_arm_only = is_arm_action
+                        self._last_stop_evidence = None
+                    try:
+                        started_state = self.execution.start(name, operation, expected_token=expected_token)
+                    except Exception:
+                        with self._sp_lock:
+                            self._active_progress_cb = None
+                            self._sp_arm_only = False
+                            if not self._sp_active and self._stopping_or_preempting == 0:
+                                self._motion_phase = "idle"
+                        raise
 
         exec_id = started_state["execution_id"]
         last_progress = time.monotonic()
         try:
             while True:
-                st = self.execution.status()
+                with self.execution._lock:
+                    st = self.execution.status()
+                    worker = self.execution._worker
                 if not st["running"] or st.get("execution_id") != exec_id:
                     break
-                worker = self.execution._worker
                 if worker is not None:
                     worker.join(timeout=0.05)
                 else:
@@ -2424,16 +2525,18 @@ class Ros2Runtime:
             }
             return {"ok": ok, "message": message, "data": data}
         finally:
-            with self._sp_lock:
-                if self.execution.status().get("execution_id") == exec_id:
-                    self._active_progress_cb = None
-                    self._sp_arm_only = False
-                    if not self._sp_active and self._stopping_or_preempting == 0:
-                        self._preempt_requested.clear()
-                        self._sp_stop.clear()
-                        self._motion_phase = "settled" if (self._last_action or {}).get("result", {}).get("stop_confirmed") else "idle"
-                        if self._last_action and isinstance(self._last_action.get("result", {}).get("stop_evidence"), dict):
-                            self._last_stop_evidence = dict(self._last_action["result"]["stop_evidence"])
+            with self.execution._lock:
+                cur_exec_id = self.execution.status().get("execution_id")
+                with self._sp_lock:
+                    if cur_exec_id == exec_id:
+                        self._active_progress_cb = None
+                        self._sp_arm_only = False
+                        if not self._sp_active and self._stopping_or_preempting == 0:
+                            self._preempt_requested.clear()
+                            self._sp_stop.clear()
+                            self._motion_phase = "settled" if (self._last_action or {}).get("result", {}).get("stop_confirmed") else "idle"
+                            if self._last_action and isinstance(self._last_action.get("result", {}).get("stop_evidence"), dict):
+                                self._last_stop_evidence = dict(self._last_action["result"]["stop_evidence"])
 
     def invoke(self, name: str, *, _progress: Any = None, _control_guard: Any = nullcontext, **args: Any) -> dict[str, Any]:
         self._validate_args(name, args)
@@ -3133,25 +3236,46 @@ class Ros2Runtime:
             def _stream_op(token: int, stop: threading.Event) -> dict[str, Any]:
                 started = time.monotonic()
                 exec_id_cur = self.execution.status().get("execution_id") or f"stream-{int(started * 1000)}"
+                early_reason: str | None = None
+                ep: int | None = None
                 with self._sp_lock:
-                    self._sp_exec_id = str(exec_id_cur)
-                    self._sp_exec_name = "stream_velocity"
-                    self._sp_arm_only = False
-                    self._last_action_arm_only = False
-                    self._last_stop_evidence = None
-                    if parsed_target != (0.0, 0.0, 0.0, 0.0) or self._last_cmd_twist != (0.0, 0.0, 0.0, 0.0):
-                        self._stop_window.mark_motion_dispatched()
-                    self._sp_target = parsed_target
-                    self._sp_deadline = time.monotonic() + ttl_ms / 1000.0
-                    self._sp_active = True
-                    self._motion_phase = "moving"
-                outcome = self._run_setpoint_loop(
-                    token,
-                    stop,
-                    _control_guard,
-                    max_end=max_end,
-                    progress_cb=_progress,
-                )
+                    if (
+                        stop.is_set()
+                        or self._preempt_requested.is_set()
+                        or self._sp_stop.is_set()
+                        or self._stopping_or_preempting > 0
+                    ):
+                        early_reason = "cancelled" if stop.is_set() else "preempt"
+                    else:
+                        self._sp_epoch += 1
+                        ep = self._sp_epoch
+                        self._sp_exec_id = str(exec_id_cur)
+                        self._sp_exec_name = "stream_velocity"
+                        self._sp_arm_only = False
+                        self._last_action_arm_only = False
+                        self._last_stop_evidence = None
+                        if parsed_target != (0.0, 0.0, 0.0, 0.0) or self._last_cmd_twist != (0.0, 0.0, 0.0, 0.0):
+                            self._stop_window.mark_motion_dispatched()
+                        self._sp_target = parsed_target
+                        self._sp_deadline = time.monotonic() + ttl_ms / 1000.0
+                        self._sp_active = True
+                        self._motion_phase = "moving"
+                if early_reason is not None:
+                    outcome = {
+                        "stop_reason": early_reason,
+                        "ticks": 0,
+                        "brake_events": 0,
+                        "geofence_events": 0,
+                    }
+                else:
+                    outcome = self._run_setpoint_loop(
+                        token,
+                        stop,
+                        _control_guard,
+                        max_end=max_end,
+                        progress_cb=_progress,
+                        expected_epoch=ep,
+                    )
                 reason = outcome["stop_reason"]
                 with self._sp_lock:
                     self._sp_active = False
@@ -3371,15 +3495,17 @@ class Ros2Runtime:
                 evidence = self._halt_and_verify_arm_stop(reason)
             else:
                 evidence = self._confirm_stop()
-            with self._sp_lock:
-                self._last_cmd_twist = (0.0, 0.0, 0.0, 0.0)
-                self._last_stop_evidence = dict(evidence)
-                self._last_action_arm_only = bool(arm_only and self._is_manipulator)
-                self._motion_phase = "idle"
-                self._sp_arm_only = False
-                if self._stopping_or_preempting <= 1 and not self.execution.status().get("running"):
-                    self._preempt_requested.clear()
-                    self._sp_stop.clear()
+            with self.execution._lock:
+                exec_running = bool(self.execution.status().get("running"))
+                with self._sp_lock:
+                    self._last_cmd_twist = (0.0, 0.0, 0.0, 0.0)
+                    self._last_stop_evidence = dict(evidence)
+                    self._last_action_arm_only = bool(arm_only and self._is_manipulator)
+                    self._motion_phase = "idle"
+                    self._sp_arm_only = False
+                    if self._stopping_or_preempting <= 1 and not exec_running:
+                        self._preempt_requested.clear()
+                        self._sp_stop.clear()
         finally:
             if entered:
                 with self._sp_lock:
@@ -3441,18 +3567,19 @@ class Ros2Runtime:
         )
 
     def execution_status(self) -> dict[str, Any]:
-        st = self.execution.status()
-        with self._sp_lock:
-            sp_active = bool(self._sp_active)
-            sp_exec_id = self._sp_exec_id
-            sp_exec_name = self._sp_exec_name
-            sp_seq = self._sp_seq_by_exec.get(sp_exec_id) if sp_exec_id else None
-            sp_deadline = self._sp_deadline
-            sp_latest_frame = self._sp_latest_frame_seq
-            motion_phase = self._motion_phase
-            arm_only = self._sp_arm_only
-            last_arm_only = self._last_action_arm_only
-            last_ev = dict(self._last_stop_evidence) if self._last_stop_evidence is not None else None
+        with self.execution._lock:
+            st = self.execution.status()
+            with self._sp_lock:
+                sp_active = bool(self._sp_active)
+                sp_exec_id = self._sp_exec_id
+                sp_exec_name = self._sp_exec_name
+                sp_seq = self._sp_seq_by_exec.get(sp_exec_id) if sp_exec_id else None
+                sp_deadline = self._sp_deadline
+                sp_latest_frame = self._sp_latest_frame_seq
+                motion_phase = self._motion_phase
+                arm_only = self._sp_arm_only
+                last_arm_only = self._last_action_arm_only
+                last_ev = dict(self._last_stop_evidence) if self._last_stop_evidence is not None else None
         if sp_active and not st.get("running"):
             st["running"] = True
             st["state"] = "running"

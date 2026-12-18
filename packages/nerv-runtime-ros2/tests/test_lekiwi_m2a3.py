@@ -1209,10 +1209,12 @@ def test_body_node_preempt_retarget_with_concurrent_25hz_setpoint_stream():
         assert mid_rejections["count"] >= 1
 
         # Retargeting setpoint after preempt() returns must succeed cleanly.
+        # Use a long ttl_ms here because PROBE_G2 below calls rt.preempt() directly
+        # (bypassing BodyNode.preempt()) so BodyNode's deadman timer remains armed.
         c2, r2 = node.setpoint(
             execution_id="trk-retarget",
             seq=1,
-            ttl_ms=200.0,
+            ttl_ms=2000.0,
             target={"vx": 0.15, "vy": 0.0, "wz": 0.0},
         )
         assert c2 == 200 and r2["ok"] is True
@@ -1249,6 +1251,7 @@ def test_body_node_preempt_retarget_with_concurrent_25hz_setpoint_stream():
     finally:
         stop_bg.set()
         th_trk.join(timeout=1.0)
+        node.close_timers()
         rt.close()
 
 
@@ -1317,4 +1320,398 @@ def test_cancel_current_and_execution_reject_concurrent_setpoint_mid_settle():
         rt.preempt(mode="early_stop", reason="cleanup")
     finally:
         coasting.clear()
+        rt.close()
+
+
+def test_standalone_setpoint_deadman_cannot_clobber_preempt_settled_phase():
+    # Regression for _standalone_setpoint_loop vs preempt() _motion_phase race:
+    # if deadman_ttl_expired enters _confirm_stop() and finishes after preempt()
+    # has already completed and cleared _sp_stop, it must NOT overwrite "settled" with "idle".
+    rt, tp = _make_runtime(
+        overrides={
+            "control_rate_hz": 40.0,
+            "hold_still_s": 0.05,
+            "hold_settle_s": 0.2,
+            "hold_burst_count": 2,
+            "hold_burst_interval_s": 0.005,
+        }
+    )
+    rt.prepare()
+    _seed_quiet_odom(tp)
+    rt.set_armed(True)
+
+    sim_t = {"t": 2.0}
+
+    def _on_cmd(vx: float, vy: float, wz: float, vz: float = 0.0) -> None:
+        sim_t["t"] += 0.015
+        tp.push_odom(0.0, 0.0, 0.0, vx, vy, wz, stamp_s=sim_t["t"])
+
+    tp.on_cmd_vel = _on_cmd
+
+    orig_confirm = rt._confirm_stop
+    sp_confirm_entered = threading.Event()
+    allow_sp_confirm_return = threading.Event()
+    first_call = {"done": False}
+    call_lock = threading.Lock()
+
+    def _wrapped_confirm_stop(*args, **kwargs):
+        with call_lock:
+            is_first = not first_call["done"]
+            if is_first:
+                first_call["done"] = True
+        if is_first:
+            sp_confirm_entered.set()
+            assert allow_sp_confirm_return.wait(timeout=3.0)
+            return {
+                "stop_confirmed": False,
+                "stop_state": "stop_unconfirmed",
+                "observed_stamp_s": sim_t["t"],
+            }
+        return orig_confirm(*args, **kwargs)
+
+    rt._confirm_stop = _wrapped_confirm_stop  # type: ignore[method-assign]
+    try:
+        sp1 = rt.setpoint(execution_id="race-1", seq=1, ttl_ms=30.0, target={"vx": 0.20, "vy": 0.0, "wz": 0.0})
+        assert sp1["ok"] is True
+        assert sp_confirm_entered.wait(timeout=1.5)
+        sp_thread = rt._sp_thread
+        assert sp_thread is not None
+
+        # Preempt runs while standalone thread is stuck inside _confirm_stop;
+        # sp_thread.join(0.5) times out and preempt() clears _sp_stop and sets "settled".
+        preempt_res = rt.preempt(mode="retarget", reason="new_subgoal")
+        assert preempt_res["ok"] is True
+        assert preempt_res["stop_confirmed"] is True
+        assert rt.execution_status()["motion_phase"] == "settled"
+
+        # Now let the stale standalone thread finish _confirm_stop with stop_confirmed=False.
+        allow_sp_confirm_return.set()
+        sp_thread.join(timeout=1.5)
+        assert not sp_thread.is_alive()
+
+        st_after = rt.execution_status()
+        assert st_after["motion_phase"] == "settled"
+        assert st_after["setpoint_active"] is False
+    finally:
+        allow_sp_confirm_return.set()
+        rt.close()
+
+
+def test_write_velocity_pre_lock_stall_emits_zero_stale_commands_after_preempt():
+    # Challenger R3 Finding 2: if _run_setpoint_loop stalls >0.5s after reading target_twist
+    # and before _write_velocity acquires _cmd_lock, _write_velocity must drop the stale
+    # non-zero command inside _cmd_lock once preempt() has incremented _sp_epoch.
+    rt, tp = _make_runtime(
+        overrides={
+            "control_rate_hz": 40.0,
+            "hold_still_s": 0.05,
+            "hold_settle_s": 0.25,
+            "hold_burst_count": 2,
+            "hold_burst_interval_s": 0.005,
+        }
+    )
+    rt.prepare()
+    _seed_quiet_odom(tp)
+    rt.set_armed(True)
+
+    sim_t = {"t": 2.0}
+    preempt_done = threading.Event()
+    nonzero_after_preempt: list[tuple[float, float, float, float]] = []
+
+    def _on_cmd(vx: float, vy: float, wz: float, vz: float = 0.0) -> None:
+        sim_t["t"] += 0.015
+        if preempt_done.is_set() and (abs(vx) > 1e-9 or abs(vy) > 1e-9 or abs(vz) > 1e-9 or abs(wz) > 1e-9):
+            nonzero_after_preempt.append((vx, vy, vz, wz))
+        tp.push_odom(0.0, 0.0, 0.0, vx, vy, wz, stamp_s=sim_t["t"])
+
+    tp.on_cmd_vel = _on_cmd
+
+    orig_slew = rt._slew_twist
+    stall_entered = threading.Event()
+    allow_stall_exit = threading.Event()
+    first_slew = {"done": False}
+    call_lock = threading.Lock()
+
+    def _stalling_slew(*args, **kwargs):
+        with call_lock:
+            is_first = not first_slew["done"]
+            if is_first:
+                first_slew["done"] = True
+        out = orig_slew(*args, **kwargs)
+        if is_first:
+            stall_entered.set()
+            assert allow_stall_exit.wait(timeout=3.0)
+        return out
+
+    rt._slew_twist = _stalling_slew  # type: ignore[method-assign]
+    try:
+        sp = rt.setpoint(execution_id="stall-1", seq=1, ttl_ms=2000.0, target={"vx": 0.20, "vy": 0.0, "wz": 0.0})
+        assert sp["ok"] is True
+        assert stall_entered.wait(timeout=1.5)
+        sp_thread = rt._sp_thread
+        assert sp_thread is not None
+
+        # Preempt times out joining the >0.5s stalled thread, confirms zero velocity stop, and returns.
+        pre = rt.preempt(mode="retarget", reason="stall_test")
+        assert pre["ok"] is True
+        assert pre["stop_confirmed"] is True
+        assert rt.execution_status()["motion_phase"] == "settled"
+        preempt_done.set()
+
+        allow_stall_exit.set()
+        sp_thread.join(timeout=1.5)
+        assert not sp_thread.is_alive()
+
+        assert nonzero_after_preempt == []
+        assert rt._last_cmd_twist == (0.0, 0.0, 0.0, 0.0)
+        assert rt.execution_status()["motion_phase"] == "settled"
+    finally:
+        allow_stall_exit.set()
+        rt.close()
+
+
+def test_concurrent_setpoint_preempt_stream_velocity_cancel_no_deadlock():
+    """Unmocked >= 1.6s concurrent setpoint + preempt + stream_velocity + cancel + status stress."""
+    rt, tp = _make_runtime(
+        family="mobile_manipulator",
+        robot_id="mobile-manipulator-lekiwi",
+        overrides={
+            "control_rate_hz": 40.0,
+            "hold_still_s": 0.03,
+            "hold_settle_s": 0.15,
+            "hold_burst_count": 2,
+            "hold_burst_interval_s": 0.004,
+            "supervision_timeout_s": 10.0,
+            "max_observation_age_s": 10.0,
+        },
+    )
+    rt.prepare()
+    _seed_quiet_odom(tp)
+    _seed_arm_joints(tp)
+    rt.set_armed(True)
+
+    sim_t_lock = threading.Lock()
+    sim_t = {"t": 2.0}
+
+    def _on_cmd(vx: float, vy: float, wz: float, vz: float = 0.0) -> None:
+        with sim_t_lock:
+            sim_t["t"] += 0.012
+            t_val = sim_t["t"]
+        tp.push_odom(0.0, 0.0, 0.0, vx, vy, wz, stamp_s=t_val)
+
+    tp.on_cmd_vel = _on_cmd
+
+    node = BodyNode(rt, guidance="test", stop=StopFlag(), armed=True, require_control=False)
+    try:
+        # Phase 1: >= 1.6s direct Ros2Runtime high-contention concurrency
+        stop_phase1 = threading.Event()
+        errors_p1: list[tuple[str, BaseException]] = []
+        now0 = time.monotonic()
+        last_progress = {
+            "setpoint": now0,
+            "preempt": now0,
+            "stream_cancel": now0,
+            "status": now0,
+        }
+
+        def _w_setpoint() -> None:
+            seq = 1
+            while not stop_phase1.is_set():
+                try:
+                    rt.setpoint(
+                        execution_id="stress-sp",
+                        seq=seq,
+                        ttl_ms=150.0,
+                        target={"vx": 0.15, "vy": 0.0, "wz": 0.0},
+                    )
+                    seq += 1
+                    last_progress["setpoint"] = time.monotonic()
+                except BaseException as exc:
+                    errors_p1.append(("setpoint", exc))
+                    return
+                time.sleep(0.002)
+
+        def _w_preempt() -> None:
+            while not stop_phase1.is_set():
+                try:
+                    rt.preempt(mode="retarget", reason="stress_retarget")
+                    last_progress["preempt"] = time.monotonic()
+                except BaseException as exc:
+                    errors_p1.append(("preempt", exc))
+                    return
+                time.sleep(0.004)
+
+        def _w_stream_cancel() -> None:
+            cycle = 0
+            while not stop_phase1.is_set():
+                try:
+                    if cycle % 3 == 2:
+                        rt.cancel_current("stress_cancel")
+                    else:
+                        try:
+                            rt.invoke(
+                                "stream_velocity",
+                                vx_m_s=0.12,
+                                vy_m_s=0.0,
+                                wz_rad_s=0.0,
+                                ttl_ms=200.0,
+                                duration_s=0.12,
+                            )
+                        except (RuntimeError, InterruptedError):
+                            pass
+                    cycle += 1
+                    last_progress["stream_cancel"] = time.monotonic()
+                except BaseException as exc:
+                    errors_p1.append(("stream_cancel", exc))
+                    return
+                time.sleep(0.003)
+
+        def _w_status() -> None:
+            while not stop_phase1.is_set():
+                try:
+                    rt.execution_status()
+                    rt.status()
+                    last_progress["status"] = time.monotonic()
+                except BaseException as exc:
+                    errors_p1.append(("status", exc))
+                    return
+                time.sleep(0.003)
+
+        workers_p1 = [
+            threading.Thread(target=_w_setpoint, name="stress-p1-sp", daemon=True),
+            threading.Thread(target=_w_preempt, name="stress-p1-pre", daemon=True),
+            threading.Thread(target=_w_stream_cancel, name="stress-p1-sc", daemon=True),
+            threading.Thread(target=_w_status, name="stress-p1-st", daemon=True),
+        ]
+        for th in workers_p1:
+            th.start()
+
+        phase1_end = time.monotonic() + 1.65
+        while time.monotonic() < phase1_end:
+            if errors_p1:
+                stop_phase1.set()
+                pytest.fail(f"Phase 1 worker raised: {errors_p1!r}")
+            now = time.monotonic()
+            stalled = [k for k, ts in last_progress.items() if now - ts > 0.75]
+            if stalled:
+                stop_phase1.set()
+                pytest.fail(f"Phase 1 deadlock/stall (>0.75s) in workers: {stalled}")
+            time.sleep(0.05)
+
+        stop_phase1.set()
+        for th in workers_p1:
+            th.join(timeout=1.5)
+            assert not th.is_alive(), f"Phase 1 thread {th.name} hung after 1.5s join"
+        assert errors_p1 == []
+        assert rt.held is False
+        assert rt._stopping_or_preempting == 0
+
+        # Phase 2: >= 0.5s BodyNode wrapper lock path (_control_lock -> _sp_lock / execution / dispatch -> _cmd_lock)
+        stop_phase2 = threading.Event()
+        errors_p2: list[tuple[str, BaseException]] = []
+        now2 = time.monotonic()
+        last_p2 = {"node_stream": now2, "node_sp": now2, "node_ctrl": now2}
+        recover_lock = threading.Lock()
+
+        def _w_node_stream() -> None:
+            while not stop_phase2.is_set():
+                try:
+                    try:
+                        node.invoke(
+                            "stream_velocity",
+                            vx_m_s=0.12,
+                            ttl_ms=200.0,
+                            duration_s=0.15,
+                        )
+                    except (RuntimeError, InterruptedError):
+                        pass
+                    last_p2["node_stream"] = time.monotonic()
+                except BaseException as exc:
+                    errors_p2.append(("node_stream", exc))
+                    return
+                time.sleep(0.005)
+
+        def _w_node_sp() -> None:
+            seq = 1
+            while not stop_phase2.is_set():
+                try:
+                    node.setpoint(
+                        execution_id="node-stress",
+                        seq=seq,
+                        ttl_ms=150.0,
+                        target={"vx": 0.12, "vy": 0.0, "wz": 0.0},
+                    )
+                    seq += 1
+                    last_p2["node_sp"] = time.monotonic()
+                except BaseException as exc:
+                    errors_p2.append(("node_sp", exc))
+                    return
+                time.sleep(0.004)
+
+        def _w_node_ctrl() -> None:
+            step = 0
+            while not stop_phase2.is_set():
+                try:
+                    node.execution_status()
+                    if step % 20 == 19:
+                        _code, pre_res = node.preempt(mode="retarget", reason="node_stress")
+                        if pre_res.get("escalated_to_hold") or rt.held:
+                            with recover_lock:
+                                node.release()
+                                rt.set_armed(True)
+                                node.stop.clear()
+                                node.armed = True
+                    step += 1
+                    last_p2["node_ctrl"] = time.monotonic()
+                except BaseException as exc:
+                    errors_p2.append(("node_ctrl", exc))
+                    return
+                time.sleep(0.005)
+
+        workers_p2 = [
+            threading.Thread(target=_w_node_stream, name="stress-p2-stream", daemon=True),
+            threading.Thread(target=_w_node_sp, name="stress-p2-sp", daemon=True),
+            threading.Thread(target=_w_node_ctrl, name="stress-p2-ctrl", daemon=True),
+        ]
+        for th in workers_p2:
+            th.start()
+
+        phase2_end = time.monotonic() + 0.5
+        while time.monotonic() < phase2_end:
+            if errors_p2:
+                stop_phase2.set()
+                pytest.fail(f"Phase 2 worker raised: {errors_p2!r}")
+            now = time.monotonic()
+            stalled = [k for k, ts in last_p2.items() if now - ts > 0.75]
+            if stalled:
+                stop_phase2.set()
+                pytest.fail(f"Phase 2 deadlock/stall (>0.75s) in workers: {stalled}")
+            time.sleep(0.05)
+
+        stop_phase2.set()
+        for th in workers_p2:
+            th.join(timeout=1.5)
+            assert not th.is_alive(), f"Phase 2 thread {th.name} hung after 1.5s join"
+        assert errors_p2 == []
+        if rt.held:
+            node.release()
+            rt.set_armed(True)
+            node.stop.clear()
+            node.armed = True
+        assert rt.held is False
+        assert rt._stopping_or_preempting == 0
+
+        # Clean post-stress recovery check
+        pre_clean = rt.preempt(mode="early_stop", reason="post_stress_clean")
+        assert pre_clean["ok"] is True
+        sp_post = rt.setpoint(
+            execution_id="post-stress",
+            seq=1,
+            ttl_ms=150.0,
+            target={"vx": 0.10, "vy": 0.0, "wz": 0.0},
+        )
+        assert sp_post["ok"] is True, sp_post
+        assert rt.preempt(mode="early_stop", reason="cleanup")["ok"] is True
+    finally:
+        node.close_timers()
         rt.close()

@@ -191,6 +191,10 @@ class ArmBody:
             self._sp_seq_by_exec = {}
         if not hasattr(self, "_sp_thread"):
             self._sp_thread = None
+        if not hasattr(self, "_sp_epoch"):
+            self._sp_epoch = 0
+        if not hasattr(self, "_stopping_or_preempting"):
+            self._stopping_or_preempting = 0
         if not hasattr(self, "_motion_phase"):
             self._motion_phase = "idle"
         if not hasattr(self, "_stop_evidence"):
@@ -356,21 +360,48 @@ class ArmBody:
             "reason": reason,
         }
 
-    def _halt_and_verify_stop(self, reason: str, *, wait_settle: bool = True) -> dict[str, Any]:
+    def _halt_and_verify_stop(
+        self,
+        reason: str,
+        *,
+        wait_settle: bool = True,
+        set_stop: bool = True,
+        abort_event: threading.Event | None = None,
+        owner_check: Any = None,
+    ) -> dict[str, Any]:
         self._ensure_state()
         dt = self._control_dt()
         with self._setpoint_lock:
-            self._sp_stop.set()
-            self._sp_wake.set()
+            if owner_check is not None and not owner_check():
+                return dict(self._stop_evidence)
+            if set_stop:
+                self._sp_stop.set()
+                self._sp_wake.set()
             self._sp_active = False
             self._sp_goal_rad = None
             sp_thread = self._sp_thread
         if sp_thread is not None and sp_thread.is_alive() and threading.current_thread() is not sp_thread:
-            sp_thread.join(timeout=dt + 0.05)
+            sp_thread.join(timeout=max(0.5, dt + 0.05))
+
+        def _aborted() -> bool:
+            if abort_event is not None and abort_event.is_set():
+                return True
+            if owner_check is not None:
+                with self._setpoint_lock:
+                    return not owner_check()
+            return False
+
+        if _aborted():
+            with self._setpoint_lock:
+                return dict(self._stop_evidence)
 
         st, cur = self._read()
         hold_targets = [cur[jn] for jn in self.joints]
-        self.bus.write(BusCommand(targets=hold_targets))
+        with self._lock:
+            if _aborted():
+                with self._setpoint_lock:
+                    return dict(self._stop_evidence)
+            self.bus.write(BusCommand(targets=hold_targets))
 
         ev = self._measure_stop_evidence(st, reason)
         if wait_settle and st is not None and getattr(st, "joint_vel", None) and not ev["stop_confirmed"]:
@@ -378,28 +409,45 @@ class ArmBody:
             poll_dt = min(0.002, dt * 0.25)
             deadline = time.monotonic() + settle_window
             while time.monotonic() < deadline:
-                time.sleep(poll_dt)
+                if _aborted():
+                    break
+                if abort_event is not None:
+                    if abort_event.wait(timeout=poll_dt):
+                        break
+                else:
+                    time.sleep(poll_dt)
+                if _aborted():
+                    break
                 st, _ = self._read()
                 ev = self._measure_stop_evidence(st, reason)
                 if ev["stop_confirmed"] or st is None:
                     break
 
         with self._setpoint_lock:
-            self._stop_evidence = dict(ev)
+            if owner_check is None or owner_check():
+                self._stop_evidence = dict(ev)
+            else:
+                return dict(self._stop_evidence)
         return ev
 
-    def _stop_standalone_setpoint_thread(self) -> None:
+    def _stop_standalone_setpoint_thread(self) -> bool:
         self._ensure_state()
         with self._setpoint_lock:
             self._sp_active = False
             self._sp_goal_rad = None
-            sp_thread = self._sp_thread
-            if sp_thread is None or not sp_thread.is_alive():
-                return
+            self._sp_epoch += 1
             self._sp_stop.set()
             self._sp_wake.set()
-        if threading.current_thread() is not sp_thread:
-            sp_thread.join(timeout=self._control_dt() + 0.05)
+            sp_thread = self._sp_thread
+        if sp_thread is not None and sp_thread.is_alive() and threading.current_thread() is not sp_thread:
+            sp_thread.join(timeout=max(0.5, self._control_dt() + 0.05))
+        with self._setpoint_lock:
+            alive = sp_thread is not None and sp_thread.is_alive() and threading.current_thread() is not sp_thread
+            if self._sp_thread is sp_thread and not alive:
+                self._sp_thread = None
+            if self._motion_phase == "moving" and not getattr(self.runner, "running", ""):
+                self._motion_phase = "idle"
+            return not (self._sp_thread is not None and self._sp_thread.is_alive())
 
     def _interpolate(self, goal: dict[str, float], duration_s: float, _progress, should_abort) -> dict:
         """Move from current to goal (radians) over duration; write at rate; measure the end."""
@@ -663,7 +711,13 @@ class ArmBody:
             return False, None, {"ok": False, "reason": "empty_target", "message": "no joint or pose targets provided"}
         return True, goal, {"ok": True}
 
-    def _run_setpoint_servo(self, progress=None, should_abort=None, max_end: float | None = None) -> dict[str, Any]:
+    def _run_setpoint_servo(
+        self,
+        progress=None,
+        should_abort=None,
+        max_end: float | None = None,
+        expected_epoch: int | None = None,
+    ) -> dict[str, Any]:
         self._ensure_state()
         dt = self._control_dt()
         max_step_rad = min(
@@ -674,71 +728,157 @@ class ArmBody:
         ticks = 0
         progress_stride = max(1, int(round(0.1 / dt)))
 
-        with self._lock:
-            _, cur = self._read()
-            cmd_q = dict(cur)
-            next_tick = time.monotonic()
-            while True:
-                with self._setpoint_lock:
-                    stop_req = self._sp_stop.is_set() or self._preempt_requested.is_set()
-                    goal = dict(self._sp_goal_rad) if self._sp_goal_rad is not None else None
-                    deadline = self._sp_deadline
-                if stop_req or (should_abort is not None and should_abort()):
-                    stop_reason = "preempt" if self._preempt_requested.is_set() else "cancelled"
-                    break
+        _, cur = self._read()
+        cmd_q = dict(cur)
+        next_tick = time.monotonic()
+        while True:
+            with self._setpoint_lock:
+                epoch_lost = expected_epoch is not None and self._sp_epoch != expected_epoch
+                preempted = self._preempt_requested.is_set()
+                stop_req = self._sp_stop.is_set() or preempted or epoch_lost
+                goal = dict(self._sp_goal_rad) if self._sp_goal_rad is not None else None
+                deadline = self._sp_deadline
                 now = time.monotonic()
+                abort_cb = should_abort is not None and should_abort()
+                if stop_req or abort_cb:
+                    stop_reason = "preempt" if preempted else "cancelled"
+                    if not epoch_lost:
+                        self._sp_active = False
+                        self._sp_goal_rad = None
+                        if not self._sp_stop.is_set() and self._stopping_or_preempting == 0:
+                            self._motion_phase = "decelerating"
+                    break
                 if now >= deadline:
                     stop_reason = "deadman_ttl_expired"
+                    self._sp_active = False
+                    self._sp_goal_rad = None
+                    if not self._sp_stop.is_set() and self._stopping_or_preempting == 0:
+                        self._motion_phase = "decelerating"
                     break
                 if max_end is not None and now >= max_end:
                     stop_reason = "duration_complete"
+                    self._sp_active = False
+                    self._sp_goal_rad = None
+                    if not self._sp_stop.is_set() and self._stopping_or_preempting == 0:
+                        self._motion_phase = "decelerating"
                     break
 
-                if goal is not None:
-                    for jn in self.joints:
-                        if jn in goal:
-                            diff = goal[jn] - cmd_q[jn]
-                            if abs(diff) > max_step_rad:
-                                diff = math.copysign(max_step_rad, diff)
-                            cmd_q[jn] = self._clamp(jn, cmd_q[jn] + diff)
-                    self.bus.write(BusCommand(targets=[cmd_q[jn] for jn in self.joints]))
-
-                ticks += 1
-                if progress is not None and ticks % progress_stride == 0:
-                    try:
-                        progress(0.5, "moving")
-                    except Exception:
-                        pass
-
-                next_tick += dt
-                if next_tick < time.monotonic():
-                    next_tick = time.monotonic()
-                while True:
+            if goal is not None:
+                for jn in self.joints:
+                    if jn in goal:
+                        diff = goal[jn] - cmd_q[jn]
+                        if abs(diff) > max_step_rad:
+                            diff = math.copysign(max_step_rad, diff)
+                        cmd_q[jn] = self._clamp(jn, cmd_q[jn] + diff)
+                targets = [cmd_q[jn] for jn in self.joints]
+                with self._lock:
                     with self._setpoint_lock:
-                        stop_req = self._sp_stop.is_set() or self._preempt_requested.is_set()
-                        deadline = self._sp_deadline
-                    if stop_req or (should_abort is not None and should_abort()):
+                        epoch_lost = expected_epoch is not None and self._sp_epoch != expected_epoch
+                        preempted = self._preempt_requested.is_set()
+                        abort_write = (
+                            epoch_lost
+                            or self._sp_stop.is_set()
+                            or preempted
+                            or self._stopping_or_preempting > 0
+                            or (should_abort is not None and should_abort())
+                        )
+                        if abort_write:
+                            stop_reason = "preempt" if preempted else "cancelled"
+                            if not epoch_lost:
+                                self._sp_active = False
+                                self._sp_goal_rad = None
+                                if not self._sp_stop.is_set() and self._stopping_or_preempting == 0:
+                                    self._motion_phase = "decelerating"
+                    if abort_write:
                         break
-                    now = time.monotonic()
-                    rem = min(next_tick - now, deadline - now)
-                    if max_end is not None:
-                        rem = min(rem, max_end - now)
-                    if rem <= 0.0:
-                        break
-                    if self._sp_wake.wait(timeout=rem):
-                        self._sp_wake.clear()
+                    self.bus.write(BusCommand(targets=targets))
+
+            ticks += 1
+            if progress is not None and ticks % progress_stride == 0:
+                try:
+                    progress(0.5, "moving")
+                except Exception:
+                    pass
+
+            next_tick += dt
+            if next_tick < time.monotonic():
+                next_tick = time.monotonic()
+            while True:
+                with self._setpoint_lock:
+                    epoch_lost = expected_epoch is not None and self._sp_epoch != expected_epoch
+                    stop_req = self._sp_stop.is_set() or self._preempt_requested.is_set() or epoch_lost
+                    deadline = self._sp_deadline
+                if stop_req or (should_abort is not None and should_abort()):
+                    break
+                now = time.monotonic()
+                rem = min(next_tick - now, deadline - now)
+                if max_end is not None:
+                    rem = min(rem, max_end - now)
+                if rem <= 0.0:
+                    break
+                if self._sp_wake.wait(timeout=rem):
+                    self._sp_wake.clear()
 
         return {"stop_reason": stop_reason, "ticks": ticks}
 
-    def _standalone_setpoint_loop(self) -> None:
-        outcome = self._run_setpoint_servo()
-        reason = outcome["stop_reason"]
-        if reason in ("deadman_ttl_expired", "duration_complete"):
-            ev = self._halt_and_verify_stop(reason, wait_settle=True)
+    def _standalone_setpoint_loop(self, epoch: int) -> None:
+        my_thread = threading.current_thread()
+
+        def _owns_transition() -> bool:
+            return (
+                self._sp_thread is my_thread
+                and self._sp_epoch == epoch
+                and not self._sp_active
+                and self._stopping_or_preempting == 0
+                and not self._preempt_requested.is_set()
+                and not self._sp_stop.is_set()
+            )
+
+        try:
+            outcome = self._run_setpoint_servo(expected_epoch=epoch)
+            reason = outcome["stop_reason"]
+            if reason in ("deadman_ttl_expired", "duration_complete"):
+                cb = None
+                with self._setpoint_lock:
+                    owns = _owns_transition()
+                    if owns:
+                        self._motion_phase = "decelerating"
+                        cb = self._active_progress_cb
+                if owns:
+                    if cb is not None:
+                        try:
+                            cb(1.0, "decelerating")
+                        except Exception:
+                            pass
+                    ev = self._halt_and_verify_stop(
+                        reason,
+                        wait_settle=True,
+                        set_stop=False,
+                        abort_event=self._sp_stop,
+                        owner_check=_owns_transition,
+                    )
+                    with self._setpoint_lock:
+                        if _owns_transition():
+                            self._stop_evidence = dict(ev)
+                            self._motion_phase = (
+                                "settled" if reason == "duration_complete" and ev.get("stop_confirmed") else "idle"
+                            )
+                            self._sp_exec_name = ""
+                            self._last = f"motion stopped ({reason})"
+        finally:
             with self._setpoint_lock:
-                self._motion_phase = "settled" if reason == "duration_complete" and ev["stop_confirmed"] else "idle"
-                self._sp_exec_name = ""
-            self._last = f"motion stopped ({reason})"
+                if self._sp_thread is my_thread:
+                    self._sp_thread = None
+                if (
+                    self._sp_epoch == epoch
+                    and not self._sp_active
+                    and self._stopping_or_preempting == 0
+                    and not self._preempt_requested.is_set()
+                    and not self._sp_stop.is_set()
+                    and self._motion_phase == "decelerating"
+                    and not getattr(self.runner, "running", "")
+                ):
+                    self._motion_phase = "idle"
 
     # -- Continuous setpoint / preempt / status API -----------------------------------------
     def setpoint(
@@ -767,6 +907,10 @@ class ArmBody:
             return {"ok": False, "message": f"another primitive ({runner_name}) is active"}
 
         with self._setpoint_lock:
+            if self._held:
+                return {"ok": False, "held": True, "message": "Runtime is held"}
+            if self._stopping_or_preempting > 0:
+                return {"ok": False, "message": "runtime is stopping/preempting"}
             if self._sp_active and seq <= self._sp_seq_by_exec.get(exec_id, -1):
                 return {"ok": False, "message": "stale setpoint seq"}
             q_ref_snapshot = dict(self._sp_goal_rad) if (self._sp_active and self._sp_goal_rad is not None) else None
@@ -777,11 +921,40 @@ class ArmBody:
         if not ok or goal is None:
             return err_payload
 
+        old_th: threading.Thread | None = None
         with self._setpoint_lock:
             if self._held:
                 return {"ok": False, "held": True, "message": "Runtime is held"}
+            if self._stopping_or_preempting > 0:
+                return {"ok": False, "message": "runtime is stopping/preempting"}
+            runner_name = str(getattr(self.runner, "running", "") or "")
+            if runner_name and runner_name not in ("stream_joints", "stream_pose"):
+                return {"ok": False, "message": f"another primitive ({runner_name}) is active"}
             if self._sp_active and seq <= self._sp_seq_by_exec.get(exec_id, -1):
                 return {"ok": False, "message": "stale setpoint seq"}
+            if not runner_name and self._sp_thread is not None and self._sp_thread.is_alive() and not self._sp_active:
+                old_th = self._sp_thread
+                self._sp_epoch += 1
+                self._sp_stop.set()
+                self._sp_wake.set()
+        if old_th is not None and threading.current_thread() is not old_th:
+            old_th.join(timeout=0.5)
+
+        with self._setpoint_lock:
+            if self._held:
+                return {"ok": False, "held": True, "message": "Runtime is held"}
+            if self._stopping_or_preempting > 0:
+                return {"ok": False, "message": "runtime is stopping/preempting"}
+            runner_name = str(getattr(self.runner, "running", "") or "")
+            if runner_name and runner_name not in ("stream_joints", "stream_pose"):
+                return {"ok": False, "message": f"another primitive ({runner_name}) is active"}
+            if self._sp_active and seq <= self._sp_seq_by_exec.get(exec_id, -1):
+                return {"ok": False, "message": "stale setpoint seq"}
+            if not runner_name:
+                if self._sp_thread is old_th and (old_th is None or not old_th.is_alive()):
+                    self._sp_thread = None
+                if self._sp_thread is not None and self._sp_thread.is_alive() and not self._sp_active:
+                    return {"ok": False, "message": "previous setpoint servo still stopping"}
             self._sp_seq_by_exec[exec_id] = seq
             self._sp_exec_id = exec_id
             if not runner_name:
@@ -800,7 +973,14 @@ class ArmBody:
             self._sp_stop.clear()
             self._sp_wake.set()
             if not runner_name and (self._sp_thread is None or not self._sp_thread.is_alive()):
-                t = threading.Thread(target=self._standalone_setpoint_loop, name="arm-setpoint-servo", daemon=True)
+                self._sp_epoch += 1
+                ep = self._sp_epoch
+                t = threading.Thread(
+                    target=self._standalone_setpoint_loop,
+                    args=(ep,),
+                    name="arm-setpoint-servo",
+                    daemon=True,
+                )
                 self._sp_thread = t
                 t.start()
 
@@ -830,38 +1010,64 @@ class ArmBody:
                 "message": "Runtime is held",
             }
 
-        with self._setpoint_lock:
-            self._motion_phase = "decelerating"
-            progress_cb = self._active_progress_cb
-            self._preempt_requested.set()
-            self._sp_stop.set()
-            self._sp_wake.set()
-            self._sp_active = False
-            self._sp_goal_rad = None
-            if mode == "early_stop":
-                self._sp_seq_by_exec.clear()
+        entered = False
+        sp_thread: threading.Thread | None = None
+        progress_cb = None
+        try:
+            with self._setpoint_lock:
+                if not self._held:
+                    self._stopping_or_preempting += 1
+                    entered = True
+                    self._motion_phase = "decelerating"
+                    progress_cb = self._active_progress_cb
+                    self._sp_epoch += 1
+                    self._preempt_requested.set()
+                    self._sp_stop.set()
+                    self._sp_wake.set()
+                    self._sp_active = False
+                    self._sp_goal_rad = None
+                    sp_thread = self._sp_thread
+                    if mode == "early_stop":
+                        self._sp_seq_by_exec.clear()
+            if not entered:
+                ev = self.status().get("stop_evidence") or {"stop_confirmed": False, "stop_state": "stop_unconfirmed"}
+                return {
+                    "ok": False,
+                    "held": True,
+                    "mode": mode,
+                    "stop_confirmed": bool(ev.get("stop_confirmed")),
+                    "stop_state": str(ev.get("stop_state", "stop_unconfirmed")),
+                    "stop_evidence": ev,
+                    "message": "Runtime is held",
+                }
 
-        if progress_cb is not None:
-            try:
-                progress_cb(1.0, "decelerating")
-            except Exception:
-                pass
+            if progress_cb is not None:
+                try:
+                    progress_cb(1.0, "decelerating")
+                except Exception:
+                    pass
 
-        # Wait briefly for any active SkillRunner primitive to exit _interpolate / _run_setpoint_servo
-        dt = self._control_dt()
-        wait_deadline = time.monotonic() + dt + 0.1
-        while getattr(self.runner, "running", "") and time.monotonic() < wait_deadline:
-            time.sleep(min(0.002, dt * 0.25))
-        if self._lock.acquire(timeout=dt + 0.05):
-            self._lock.release()
+            # Wait briefly for any active SkillRunner primitive to exit _interpolate / _run_setpoint_servo
+            dt = self._control_dt()
+            wait_deadline = time.monotonic() + dt + 0.1
+            while getattr(self.runner, "running", "") and time.monotonic() < wait_deadline:
+                time.sleep(min(0.002, dt * 0.25))
+            if self._lock.acquire(timeout=dt + 0.05):
+                self._lock.release()
 
-        ev = self._halt_and_verify_stop(reason, wait_settle=True)
-        with self._setpoint_lock:
-            self._motion_phase = "settled" if ev["stop_confirmed"] else "idle"
-            self._sp_exec_name = ""
-            if not getattr(self.runner, "running", ""):
-                self._preempt_requested.clear()
-                self._sp_stop.clear()
+            ev = self._halt_and_verify_stop(reason, wait_settle=True)
+            with self._setpoint_lock:
+                self._motion_phase = "settled" if ev["stop_confirmed"] else "idle"
+                self._sp_exec_name = ""
+                if self._sp_thread is sp_thread and (sp_thread is None or not sp_thread.is_alive()):
+                    self._sp_thread = None
+                if self._stopping_or_preempting <= 1 and not getattr(self.runner, "running", ""):
+                    self._preempt_requested.clear()
+                    self._sp_stop.clear()
+        finally:
+            if entered:
+                with self._setpoint_lock:
+                    self._stopping_or_preempting = max(0, self._stopping_or_preempting - 1)
 
         self._last = f"motion preempted ({mode}: {reason})"
         return {
@@ -1409,6 +1615,8 @@ class ArmBody:
 
         def _skill_fn(progress, should_abort) -> dict[str, Any]:
             with self._setpoint_lock:
+                self._sp_epoch += 1
+                ep = self._sp_epoch
                 self._sp_exec_id = f"{name}-{int(time.monotonic() * 1000)}"
                 self._sp_exec_name = name
                 self._sp_goal_rad = initial_goal
@@ -1426,30 +1634,52 @@ class ArmBody:
                 self._sp_stop.clear()
                 self._sp_wake.clear()
             try:
-                outcome = self._run_setpoint_servo(progress=progress, should_abort=should_abort, max_end=max_end)
+                outcome = self._run_setpoint_servo(
+                    progress=progress,
+                    should_abort=should_abort,
+                    max_end=max_end,
+                    expected_epoch=ep,
+                )
             finally:
                 with self._setpoint_lock:
                     self._active_progress_cb = None
             reason = outcome["stop_reason"]
             if reason in ("deadman_ttl_expired", "duration_complete", "cancelled"):
-                ev = self._halt_and_verify_stop(reason, wait_settle=True)
+                def _owns_stream() -> bool:
+                    return (
+                        self._sp_epoch == ep
+                        and not self._sp_active
+                        and self._stopping_or_preempting == 0
+                        and not self._preempt_requested.is_set()
+                        and not self._sp_stop.is_set()
+                    )
+
+                ev = self._halt_and_verify_stop(
+                    reason,
+                    wait_settle=True,
+                    set_stop=(reason == "cancelled"),
+                    abort_event=self._sp_stop if reason != "cancelled" else None,
+                    owner_check=_owns_stream if reason != "cancelled" else None,
+                )
                 with self._setpoint_lock:
-                    if not self._sp_active:
+                    if not self._sp_active and self._sp_epoch == ep and self._stopping_or_preempting == 0:
                         self._motion_phase = "settled" if reason == "duration_complete" and ev.get("stop_confirmed") else "idle"
                         self._sp_exec_name = ""
             else:
                 with self._setpoint_lock:
                     if reason != "preempt":
-                        self._sp_active = False
-                        self._sp_goal_rad = None
-                        self._motion_phase = "idle"
-                        self._sp_exec_name = ""
+                        if self._sp_epoch == ep and self._stopping_or_preempting == 0:
+                            self._sp_active = False
+                            self._sp_goal_rad = None
+                            self._motion_phase = "idle"
+                            self._sp_exec_name = ""
                     else:
                         if not self._sp_active and self._motion_phase in ("settled", "idle"):
                             if self._sp_exec_name == name:
                                 self._sp_exec_name = ""
-                            self._preempt_requested.clear()
-                            self._sp_stop.clear()
+                            if self._stopping_or_preempting == 0:
+                                self._preempt_requested.clear()
+                                self._sp_stop.clear()
                     ev = dict(self._stop_evidence)
             _, end = self._read()
             measured = {jn: round(end[jn] / DEG, 1) for jn in self.joints if jn != self.gripper}
@@ -1589,14 +1819,34 @@ class ArmBody:
     def cancel_current(self, reason: str = "cancelled") -> dict:
         """Revoke the current move without clearing or creating an emergency latch."""
         self._ensure_state()
-        self.runner.stop.request()
-        with self._setpoint_lock:
-            self._sp_seq_by_exec.clear()
-            self._sp_exec_name = ""
-            self._sp_goal_rad = None
-        ev = self._halt_and_verify_stop(reason, wait_settle=True)
-        with self._setpoint_lock:
-            self._motion_phase = "idle"
+        entered = False
+        sp_thread: threading.Thread | None = None
+        try:
+            self.runner.stop.request()
+            with self._setpoint_lock:
+                self._stopping_or_preempting += 1
+                entered = True
+                self._sp_epoch += 1
+                self._sp_seq_by_exec.clear()
+                self._sp_exec_name = ""
+                self._sp_goal_rad = None
+                self._sp_active = False
+                self._sp_stop.set()
+                self._sp_wake.set()
+                self._motion_phase = "decelerating"
+                sp_thread = self._sp_thread
+            ev = self._halt_and_verify_stop(reason, wait_settle=True)
+            with self._setpoint_lock:
+                self._motion_phase = "idle"
+                if self._sp_thread is sp_thread and (sp_thread is None or not sp_thread.is_alive()):
+                    self._sp_thread = None
+                if self._stopping_or_preempting <= 1 and not getattr(self.runner, "running", ""):
+                    self._preempt_requested.clear()
+                    self._sp_stop.clear()
+        finally:
+            if entered:
+                with self._setpoint_lock:
+                    self._stopping_or_preempting = max(0, self._stopping_or_preempting - 1)
         self._last = f"motion cancelled ({reason})"
         return {
             "ok": True,
@@ -1695,6 +1945,7 @@ class ArmBody:
         self._ensure_state()
         try:
             with self._setpoint_lock:
+                self._sp_epoch += 1
                 self._sp_stop.set()
                 self._sp_wake.set()
                 self._sp_active = False

@@ -8,6 +8,7 @@ import math
 import os
 from pathlib import Path
 import sys
+import time
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -315,8 +316,17 @@ def test_live_subprocess_workbench_depth_http_and_deprojection(tmp_path, monkeyp
         cfg_data = json.loads(cfg_file.read_text(encoding="utf-8"))
         assert cfg_data["binding"]["configuration"]["world_url"] == wh.url.rstrip("/")
 
-        resp = httpx.get(f"{wh.url.rstrip('/')}/sensors/camera:top/depth", timeout=10.0)
-        assert resp.status_code == 200
+        # Wait briefly for spawned rigid snack to settle onto the tabletop (drops surface_tolerance_m = 4 mm in ~30 ms).
+        settle_deadline = time.monotonic() + 5.0
+        resp = None
+        while time.monotonic() < settle_deadline:
+            resp = httpx.get(f"{wh.url.rstrip('/')}/sensors/camera:top/depth", timeout=10.0)
+            assert resp.status_code == 200
+            if float(resp.headers.get("x-timestamp-s", "0")) >= 0.25:
+                break
+            time.sleep(0.05)
+        assert resp is not None and resp.status_code == 200
+        assert float(resp.headers.get("x-timestamp-s", "0")) >= 0.25
         assert resp.headers["x-depth-encoding"] == "32FC1"
         w = int(resp.headers["x-image-width"])
         h = int(resp.headers["x-image-height"])
@@ -327,14 +337,13 @@ def test_live_subprocess_workbench_depth_http_and_deprojection(tmp_path, monkeyp
         t_base_top = np.asarray(wb["transform_base_from_camera"], dtype=np.float64)
         fx, fy, cx, cy = pinhole_intrinsics_from_fovy(w, h, fovy_deg)
 
-        # Known tabletop calibration target: snack_rigid at [0.20, 0.09, 0.036 + 0.004] in base frame
-        # (from objects.json: snack_rigid size_m = [0.056, 0.056, 0.036], surface_tolerance_m = 0.004)
+        # Known tabletop calibration target settled on table: snack_rigid top at [0.20, 0.09, snack_sz_z] in base frame
+        # (spawned surface_tolerance_m = 0.004 m above table, then gravity settles it to z_top = snack_sz_z = 0.018 m).
         objects_data = json.loads((WORLD / "scenes/tabletop_workbench/objects.json").read_text(encoding="utf-8"))
         snack_sz_z = float(objects_data["snack_rigid"]["size_m"][2])
         wb_cfg = json.loads((WORLD / "scenes/tabletop_workbench/config.json").read_text(encoding="utf-8"))
-        surf_tol = float(wb_cfg["validation"]["surface_tolerance_m"])
         snack_xy = wb_cfg["presets"]["pick-place"]["objects"][0]["xy"]
-        expected_z_base = snack_sz_z + surf_tol
+        expected_z_base = snack_sz_z
 
         p_gl = invert_transform(t_base_top) @ np.array([snack_xy[0], snack_xy[1], expected_z_base, 1.0])
         ui = int(round(cx + fx * p_gl[0] / (-p_gl[2])))
