@@ -5,6 +5,7 @@ import base64
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+import struct
 import threading
 import time
 from types import SimpleNamespace
@@ -119,7 +120,6 @@ def realtime_gateway(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 # 1. Concurrent early_stop (action_preempt) vs hard cancel/hold race
 # ---------------------------------------------------------------------------
-@pytest.mark.xfail(strict=True, reason="Phase 1 Protocol 3.2: action_preempt not yet implemented")
 def test_concurrent_early_stop_vs_hard_cancel_hold_race(realtime_gateway):
     gw, paired, hub, session, robot, held_state = realtime_gateway
     token = paired["token"]
@@ -189,7 +189,6 @@ def test_concurrent_early_stop_vs_hard_cancel_hold_race(realtime_gateway):
 # ---------------------------------------------------------------------------
 # 2. Stale/forged control_token & control_generation rejection
 # ---------------------------------------------------------------------------
-@pytest.mark.xfail(strict=True, reason="Phase 1 Protocol 3.2: POST /executions/preempt not yet implemented")
 def test_stale_forged_control_token_and_generation_rejected_on_preempt(tmp_path):
     impl = SimpleNamespace(
         name="fixture-body",
@@ -335,7 +334,6 @@ def _build_ws_server_fixture(tmp_path, monkeypatch, *, body_health_extra: dict |
     return server, project_api, hub, pid, token
 
 
-@pytest.mark.xfail(strict=True, reason="Phase 1 Data Plane: WS /api/agent/setpoint not yet implemented")
 def test_ws_setpoint_rejects_forged_token_and_stale_generation(tmp_path, monkeypatch):
     from starlette.websockets import WebSocketDisconnect
 
@@ -345,6 +343,8 @@ def test_ws_setpoint_rejects_forged_token_and_stale_generation(tmp_path, monkeyp
     assert any("setpoint" in p for p in routes), "WS /api/agent/setpoint/{project_id} route missing"
 
     _srv, project_api, hub, pid, token = _build_ws_server_fixture(tmp_path, monkeypatch)
+    robot = hub.body_client("fixture")
+    _, core = project_api.services(hub)
     try:
         with TestClient(server.app) as client:
             rejected_forged = False
@@ -390,6 +390,69 @@ def test_ws_setpoint_rejects_forged_token_and_stale_generation(tmp_path, monkeyp
             except WebSocketDisconnect:
                 rejected_stale = True
             assert rejected_stale, "Stale control_generation must be rejected on WS /api/agent/setpoint"
+
+            # Positive control: valid token + valid control_generation + active task
+            obs = core.invoke(token, "observe", {"project_id": pid})
+            core.invoke(token, "acknowledge", {"project_id": pid, "receipt_id": obs["receipt_id"]})
+            started = core.invoke(
+                token,
+                "task_start",
+                {"project_id": pid, "request_id": "ws-setpoint-pos", "goal": "Stream setpoint"},
+            )
+            assert started["ok"] is True
+
+            with client.websocket_connect(
+                f"/api/agent/setpoint/{pid}",
+                headers={"Authorization": f"Bearer {token}"},
+            ) as ws:
+                # JSON text frame
+                ws.send_json(
+                    {
+                        "control_generation": 1,
+                        "execution_id": "exec-pos",
+                        "seq": 1,
+                        "ttl_ms": 200,
+                        "latest_frame_seq": 1,
+                        "target": {"vx": 0.15, "vy": 0.0, "wz": 0.0},
+                    }
+                )
+                ack1 = ws.receive_json()
+                assert ack1["ok"] is True and ack1["seq"] == 1
+
+                # Binary UTF-8 JSON frame (matching AgentSetpointWsClient(binary=True))
+                ws.send_bytes(
+                    json.dumps(
+                        {
+                            "control_generation": 1,
+                            "execution_id": "exec-pos",
+                            "seq": 2,
+                            "ttl_ms": 200,
+                            "latest_frame_seq": 1,
+                            "target": {"vx": 0.25, "vy": 0.0, "wz": 0.0},
+                        }
+                    ).encode("utf-8")
+                )
+                ack2 = ws.receive_json()
+                assert ack2["ok"] is True and ack2["seq"] == 2
+
+                # Out-of-order / duplicate seq rejected
+                ws.send_json(
+                    {
+                        "control_generation": 1,
+                        "execution_id": "exec-pos",
+                        "seq": 2,
+                        "ttl_ms": 200,
+                        "latest_frame_seq": 1,
+                        "target": {"vx": 0.0},
+                    }
+                )
+                ack_dup = ws.receive_json()
+                assert ack_dup["ok"] is False
+
+            setpoint_posts = [c for c in robot.post.call_args_list if c.args and c.args[0] == "/executions/setpoint"]
+            assert len(setpoint_posts) == 2
+            assert setpoint_posts[0].args[1]["token"] == "tok-live"
+            assert setpoint_posts[1].args[1]["target"]["vx"] == 0.25
     finally:
         project_api.shutdown(hub)
         hub.shutdown()
@@ -524,9 +587,9 @@ def test_builtin_stream_jpeg_200_frames_causes_zero_frame_evictions():
         rt.close()
 
 
-@pytest.mark.xfail(strict=True, reason="Phase 1 Data Plane: WS /api/agent/stream B5 fallback not yet implemented")
 def test_ws_agent_stream_b5_safe_fallback_no_sensor_jpeg_on_builtin(tmp_path, monkeypatch):
     from nerv.platform import server
+    from nerv.platform.client import RemoteBody
 
     sensor_jpeg_calls: list[str] = []
     orig_sensor_jpeg = BuiltinRuntime.sensor_jpeg
@@ -541,6 +604,22 @@ def test_ws_agent_stream_b5_safe_fallback_no_sensor_jpeg_on_builtin(tmp_path, mo
     assert any("stream" in p and "agent" in p for p in routes), "WS /api/agent/stream/{project_id} route missing"
 
     _srv, project_api, hub, pid, token = _build_ws_server_fixture(tmp_path, monkeypatch, body_health_extra={})
+    robot = hub.body_client("fixture")
+    robot_sensor_calls: list[str] = []
+    stream_jpeg_calls: list[int] = []
+    orig_stream = robot.stream_jpeg
+
+    def _spy_robot_sensor(sensor_id: str):
+        robot_sensor_calls.append(sensor_id)
+        raise AssertionError("WS /api/agent/stream must not call sensor_jpeg when safe_sensor_jpeg is not True")
+
+    def _spy_robot_stream():
+        stream_jpeg_calls.append(1)
+        return orig_stream()
+
+    robot.sensor_jpeg = _spy_robot_sensor
+    robot.stream_jpeg = _spy_robot_stream
+
     try:
         with TestClient(server.app) as client:
             with client.websocket_connect(
@@ -548,19 +627,71 @@ def test_ws_agent_stream_b5_safe_fallback_no_sensor_jpeg_on_builtin(tmp_path, mo
                 headers={"Authorization": f"Bearer {token}"},
             ) as ws:
                 frame = ws.receive()
-                payload = frame.get("bytes") or frame.get("text")
-                assert payload, "WS /api/agent/stream/{project_id} must emit preview frame"
+                payload = frame.get("bytes")
+                assert payload and len(payload) > 4, "WS /api/agent/stream/{project_id} must emit binary preview frame"
+                hdr_len = struct.unpack("!I", payload[:4])[0]
+                hdr = json.loads(payload[4 : 4 + hdr_len].decode("utf-8"))
+                img_bytes = payload[4 + hdr_len :]
+                assert hdr["is_preview"] is True
+                assert hdr["mimeType"] == "image/jpeg"
+                assert img_bytes.startswith(b"\xff\xd8\xff")
     finally:
         project_api.shutdown(hub)
         hub.shutdown()
 
     assert len(sensor_jpeg_calls) == 0, "WS /api/agent/stream must not call BuiltinRuntime.sensor_jpeg()"
+    assert len(robot_sensor_calls) == 0, "WS /api/agent/stream must not call robot.sensor_jpeg() without safe_sensor_jpeg"
+    assert len(stream_jpeg_calls) >= 1
+
+    # Real BodyNode(BuiltinRuntime) + RemoteBody HTTP /snapshot vs /snapshots/{sensor_id} verification
+    profile = SimpleNamespace(id="g1-http-b5", family="humanoid", configuration={})
+    binding = SimpleNamespace(mode="sim", configuration={"scene_profile": "apt"})
+    rt = BuiltinRuntime(profile, binding)
+    rt.stop = StopFlag()
+    rt._impl = SimpleNamespace(
+        tools=lambda: [],
+        observe=lambda: ({"t": 0.1}, [("camera:head", PNG_1X1)]),
+        stream_jpeg=lambda: b"\xff\xd8\xff\xe0REAL_BUILTIN_PREVIEW\xff\xd9",
+        sensor_names=lambda: ["camera:head"],
+        held=False,
+        close=lambda: None,
+    )
+    node = BodyNode(rt, guidance="g1", stop=rt.stop, armed=False)
+    node_app = build_app(node, [])
+    with TestClient(node_app) as node_client:
+        health = node_client.get("/health").json()
+        assert health["safe_sensor_jpeg"] is False
+
+        state, _ = rt.observe()
+        assert state["frame_seq"] == 1
+        assert len(rt._frames) == 1
+
+        requested_paths: list[str] = []
+        rb = RemoteBody("g1-http-b5", "http://testserver")
+        orig_get = node_client.get
+
+        def _wrapped_get(url, **kw):
+            requested_paths.append(str(url))
+            rel = str(url).removeprefix("http://testserver")
+            return orig_get(rel, **kw)
+
+        rb._http = SimpleNamespace(get=_wrapped_get, close=lambda: None)
+        try:
+            jpg = rb.sensor_jpeg("camera:head")
+            assert jpg is not None and jpg.startswith(b"\xff\xd8\xff")
+        finally:
+            rb.close()
+
+        assert any(p.endswith("/snapshot") for p in requested_paths)
+        assert not any("/snapshots/" in p for p in requested_paths)
+        assert len(sensor_jpeg_calls) == 0
+        assert rt._frame_seq == 1 and len(rt._frames) == 1
+    rt.close()
 
 
 # ---------------------------------------------------------------------------
 # 6. tool_read refuses primitive/skill/control, permits read when disarmed/budget=0
 # ---------------------------------------------------------------------------
-@pytest.mark.xfail(strict=True, reason="Phase 1 Protocol 3.2: tool_read not yet implemented")
 def test_tool_read_permits_read_when_disarmed_and_refuses_mutating_kinds(realtime_gateway):
     gw, paired, hub, session, robot, _ = realtime_gateway
     token = paired["token"]
@@ -598,7 +729,6 @@ def test_tool_read_permits_read_when_disarmed_and_refuses_mutating_kinds(realtim
 # ---------------------------------------------------------------------------
 # 7. Continuous setpoint deadman_ttl_ms expiration triggers stop in <1 cycle
 # ---------------------------------------------------------------------------
-@pytest.mark.xfail(strict=True, reason="Phase 1/2A Protocol 3.2: POST /executions/setpoint & deadman watchdog not yet implemented")
 def test_continuous_setpoint_deadman_ttl_triggers_stop_within_one_cycle():
     running_state = {"running": False, "stop_confirmed": False, "stop_reason": None}
 
@@ -670,3 +800,413 @@ def test_continuous_setpoint_deadman_ttl_triggers_stop_within_one_cycle():
         st = client.post("/executions/status").json()
         assert st["running"] is False
         assert client.get("/status").json()["stop_evidence"]["stop_confirmed"] is True
+
+
+# ---------------------------------------------------------------------------
+# 8. Protocol 3.2 backward compat, BodyNode.preempt() token preservation & hold escalation
+# ---------------------------------------------------------------------------
+def test_protocol_32_and_31_backward_compatibility():
+    from nerv_runtime_sdk.contracts import PROTOCOL_MAJOR, PROTOCOL_MINOR, RuntimeManifest
+
+    assert (PROTOCOL_MAJOR, PROTOCOL_MINOR) == (3, 2)
+    m31 = RuntimeManifest(id="legacy-31", version="1.0.0", protocol_major=3, protocol_minor=1)
+    m31.check_protocol()
+
+
+def test_body_node_preempt_preserves_token_and_escalates_on_timeout_or_breach():
+    running_state = {"running": False, "breach": False}
+    hold_calls: list[str] = []
+
+    def _preempt(mode="early_stop", reason="preempt"):
+        if running_state["breach"]:
+            return {"ok": False, "safety_breach": True, "reason": "safety_breach"}
+        if mode == "early_stop":
+            running_state["running"] = False
+            return {"ok": True, "stop_confirmed": True, "stop_evidence": {"stop_confirmed": True}}
+        return {"ok": True, "stop_confirmed": False}
+
+    def _hold(reason="operator"):
+        hold_calls.append(reason)
+        impl.held = True
+        running_state["running"] = False
+        return {"ok": True, "held": True, "stop_confirmed": True}
+
+    impl = SimpleNamespace(
+        name="fixture-preempt",
+        family="arm",
+        version="1.2.0",
+        held=False,
+        actions=lambda: [{"name": "move", "kind": "primitive", "description": "m", "parameters": {}}],
+        observe=lambda: ({}, []),
+        invoke=lambda name, **kw: {"ok": True},
+        preempt=_preempt,
+        status=lambda: {"held": impl.held, "stop_evidence": {"stop_confirmed": not running_state["running"]}},
+        stream_jpeg=lambda: None,
+        sensor_names=lambda: [],
+        config_options=lambda: [],
+        set_option=lambda k, v: {"ok": True},
+        hold=_hold,
+        release=lambda: {"ok": True, "held": False},
+        execution_status=lambda: {"running": running_state["running"]},
+        close=lambda: None,
+    )
+    node = BodyNode(impl, guidance="test", stop=StopFlag(), armed=True, require_control=True)
+    app = build_app(node, [])
+    with TestClient(app) as client:
+        claim = client.post(
+            "/control/claim",
+            json={
+                "token": "tok-preempt",
+                "owner": "agent-1",
+                "generation": 1,
+                "allowed_actions": ["move"],
+                "max_runtime_s": 30.0,
+                "action_budget": 10,
+            },
+        )
+        assert claim.status_code == 200 and claim.json()["ok"] is True
+        running_state["running"] = True
+
+        pre = client.post(
+            "/executions/preempt",
+            json={"token": "tok-preempt", "generation": 1, "mode": "early_stop"},
+        )
+        assert pre.status_code == 200
+        body = pre.json()
+        assert body["ok"] is True
+        assert body["held"] is False
+        assert body["stop_confirmed"] is True
+        assert body["control_generation"] == 1
+        assert node.armed is True and node._control_token == "tok-preempt"
+        assert node.invoke("move", _nerv_control="tok-preempt")["ok"] is True
+
+        # Timeout escalation to hold()
+        running_state["running"] = True
+        code, escalated = node.preempt(
+            mode="retarget",
+            token="tok-preempt",
+            generation=1,
+            timeout_s=0.06,
+        )
+        assert code == 200
+        assert escalated["ok"] is False and escalated["escalated_to_hold"] is True
+        assert escalated["held"] is True and impl.held is True
+        assert "preempt_escalation" in hold_calls
+        assert node._control_token is None
+
+
+# ---------------------------------------------------------------------------
+# 9. supervision_refresh vs default acknowledge during active action
+# ---------------------------------------------------------------------------
+def test_supervision_refresh_in_place_lease_and_deadline_invariant(realtime_gateway):
+    gw, paired, hub, session, robot, _ = realtime_gateway
+    token = paired["token"]
+    obs1 = gw.invoke(token, "observe", {"project_id": "project"})
+    gw.invoke(token, "acknowledge", {"project_id": "project", "receipt_id": obs1["receipt_id"]})
+    task = gw.invoke(
+        token,
+        "task_start",
+        {"project_id": "project", "request_id": "sup-refresh-start", "goal": "Refresh test"},
+    )["data"]
+    lease_before = gw._leases["project"]
+    turn_deadline_before = hub.tasks._external_turns[session.id].deadline
+
+    obs2 = gw.invoke(token, "observe", {"project_id": "project"})
+    entered = threading.Event()
+    release = threading.Event()
+
+    def slow_move(*_a, **_kw):
+        entered.set()
+        assert release.wait(2.0)
+        return ActionResult(True, "Moved")
+
+    robot.invoke.side_effect = slow_move
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        act_fut = pool.submit(
+            gw.invoke,
+            token,
+            "action",
+            {
+                "project_id": "project",
+                "request_id": "sup-refresh-act",
+                "task_id": task["task_id"],
+                "version": task["version"],
+                "action": "move",
+                "arguments": {},
+                "receipt_id": obs2["receipt_id"],
+            },
+        )
+        assert entered.wait(2.0)
+        active_lease = gw._leases["project"]
+        obs3 = gw.invoke(token, "observe", {"project_id": "project"})
+
+        # Default acknowledge without purpose="supervision_refresh" MUST still reject!
+        with pytest.raises(ValueError, match="active action"):
+            gw.invoke(token, "acknowledge", {"project_id": "project", "receipt_id": obs3["receipt_id"]})
+
+        # supervision_refresh MUST succeed, mutate lease in-place, preserve action_consumed & max_runtime_s!
+        refreshed = gw.invoke(
+            token,
+            "acknowledge",
+            {"project_id": "project", "receipt_id": obs3["receipt_id"], "purpose": "supervision_refresh"},
+        )
+        assert refreshed["ok"] is True
+        assert refreshed["purpose"] == "supervision_refresh"
+        assert gw._leases["project"] is active_lease
+        assert active_lease["action_consumed"] is True
+        assert hub.tasks._external_turns[session.id].deadline == turn_deadline_before
+        assert lease_before is not active_lease or active_lease["task_id"] == task["task_id"]
+
+        release.set()
+        act_res = act_fut.result(2.0)
+        assert act_res["ok"] is True
+
+
+# ---------------------------------------------------------------------------
+# 10. external_hybrid & external_stream schemes
+# ---------------------------------------------------------------------------
+def test_external_hybrid_and_external_stream_schemes(tmp_path, monkeypatch):
+    from nerv.brain_core.execution import ExternalExecution
+    from nerv.nerve.brain import CallTool
+    from nerv.platform.control_schemes import resolve
+
+    hub = Nerv(store=SessionStore(str(tmp_path / "sessions")))
+    hub.schemes = SchemeStore(tmp_path / "schemes")
+    session, _ = hub.store.new("operator", "fixture", "fixture-world", epoch="epoch-h")
+    session.armed = True
+    hub.store.save(session)
+
+    robot = SimpleNamespace(
+        name="fixture",
+        capabilities=lambda: Capabilities(
+            "fixture",
+            "3.2",
+            robot_actions=[
+                ToolSpec("move", "Move", {"type": "object", "properties": {}, "additionalProperties": False}, "primitive"),
+                ToolSpec("walk", "Walk", {"type": "object", "properties": {}, "additionalProperties": False}, "skill"),
+                ToolSpec("turn", "Turn", {"type": "object", "properties": {}, "additionalProperties": False}, "skill"),
+                ToolSpec("stream_vel", "Stream", {"type": "object", "properties": {}, "additionalProperties": False}, "primitive"),
+            ],
+            sensors=["camera"],
+            config={"skill_transitions": {"validated": True, "pairs": [["walk", "turn"]]}},
+        ),
+        health=lambda: {"epoch": "epoch-h", "held": False, "supervision_sensors": ["camera"]},
+        perceive=lambda: Observation({"frame_seq": 1}, [{"name": "camera", "png": PNG_1X1}]),
+        invoke=Mock(return_value=ActionResult(True, "ok")),
+        post=Mock(return_value={"ok": True, "running": False}),
+    )
+    monkeypatch.setattr(hub, "body_client", lambda _: robot)
+    monkeypatch.setattr(hub, "_control_error", lambda _: None)
+
+    hybrid = hub.schemes.save(
+        {
+            "name": "Hybrid",
+            "robot": "fixture",
+            "mode": "sim",
+            "template": "external_hybrid",
+            "actions": ["move", "walk", "turn"],
+        }
+    )
+    resolved_hybrid = resolve(hub, session, hybrid)
+    assert resolved_hybrid["template"] == "external_hybrid"
+
+    stream = hub.schemes.save(
+        {
+            "name": "Stream",
+            "robot": "fixture",
+            "mode": "sim",
+            "template": "external_stream",
+            "actions": ["stream_vel"],
+        }
+    )
+    assert stream.deadman_ttl_ms == 250
+    resolved_stream = resolve(hub, session, stream)
+    assert resolved_stream["deadman_ttl_ms"] == 250
+
+    tok = threading.Event()
+    tok.control_token = "tok-stream"
+    tok.allowed_actions = frozenset(["stream_vel"])
+    tok.action_budget = 2
+    tok.scheme_template = "external_stream"
+    tok.last_skill = None
+    turn = ExternalExecution(hub, session, None, lambda _e: None, tok)
+    turn.external_current = lambda: True
+    turn._observation = {"frame_seq": 1}
+    for i in range(4):
+        res = turn.call_tool(CallTool(f"c{i}", "stream_vel", {}))
+        assert res.ok is True
+    assert tok.action_budget == 2
+
+
+# ---------------------------------------------------------------------------
+# 11. Streamable HTTP MCP (/api/agent/mcp) & resources/subscribe
+# ---------------------------------------------------------------------------
+def test_streamable_http_mcp_initialize_tools_and_resources_subscribe(tmp_path, monkeypatch):
+    from nerv.platform import server
+
+    _srv, project_api, hub, pid, token = _build_ws_server_fixture(tmp_path, monkeypatch)
+    try:
+        with TestClient(server.app) as client:
+            # Non-loopback origin rejected
+            bad_origin = client.post(
+                "/api/agent/mcp",
+                headers={"Authorization": f"Bearer {token}", "Origin": "https://evil.example"},
+                json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+            )
+            assert bad_origin.status_code == 403
+
+            init = client.post(
+                "/api/agent/mcp",
+                headers={"Authorization": f"Bearer {token}"},
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "initialize",
+                    "params": {"protocolVersion": "2024-11-05", "capabilities": {"resources": {"subscribe": True}}},
+                },
+            )
+            assert init.status_code == 200
+            mcp_sid = init.headers["mcp-session-id"]
+            assert init.json()["result"]["capabilities"]["resources"]["subscribe"] is True
+
+            inited = client.post(
+                "/api/agent/mcp",
+                headers={"Authorization": f"Bearer {token}", "Mcp-Session-Id": mcp_sid},
+                json={"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}},
+            )
+            assert inited.status_code == 202
+
+            listed = client.post(
+                "/api/agent/mcp",
+                headers={"Authorization": f"Bearer {token}", "Mcp-Session-Id": mcp_sid},
+                json={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+            )
+            assert listed.status_code == 200
+            tool_names = {t["name"] for t in listed.json()["result"]["tools"]}
+            assert {"observe", "acknowledge", "tool_read", "action_preempt"} <= tool_names
+
+            call_read = client.post(
+                "/api/agent/mcp",
+                headers={"Authorization": f"Bearer {token}", "Mcp-Session-Id": mcp_sid},
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "tool_read",
+                        "arguments": {"project_id": pid, "tool": "read_joints", "arguments": {}},
+                    },
+                },
+            )
+            assert call_read.status_code == 200
+            assert call_read.json()["result"]["isError"] is False
+
+            sub = client.post(
+                "/api/agent/mcp",
+                headers={"Authorization": f"Bearer {token}", "Mcp-Session-Id": mcp_sid},
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 4,
+                    "method": "resources/subscribe",
+                    "params": {"uri": f"nerv://projects/{pid}/motion"},
+                },
+            )
+            assert sub.status_code == 200
+            assert sub.json()["result"]["subscribed"] == f"nerv://projects/{pid}/motion"
+
+            rd = client.post(
+                "/api/agent/mcp",
+                headers={"Authorization": f"Bearer {token}", "Mcp-Session-Id": mcp_sid},
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 5,
+                    "method": "resources/read",
+                    "params": {"uri": f"nerv://projects/{pid}/motion"},
+                },
+            )
+            assert rd.status_code == 200
+            motion_doc = json.loads(rd.json()["result"]["contents"][0]["text"])
+            assert motion_doc["motion_phase"] in ("idle", "moving", "decelerating", "settled")
+
+            deleted = client.delete(
+                "/api/agent/mcp",
+                headers={"Authorization": f"Bearer {token}", "Mcp-Session-Id": mcp_sid},
+            )
+            assert deleted.status_code == 204
+    finally:
+        project_api.shutdown(hub)
+        hub.shutdown()
+
+
+def test_streamable_http_mcp_sse_notifications_and_shutdown(tmp_path, monkeypatch):
+    import asyncio
+    import httpx
+    import uvicorn
+    from tests.conftest import free_port
+    from nerv.platform import dual_plane, server
+
+    _srv, project_api, hub, pid, token = _build_ws_server_fixture(tmp_path, monkeypatch)
+    port = free_port()
+    cfg = uvicorn.Config(server.app, host="127.0.0.1", port=port, log_level="error")
+    uv_srv = uvicorn.Server(cfg)
+    th = threading.Thread(target=uv_srv.run, daemon=True)
+    th.start()
+    deadline = time.time() + 10.0
+    while time.time() < deadline:
+        try:
+            if httpx.get(f"http://127.0.0.1:{port}/api/status", timeout=1.0).status_code == 200:
+                break
+        except Exception:
+            pass
+        time.sleep(0.05)
+
+    try:
+        async def _run():
+            async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", trust_env=False, timeout=5.0) as ac:
+                init = await ac.post(
+                    "/api/agent/mcp",
+                    headers={"Authorization": f"Bearer {token}"},
+                    json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+                )
+                assert init.status_code == 200
+                mcp_sid = init.headers["mcp-session-id"]
+                sub = await ac.post(
+                    "/api/agent/mcp",
+                    headers={"Authorization": f"Bearer {token}", "Mcp-Session-Id": mcp_sid},
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 2,
+                        "method": "resources/subscribe",
+                        "params": {"uri": f"nerv://projects/{pid}/motion"},
+                    },
+                )
+                assert sub.status_code == 200
+                session = hub.store.get(hub.project_service.active_run(pid)["session_id"])
+                with hub.tasks._lock:
+                    hub.tasks._motion_phases[session.id] = "decelerating"
+                async with ac.stream(
+                    "GET",
+                    "/api/agent/mcp",
+                    headers={"Authorization": f"Bearer {token}", "Mcp-Session-Id": mcp_sid},
+                ) as resp:
+                    assert resp.status_code == 200
+                    lines = []
+                    async for line in resp.aiter_lines():
+                        if line.startswith("data:"):
+                            lines.append(json.loads(line[5:].strip()))
+                            break
+                    assert lines and lines[0]["method"] == "notifications/resources/updated"
+                    assert lines[0]["params"]["motion_phase"] == "decelerating"
+                deleted = await ac.delete(
+                    "/api/agent/mcp",
+                    headers={"Authorization": f"Bearer {token}", "Mcp-Session-Id": mcp_sid},
+                )
+                assert deleted.status_code == 204
+
+        asyncio.run(_run())
+    finally:
+        dual_plane.shutdown_all()
+        uv_srv.should_exit = True
+        th.join(5.0)
+        project_api.shutdown(hub)
+        hub.shutdown()

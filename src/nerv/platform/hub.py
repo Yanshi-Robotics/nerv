@@ -92,6 +92,7 @@ class Nerv:
         self._bound_runtime: tuple | None = None
         self._control_owner = uuid.uuid4().hex
         self._control_generation = 0
+        self._body_generations: dict[str, int] = {}
         for session in self.store.all():
             if session.body:
                 self.store.set_armed(session.id, False)
@@ -133,7 +134,11 @@ class Nerv:
                                                    "action_budget": action_budget or 1})
             if not result.get("ok"):
                 raise ValueError("Runtime refused control")
+            self._body_generations[sid] = self._control_generation
             return token
+
+    def claim_generation(self, sid: str) -> int:
+        return int(self._body_generations.get(sid, 1))
 
     def stop_robot(self, sid, expected_control=None):
         from .. import config

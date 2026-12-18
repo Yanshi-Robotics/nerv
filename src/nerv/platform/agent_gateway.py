@@ -40,7 +40,15 @@ OPERATIONS = {
     "run_end": ("End the owned simulation run; does not disconnect real devices.", _object(REQUEST, REQUEST)),
     "observe": ("Read sensor images. Delivery is not acknowledgement of understanding.", _object(PROJECT, PROJECT)),
     "acknowledge": ("Confirm processing of a delivered observation before motion. Never acknowledge unseen frames.",
-                    _object({**PROJECT, "receipt_id": IDENT}, ["project_id", "receipt_id"])),
+                    _object({**PROJECT, "receipt_id": IDENT,
+                             "purpose": {"type": "string", "enum": ["action", "receipt", "supervision_refresh"]}},
+                            ["project_id", "receipt_id"])),
+    "tool_read": ("Invoke a read-only body tool without arming or motion budget.",
+                  _object({**PROJECT, "tool": IDENT, "arguments": {"type": "object"}}, ["project_id", "tool"])),
+    "action_preempt": ("Softly preempt an active action without revoking control or latching hold.",
+                       _object({**REQUEST, "task_id": IDENT, "version": {"type": "integer", "minimum": 1},
+                                "mode": {"type": "string", "enum": ["early_stop", "retarget"]}},
+                               ["project_id", "request_id", "task_id", "version"])),
     "task_start": ("Start the operator-selected scheme with current acknowledged observation.",
                    _object({**REQUEST, "goal": TEXT, "constraints": {"type": "string", "maxLength": 4096}, "receipt_id": IDENT},
                            ["project_id", "request_id", "goal"])),
@@ -60,7 +68,7 @@ OPERATIONS = {
     "activity": ("Display a brief attributed statement, not a device result or system message.",
                  _object({**REQUEST, "text": TEXT}, ["project_id", "request_id", "text"])),
 }
-CONTROL_OPERATIONS = frozenset({"run_start", "run_end", "task_start", "task_update", "task_cancel", "action"})
+CONTROL_OPERATIONS = frozenset({"run_start", "run_end", "task_start", "task_update", "task_cancel", "action", "action_preempt"})
 IDEMPOTENT_OPERATIONS = CONTROL_OPERATIONS | {"activity"}
 EVENT_FIELDS = frozenset({"type", "text", "message", "ok", "status", "outcome", "task_id", "version", "instance_id",
                           "execution_id", "end_reason", "source", "client_id", "client_name", "supervisor",
@@ -261,11 +269,13 @@ class AgentGateway:
         return value if isinstance(value, dict) else {}
 
     def _acknowledge_receipt(self, record, pid, session, args):
-        # Caller holds the instance admission lock, including Runtime validation.
+        # Caller holds the instance admission lock (or refreshes active supervision), including Runtime validation.
+        purpose = args.get("purpose") or "receipt"
+        is_refresh = purpose == "supervision_refresh"
         if self.hub.tasks.stopping(session.id):
             raise ValueError("Previous execution stopping is unconfirmed; acknowledgement remains disabled")
         with self._lock:
-            if pid in self._active_actions:
+            if pid in self._active_actions and not is_refresh:
                 raise ValueError("Wait for the active action and its stopping result before acknowledging another frame")
         self._owns(record, pid, allow_paused=True)
         robot, contract = self._supervision_contract(session)
@@ -299,17 +309,36 @@ class AgentGateway:
                         or time.monotonic() - receipt["delivered_mono"] > contract["max_observation_age_s"]):
                     raise ValueError("Control or observation changed during acknowledgement; observe again")
                 receipt["acknowledged"] = True
-                previous = self._leases.get(pid, {})
+                previous = self._leases.get(pid)
                 self._expired.discard(pid)
-                self._leases[pid] = {"owner_id": record["id"], "epoch": session.epoch, "session_id": session.id,
-                                     "state": state, "control_generation": generation, "acknowledged_at": time.time(),
-                                     "expires_at": time.time() + contract["timeout_s"],
-                                     "deadline": time.monotonic() + contract["timeout_s"],
-                                     "action_consumed": False, "task_id": previous.get("task_id")}
+                now_wall = time.time()
+                now_mono = time.monotonic()
+                if is_refresh and isinstance(previous, dict) and pid in self._active_actions:
+                    # Mutate active lease in-place so _still_current (`latest is lease`) stays True,
+                    # action_consumed is preserved, and max_runtime_s is never extended.
+                    previous.update({
+                        "state": state,
+                        "acknowledged_at": now_wall,
+                        "expires_at": now_wall + contract["timeout_s"],
+                        "deadline": now_mono + contract["timeout_s"],
+                    })
+                else:
+                    self._leases[pid] = {
+                        "owner_id": record["id"],
+                        "epoch": session.epoch,
+                        "session_id": session.id,
+                        "state": state,
+                        "control_generation": generation,
+                        "acknowledged_at": now_wall,
+                        "expires_at": now_wall + contract["timeout_s"],
+                        "deadline": now_mono + contract["timeout_s"],
+                        "action_consumed": bool(previous.get("action_consumed", False)) if (is_refresh and isinstance(previous, dict)) else False,
+                        "task_id": previous.get("task_id") if isinstance(previous, dict) else None,
+                    }
         finally:
             with self._lock:
                 receipt.pop("confirming", None)
-        return {"ok": True, "receipt_id": receipt["id"], "meaning": "client_confirmed_processing", **self.control(pid)}
+        return {"ok": True, "receipt_id": receipt["id"], "purpose": purpose, "meaning": "client_confirmed_processing", **self.control(pid)}
 
     def _fresh(self, record, project_id, session):
         self._owns(record, project_id)
@@ -361,7 +390,7 @@ class AgentGateway:
         if operation == "run_start":
             return self.projects.create_run(pid, operator=False)
         session = self.projects.require_session(pid)
-        if operation in {"task_start", "task_update", "task_cancel", "action", "run_end"}:
+        if operation in {"task_start", "task_update", "task_cancel", "action", "action_preempt", "run_end"}:
             self.hub.store.memory(session.id).append("external_agent_activity", {
                 "source": "external_agent", "client_id": record["id"], "client_name": record["name"],
                 "instance_id": session.epoch,
@@ -416,8 +445,37 @@ class AgentGateway:
                     "images": [{"name": name, "mimeType": mime, "data": base64.b64encode(payload).decode()}
                                for name, payload, mime in detected_images]}
         if operation == "acknowledge":
+            if args.get("purpose") == "supervision_refresh":
+                return self._acknowledge_receipt(record, pid, session, args)
             with self._admission_lock(pid):
                 return self._acknowledge_receipt(record, pid, session, args)
+        if operation == "tool_read":
+            robot = self.hub.body_client(session.body)
+            if robot is None:
+                raise ValueError("Robot is unavailable")
+            if hasattr(robot, "trust_decision") and not robot.trust_decision().allowed:
+                raise PermissionError("Robot manifest is untrusted")
+            caps = robot.capabilities()
+            spec = next((op for op in caps.operations if op.name == args["tool"]), None)
+            if spec is None:
+                raise ValueError(f"Unknown tool: {args['tool']}")
+            if spec.kind != "read":
+                raise PermissionError(f"tool_read refuses non-read tool kind={spec.kind!r}")
+            tool_args = dict(args.get("arguments") or {})
+            validate(tool_args, spec.parameters or {"type": "object"})
+            ok, reason = self.hub.gate.check(spec.name, tool_args, kind=spec.kind, origin="body", armed=False, spec=spec)
+            if not ok:
+                raise PermissionError(f"Safety gate refused: {reason}")
+            res = robot.invoke(spec.name, **tool_args)
+            return {"ok": bool(res.ok), "tool": spec.name, "message": res.message, "data": dict(res.data or {})}
+        if operation == "action_preempt":
+            self._owns(record, pid, allow_paused=True)
+            mode = args.get("mode", "early_stop")
+            res = self.hub.tasks.preempt(session.id, args["task_id"], args["version"], mode=mode)
+            ctrl_gen = self.control(pid).get("control_generation", 0)
+            if isinstance(res.get("data"), dict):
+                res["data"].setdefault("control_generation", ctrl_gen)
+            return {**res, "control_generation": ctrl_gen}
         if operation == "task_status":
             task = self.hub.tasks.active_task_header(session.id)
             return {"task": self._task_public(task), "control": self.control(pid)}

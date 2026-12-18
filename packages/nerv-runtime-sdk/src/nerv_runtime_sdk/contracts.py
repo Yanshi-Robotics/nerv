@@ -5,7 +5,7 @@ from typing import Literal, Protocol
 from pydantic import BaseModel, Field
 
 PROTOCOL_MAJOR = 3
-PROTOCOL_MINOR = 1
+PROTOCOL_MINOR = 2
 CONTROL_META_KEY = "nerv/control"
 CONTROL_TRANSPORT = "mcp_request_meta"
 ENTRY_POINT_GROUP = "nerv.runtime_providers"

@@ -202,6 +202,20 @@ class BrainCore(AgentGateway):
         return {'transport_id': tid, 'brain_instance_id': bid,
                 'heartbeat_s': config.NODE_LIVENESS_TIMEOUT / 3, 'motion_authorized': False if action != 'heartbeat' else None}
 
+    def refresh_transport(self, brain_id: str | None, client_id: str, transport_id: str | None) -> bool:
+        if not brain_id or not transport_id:
+            return False
+        from .. import config
+        key = brain_id + ':' + client_id
+        with self._binding_lock:
+            entry = self._transports.get(key)
+            if not entry or entry.get('id') != transport_id:
+                return False
+            if time.monotonic() >= entry['deadline']:
+                return False
+            entry['deadline'] = time.monotonic() + config.NODE_LIVENESS_TIMEOUT
+            return True
+
     def _watch(self):
         while not self._stop.wait(0.2):
             try:

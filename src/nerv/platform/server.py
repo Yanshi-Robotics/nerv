@@ -31,6 +31,7 @@ from .hub import Nerv, resolve_world_spec
 from .session import log as slog
 from .storage_api import router as storage_router
 from .project_api import router as project_router
+from .dual_plane import register_routes as register_dual_plane_routes, shutdown_all as shutdown_dual_plane
 
 def list_brains():
     return []
@@ -42,6 +43,7 @@ _shutdown_requested = threading.Event()
 
 
 def _shutdown() -> None:
+    shutdown_dual_plane()
     from .setup_preview import preview
     preview.close()
     from .setup_checks import checks
@@ -89,6 +91,7 @@ async def _lifespan(fastapi_app: FastAPI):
 app = FastAPI(title="NERV", version=__version__, lifespan=_lifespan)
 app.include_router(storage_router)
 app.include_router(project_router(lambda: nerv))
+register_dual_plane_routes(app, lambda: nerv, _shutdown_requested)
 app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"])
 
 
@@ -116,6 +119,7 @@ async def private_validation_error(_request, error):
 def request_shutdown():
     """End observers and invalidate model decisions before HTTP request draining."""
     _shutdown_requested.set()
+    shutdown_dual_plane()
     from .project_api import shutdown as shutdown_agents
     shutdown_agents(nerv)
     from .setup_checks import checks

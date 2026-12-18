@@ -21,8 +21,10 @@ from .. import paths
 
 PROJECT_TYPES = tuple({"id": name, "available": name in {"sim", "real"}}
                       for name in ("sim", "real", "sim2real", "real2sim", "sim2real2sim", "real2sim2real"))
-EXECUTIONS = tuple({"id": name, "available": name in {"external_vlm", "external_skills", "act"}}
-                   for name in ("external_vlm", "external_skills", "act", "managed", "vla", "wam", "geometric"))
+EXECUTIONS = tuple(
+    {"id": name, "available": name in {"external_vlm", "external_skills", "external_hybrid", "external_stream", "act"}}
+    for name in ("external_vlm", "external_skills", "external_hybrid", "external_stream", "act", "managed", "vla", "wam", "geometric")
+)
 ACTIVE_RUNS = frozenset({"reserved", "starting", "running", "stopping", "stop_unconfirmed"})
 
 
@@ -66,7 +68,7 @@ class ProjectInput(BaseModel):
             raise ValueError("Enter a project name")
         if self.mode not in {"sim", "real"}:
             raise ValueError("This project type is in development")
-        if self.execution not in {"external_vlm", "external_skills", "act"}:
+        if self.execution not in {"external_vlm", "external_skills", "external_hybrid", "external_stream", "act"}:
             raise ValueError("This execution capability is in development")
         if self.origin not in {"operator", "agent_allocated", "internal_template"}:
             raise ValueError("Invalid project origin")
@@ -178,7 +180,13 @@ class ProjectService:
             scheme = self.hub.schemes.get(value["scheme"], value.get("scheme_revision") or None)
             if scheme.robot != value.get("robot") or scheme.mode != value.get("mode"):
                 raise ValueError("Control scheme does not match this project")
-            expected = {"external_vlm": "external_vlm", "external_skills": "external_skills", "act": "fixed_policy"}.get(value.get("execution", "external_vlm"))
+            expected = {
+                "external_vlm": "external_vlm",
+                "external_skills": "external_skills",
+                "external_hybrid": "external_hybrid",
+                "external_stream": "external_stream",
+                "act": "fixed_policy",
+            }.get(value.get("execution", "external_vlm"))
             if expected and scheme.template != expected:
                 raise ValueError("Control scheme does not match the execution structure")
             value["scheme_revision"] = scheme.revision
@@ -369,7 +377,13 @@ class ProjectService:
                 scheme = self.hub.schemes.get(project["scheme"], project["scheme_revision"] or None)
                 if scheme.robot != project["robot"] or scheme.mode != project["mode"]:
                     raise ValueError("Control scheme does not match this project")
-                expected = {"external_vlm": "external_vlm", "external_skills": "external_skills", "act": "fixed_policy"}.get(project["execution"])
+                expected = {
+                    "external_vlm": "external_vlm",
+                    "external_skills": "external_skills",
+                    "external_hybrid": "external_hybrid",
+                    "external_stream": "external_stream",
+                    "act": "fixed_policy",
+                }.get(project["execution"])
                 if expected and scheme.template != expected:
                     raise ValueError("Control scheme does not match the execution structure")
             run = current or {"id": "r_" + uuid.uuid4().hex, "project_id": project_id,
@@ -420,8 +434,13 @@ class ProjectService:
                 raise ValueError("This run is no longer active")
             scheme = self.hub.schemes.get(scheme_id, revision)
             result = self.hub.tasks.select_scheme(session_id, scheme_id, scheme.revision)
-            execution = {"fixed_policy": "act", "external_vlm": "external_vlm",
-                         "external_skills": "external_skills"}.get(scheme.template, "managed")
+            execution = {
+                "fixed_policy": "act",
+                "external_vlm": "external_vlm",
+                "external_skills": "external_skills",
+                "external_hybrid": "external_hybrid",
+                "external_stream": "external_stream",
+            }.get(scheme.template, "managed")
             self.store.update(project["id"], {"expected_revision": project["revision"],
                 "scheme": scheme_id, "scheme_revision": scheme.revision, "execution": execution})
             return result

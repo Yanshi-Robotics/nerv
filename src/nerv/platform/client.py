@@ -340,6 +340,26 @@ class RemoteBody(_McpNode):
     def last_state(self) -> dict | None:
         return self._last_state
 
+    def snapshot(self) -> bytes | None:
+        try:
+            r = self._http.get(self.base + "/snapshot", timeout=config.NODE_STATUS_TIMEOUT)
+            return r.content if r.status_code == 200 and r.content else None
+        except Exception:
+            return None
+
+    def stream_jpeg(self) -> bytes | None:
+        return self.snapshot()
+
+    def sensor_jpeg(self, sensor_id: str) -> bytes | None:
+        health = self.health() or {}
+        if health.get("safe_sensor_jpeg") is not True:
+            return self.snapshot()
+        try:
+            r = self._http.get(f"{self.base}/snapshots/{sensor_id}", timeout=config.NODE_STATUS_TIMEOUT)
+            return r.content if r.status_code == 200 and r.content else None
+        except Exception:
+            return None
+
 
 class RemoteTool(_McpNode):
     log_kind = "tool_call"

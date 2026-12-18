@@ -112,6 +112,8 @@ def _ensure_project_scheme(hub, projects, pid: str) -> dict:
         execution = {
             "external_vlm": "external_vlm",
             "external_skills": "external_skills",
+            "external_hybrid": "external_hybrid",
+            "external_stream": "external_stream",
             "fixed_policy": "act",
         }.get(scheme.template, project["execution"])
         updated = projects.update(pid, {
@@ -795,6 +797,8 @@ def router(get_hub):
                     {
                         "external_vlm": "external_vlm",
                         "external_skills": "external_skills",
+                        "external_hybrid": "external_hybrid",
+                        "external_stream": "external_stream",
                         "fixed_policy": "act",
                     }.get(scheme.template, "external_vlm")
                     if scheme is not None

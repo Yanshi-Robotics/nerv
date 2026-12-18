@@ -255,7 +255,7 @@ class ExternalExecution(ExecutionTurn):
             validate(call.arguments, route[2].parameters)
             if not self.is_current():
                 raise ValueError("Request was superseded")
-            if self.token.action_budget <= 0:
+            if route[2].kind != "read" and self.token.action_budget <= 0:
                 raise ValueError("Selected scheme action budget exhausted")
             instance = (self.session.body, self.session.epoch)
             previous = self.hub.tasks._skill_history.get(instance)
@@ -265,7 +265,8 @@ class ExternalExecution(ExecutionTurn):
                 pair = [previous, call.name]
                 if transitions.get("validated") is not True or pair not in transitions.get("pairs", []):
                     raise ValueError("Skill transition is unverified; operator intervention required")
-            self.token.action_budget -= 1
+            if route[2].kind != "read" and getattr(self.token, "scheme_template", "") != "external_stream":
+                self.token.action_budget -= 1
             if route[2].kind == "skill":
                 self.token.last_skill = call.name
                 self.hub.tasks._skill_history[instance] = call.name

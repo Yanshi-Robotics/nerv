@@ -31,6 +31,8 @@ class RobotTasks:
         self._progress_ring: dict[str, collections.deque[dict]] = {}
         self._last_progress_persist: dict[str, float] = {}
         self._pending_progress: dict[str, tuple[str, int, dict]] = {}
+        self._motion_phases: dict[str, str] = {}
+        self._setpoint_seqs: dict[tuple[str, str], int] = {}
         for session in hub.store.all():
             states = [e["data"] for e in hub.store.memory(session.id).events() if e["kind"] == "robot_task"]
             if states:
@@ -204,9 +206,13 @@ class RobotTasks:
                 scheme = state["scheme"]
                 token.allowed_actions = frozenset(scheme["actions"])
                 token.action_budget = scheme["action_budget"]
+                token.scheme_template = scheme["template"]
+                token.deadman_ttl_ms = scheme.get("deadman_ttl_ms")
                 token.last_skill = None
                 token.control_token = self.hub.claim_robot(sid, allowed_actions=scheme["actions"],
                     max_runtime_s=scheme["max_runtime_s"], action_budget=scheme["action_budget"])
+                claim_gen = getattr(self.hub, "claim_generation", None)
+                token.runtime_generation = claim_gen(sid) if callable(claim_gen) else 1
             except Exception as error:
                 self._save(sid, status="failed", outcome="not_started", message=str(error))
                 return
@@ -269,7 +275,12 @@ class RobotTasks:
                 raise ValueError("Current execution status does not confirm that the previous execution ended")
             turn.external_current = current
             turn._observation = dict(observation)
+            with self._lock:
+                self._motion_phases[sid] = "moving"
             result = asdict(turn.call_tool(CallTool(uuid.uuid4().hex, wire, arguments)))
+            with self._lock:
+                if self._motion_phases.get(sid) == "moving":
+                    self._motion_phases[sid] = "settled" if result.get("ok") else "idle"
             if not turn.is_current():
                 stopped = self._stop_execution(sid, turn.token)
                 worker = getattr(turn, '_action_worker', None)
@@ -403,6 +414,9 @@ class RobotTasks:
                 self._generation[sid] = self._generation.get(sid, 0) + 1
                 generation = self._generation[sid]
                 self._stopping.add(sid)
+                self._motion_phases[sid] = "idle"
+                for k in [k for k in self._setpoint_seqs if k[0] == sid]:
+                    self._setpoint_seqs.pop(k, None)
                 self._external_turns.pop(sid, None)
                 if token:
                     token.set()
@@ -461,6 +475,137 @@ class RobotTasks:
         if strict and not result.get("ok"):
             raise ValueError("Robot stop could not be confirmed")
         return {**result, "task": self._jobs.get(sid)}
+
+    def motion_phase(self, sid: str) -> str:
+        with self._lock:
+            if self.stopping(sid):
+                return "decelerating"
+            return self._motion_phases.get(sid, "idle")
+
+    def preempt(self, sid: str, task_id: str, version: int, mode: str = "early_stop") -> dict:
+        """Softly preempt an active external action without acquiring _session_operation or revoking control."""
+        if mode not in ("early_stop", "retarget"):
+            raise ValueError("Unsupported preempt mode; expected 'early_stop' or 'retarget'")
+        with self._lock:
+            state = self._jobs.get(sid, {})
+            token = self._tokens.get(sid)
+            if (
+                state.get("task_id") != task_id
+                or state.get("version") != version
+                or state.get("status") != "running"
+                or token is None
+            ):
+                raise ValueError("External task identity changed or is no longer running")
+            if self.stopping(sid):
+                return {"ok": False, "superseded": True, "mode": mode, "message": "Task is already stopping"}
+            self._motion_phases[sid] = "decelerating"
+            ctrl_token = getattr(token, "control_token", None)
+            rt_gen = getattr(token, "runtime_generation", 1)
+
+        session = self.hub.store.get(sid)
+        robot = self.hub.body_client(session.body) if session.body else None
+        if robot is None:
+            raise ValueError("Robot is unavailable")
+        res = robot.post(
+            "/executions/preempt",
+            {
+                "token": ctrl_token,
+                "generation": rt_gen,
+                "task_id": task_id,
+                "version": version,
+                "mode": mode,
+            },
+        )
+        if not isinstance(res, dict):
+            res = {"ok": False, "message": "Invalid preempt response"}
+        with self._lock:
+            if res.get("escalated_to_hold") or res.get("held") is True:
+                self._motion_phases[sid] = "idle"
+            elif res.get("ok"):
+                self._motion_phases[sid] = "settled"
+        data = {
+            **res,
+            "held": bool(res.get("held", False)),
+            "stop_confirmed": bool(res.get("stop_confirmed", res.get("ok", False))),
+        }
+        return {
+            "ok": bool(res.get("ok", False)),
+            "mode": mode,
+            "message": str(res.get("message") or f"Preempted ({mode})"),
+            "data": data,
+        }
+
+    def apply_setpoint(
+        self,
+        sid: str,
+        *,
+        execution_id: str,
+        seq: int,
+        ttl_ms: float,
+        target: dict,
+        latest_frame_seq: int | None = None,
+        action: str | None = None,
+    ) -> dict:
+        with self._lock:
+            state = self._jobs.get(sid, {})
+            turn = self._external_turns.get(sid)
+            token = self._tokens.get(sid)
+            if (
+                state.get("status") != "running"
+                or turn is None
+                or token is None
+                or token.is_set()
+                or self.stopping(sid)
+                or not state.get("scheme", {}).get("template", "").startswith("external_")
+            ):
+                return {"ok": False, "error": "Start an external task before streaming setpoints"}
+            if time.monotonic() >= turn.deadline:
+                return {"ok": False, "error": "task_deadline_expired"}
+            key = (sid, execution_id)
+            last_seq = self._setpoint_seqs.get(key, -1)
+            if seq <= last_seq:
+                return {"ok": False, "error": "stale_seq", "seq": last_seq}
+            if action is not None and action not in turn.token.allowed_actions:
+                return {"ok": False, "error": "action_outside_scheme"}
+            if not turn.token.allowed_actions:
+                return {"ok": False, "error": "no_allowed_actions"}
+            ctrl_token = getattr(token, "control_token", None)
+            rt_gen = getattr(token, "runtime_generation", 1)
+            robot = turn.robot
+
+        session = self.hub.store.get(sid)
+        if not session.armed:
+            return {"ok": False, "error": "session_disarmed"}
+        ok, reason = self.hub.gate.check(
+            action or "setpoint",
+            target,
+            kind="primitive",
+            origin="body",
+            armed=session.armed,
+        )
+        if not ok:
+            return {"ok": False, "error": reason}
+
+        payload = {
+            "token": ctrl_token,
+            "generation": rt_gen,
+            "execution_id": execution_id,
+            "seq": seq,
+            "ttl_ms": ttl_ms,
+            "latest_frame_seq": latest_frame_seq,
+            "target": target,
+        }
+        if action is not None:
+            payload["action"] = action
+        res = robot.post("/executions/setpoint", payload)
+        if not isinstance(res, dict):
+            return {"ok": False, "error": "invalid_runtime_response"}
+        if res.get("ok") is False:
+            return {**res, "ok": False}
+        with self._lock:
+            self._setpoint_seqs[key] = max(self._setpoint_seqs.get(key, -1), seq)
+            self._motion_phases[sid] = "moving"
+        return {**res, "ok": True, "execution_id": execution_id, "seq": seq}
 
     def update(self, sid, expected_version, goal=None, constraints=None, current=lambda: True):
         raise ValueError("Task goals are immutable; stop the task before starting a new one")

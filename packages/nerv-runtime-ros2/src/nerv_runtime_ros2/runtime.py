@@ -123,9 +123,10 @@ def _require_non_negative_finite(name: str, value: Any) -> float:
 
 
 class Ros2Runtime:
-    """Protocol 3.1 ROS 2 runtime supporting BrainCore, AgentGateway, and ControlSchemes."""
+    """Protocol 3.2 ROS 2 runtime supporting BrainCore, AgentGateway, and ControlSchemes."""
 
     guarded_dispatch = True
+    safe_sensor_jpeg = True
 
     def __init__(
         self,

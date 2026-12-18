@@ -113,7 +113,7 @@ def test_provider_discovery_imports_no_native_sdk():
             "from nerv_runtime_ros2 import Ros2Provider",
             "m = Ros2Provider().describe()",
             "m.check_protocol()",
-            "assert m.id == 'ros2' and m.protocol_major == 3 and m.protocol_minor == 1",
+            "assert m.id == 'ros2' and m.protocol_major == 3 and m.protocol_minor == 2",
             "for mod in ('rclpy', 'mujoco', 'torch', 'lerobot', 'cv2'):",
             "    assert mod not in sys.modules, mod",
         ]
@@ -150,7 +150,7 @@ def test_nerv_runtime_cli_discover_and_conformance_check_via_dist_info(tmp_path)
     )
     assert disc.returncode == 0, disc.stderr
     manifests = json.loads(disc.stdout)
-    assert any(m["id"] == "ros2" and m["protocol_major"] == 3 and m["protocol_minor"] == 1 for m in manifests)
+    assert any(m["id"] == "ros2" and m["protocol_major"] == 3 and m["protocol_minor"] == 2 for m in manifests)
 
     chk = subprocess.run(
         [sys.executable, "-m", "nerv_runtime_sdk.worker", "check", "--provider", "ros2"],
@@ -390,7 +390,7 @@ def test_body_node_protocol_31_http_endpoints_and_guards():
 
     with TestClient(app) as client:
         health = client.get("/health").json()
-        assert health["protocol_major"] == 3 and health["protocol_minor"] == 1
+        assert health["protocol_major"] == 3 and health["protocol_minor"] == 2
         assert health["supervision_sensors"] == ["camera:front"]
         assert health["armed"] is False
 

@@ -26,12 +26,21 @@ class Scheme(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     robot: str = Field(min_length=1)
     mode: Literal["sim", "real"]
-    template: Literal["fixed_policy", "policy_group", "visual_direct", "external_vlm", "external_skills"]
+    template: Literal[
+        "fixed_policy",
+        "policy_group",
+        "visual_direct",
+        "external_vlm",
+        "external_skills",
+        "external_hybrid",
+        "external_stream",
+    ]
     decision_model: str | None = None
     effort: str | None = None
     actions: list[str] = Field(min_length=1)
     max_runtime_s: float = Field(default=DEFAULT_TASK_SECONDS, gt=0, le=3600, allow_inf_nan=False)
     action_budget: int = Field(default=DEFAULT_ACTION_BUDGET, ge=1, le=1000)
+    deadman_ttl_ms: int | None = Field(default=None, ge=50, le=10000)
 
     @model_validator(mode="after")
     def shape(self):
@@ -41,9 +50,11 @@ class Scheme(BaseModel):
             if len(self.actions) != 1 or self.decision_model or self.effort:
                 raise ValueError("Fixed policy requires one skill and no decision model")
             self.action_budget = 1
-        elif self.template in ("external_vlm", "external_skills"):
+        elif self.template in ("external_vlm", "external_skills", "external_hybrid", "external_stream"):
             if self.decision_model or self.effort:
                 raise ValueError("External decisions must not configure an internal model")
+            if self.template == "external_stream" and self.deadman_ttl_ms is None:
+                self.deadman_ttl_ms = 250
         elif not self.decision_model or self.decision_model == "operator":
             raise ValueError("Choose a decision model")
         return self
@@ -73,7 +84,7 @@ class SchemeStore:
 
     def save(self, value):
         scheme = Scheme.model_validate(value)
-        if scheme.template not in {"fixed_policy", "external_vlm", "external_skills"} or scheme.decision_model:
+        if scheme.template not in {"fixed_policy", "external_vlm", "external_skills", "external_hybrid", "external_stream"} or scheme.decision_model:
             raise ValueError("Internal model schemes are retired")
         self.root.mkdir(parents=True, exist_ok=True)
         with FileLock(str(self.root / ".lock")):
@@ -101,15 +112,20 @@ def resolve(hub, session, scheme):
     """Resolve against the live capability manifest, fail closed before control."""
     if scheme.robot != (getattr(session, "robot_profile", "") or session.body) or scheme.mode != session.mode:
         raise ValueError("Scheme belongs to a different robot or environment")
-    if scheme.template not in {"fixed_policy", "external_vlm", "external_skills"} or scheme.decision_model:
+    if scheme.template not in {"fixed_policy", "external_vlm", "external_skills", "external_hybrid", "external_stream"} or scheme.decision_model:
         raise ValueError("Legacy internal decision scheme: choose an external control scheme")
     robot = hub.body_client(session.body)
     if robot is None:
         raise ValueError("Connect the robot before checking this scheme")
     operations = {op.name: op for op in robot.capabilities().operations}
-    kind = "primitive" if scheme.template in ("visual_direct", "external_vlm") else "skill"
+    if scheme.template in ("external_hybrid", "external_stream"):
+        allowed_kinds = {"primitive", "skill"}
+    elif scheme.template in ("visual_direct", "external_vlm"):
+        allowed_kinds = {"primitive"}
+    else:
+        allowed_kinds = {"skill"}
     for action in scheme.actions:
-        if action not in operations or operations[action].kind != kind:
+        if action not in operations or operations[action].kind not in allowed_kinds:
             raise ValueError(f"Unavailable or incompatible action: {action}")
     fingerprints = {}
     body = hub.registry.bodies.get(getattr(session, "robot_profile", "") or session.body)

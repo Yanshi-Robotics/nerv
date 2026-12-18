@@ -25,6 +25,7 @@ from nerv_runtime_sdk.control import DispatchAuthority, ManagedExecutions
 
 class LeRobotRuntime:
     guarded_dispatch = True
+    safe_sensor_jpeg = True
     def __init__(self, profile, binding):
         self.profile, self.binding = profile, binding
         self.name, self.family, self.version = profile.id, profile.family, "1.2.0"
