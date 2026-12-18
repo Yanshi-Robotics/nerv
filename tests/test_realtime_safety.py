@@ -1594,3 +1594,68 @@ def test_ws_setpoint_persistent_connection_across_control_generations(tmp_path, 
     finally:
         project_api.shutdown(hub)
         hub.shutdown()
+
+
+def test_arm_body_camera_lock_stream_jpeg_yields_during_observe():
+    import io
+    from PIL import Image
+    from nerv.body.families.arm import ArmBody
+    from nerv.nerve.world import BusState
+
+    buf = io.BytesIO()
+    Image.new("RGB", (4, 4), (20, 40, 200)).save(buf, format="JPEG", quality=85)
+    jpg = buf.getvalue()
+
+    entered = threading.Event()
+    release = threading.Event()
+    in_flight = {"count": 0, "max_concurrent": 0}
+    guard_lock = threading.Lock()
+
+    def sensor_side_effect(_cam_name: str):
+        with guard_lock:
+            in_flight["count"] += 1
+            in_flight["max_concurrent"] = max(in_flight["max_concurrent"], in_flight["count"])
+        entered.set()
+        try:
+            assert release.wait(timeout=2.0)
+            return jpg, "image/jpeg"
+        finally:
+            with guard_lock:
+                in_flight["count"] -= 1
+
+    bus = SimpleNamespace(
+        spawn=lambda _spec: {"joint_names": ["shoulder_pan", "gripper"], "joint_limits": [(-1.0, 1.0), (0.0, 1.0)]},
+        read=lambda: BusState(t=1.0, joint_pos=[0.0, 0.5], joint_vel=[0.0, 0.0]),
+        sensor=sensor_side_effect,
+        close=lambda: None,
+    )
+    spec = {
+        "name": "arm-lerobot-so101",
+        "version": "1",
+        "actuators": {"joints": ["shoulder_pan", "gripper"], "gripper": "gripper"},
+        "sensors": [{"name": "camera:top", "camera": "top"}],
+    }
+    arm = ArmBody(spec, bus, runner=SimpleNamespace(stop=StopFlag()))
+
+    obs_result: dict = {}
+
+    def _run_obs():
+        obs_result["value"] = arm.observe()
+
+    t = threading.Thread(target=_run_obs)
+    t.start()
+    try:
+        assert entered.wait(timeout=2.0)
+        # While observe() holds _camera_lock, stream_jpeg() must yield immediately without colliding.
+        assert arm.stream_jpeg() is None
+        assert in_flight["max_concurrent"] == 1
+    finally:
+        release.set()
+        t.join(timeout=2.0)
+
+    state, images = obs_result["value"]
+    assert "sensor_errors" not in state
+    assert len(images) == 1 and images[0][1] == jpg
+    # Once observe() completes, stream_jpeg() succeeds again.
+    assert arm.stream_jpeg() == jpg
+

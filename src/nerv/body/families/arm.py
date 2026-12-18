@@ -50,6 +50,7 @@ class ArmBody:
         self._cam_map = {(s["name"] if isinstance(s, dict) else str(s)):
                          (s.get("camera", "") if isinstance(s, dict) else "") for s in spec.get("sensors", [])}
         self._lock = threading.Lock()
+        self._camera_lock = threading.Lock()
         self._last = "nothing yet"
         self._held = False          # emergency stop: the arm keeps its pose until released
         info = bus.spawn(ActuatorSpec(joint_names=self.joints, pd_mode=act.get("pd_mode", PD_POSITION_ACTUATOR)))
@@ -152,7 +153,8 @@ class ArmBody:
         images = []
         for name in self.sensors:
             try:
-                data, mime = self.bus.sensor(self._cam_map.get(name) or name)
+                with self._camera_lock:
+                    data, mime = self.bus.sensor(self._cam_map.get(name) or name)
                 if not data:
                     continue
                 norm_mime = str(mime or "").split(";", 1)[0].strip().lower()
@@ -250,11 +252,22 @@ class ArmBody:
     def stream_jpeg(self) -> bytes | None:
         if not self.sensors:
             return None
+        if not self._camera_lock.acquire(blocking=False):
+            return None
         try:
             data, mime = self.bus.sensor(self._cam_map.get(self.sensors[0]) or self.sensors[0])
-            return data if mime == "image/jpeg" else jpeg_from_png(data)
+            if not data:
+                return None
+            norm_mime = str(mime or "").split(";", 1)[0].strip().lower()
+            return (
+                data
+                if (norm_mime in ("image/jpeg", "image/jpg") or data.startswith(b"\xff\xd8\xff"))
+                else jpeg_from_png(data)
+            )
         except Exception:
             return None
+        finally:
+            self._camera_lock.release()
 
     def sensor_names(self) -> list[str]:
         return list(self.sensors)

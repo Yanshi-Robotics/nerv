@@ -1665,5 +1665,39 @@ def test_dev_home_manifest_policy_catalog_valid(tmp_path, monkeypatch):
     assert any(p["id"] == "g1-29dof-turn" for p in res.json()["policies"])
 
 
+def test_quick_pair_attach_persists_allow_control(tmp_path, monkeypatch):
+    """Attach-mode quick-pair must persist allow_control onto sim robot_resource for control_acquire."""
+    hub, app, _calls = _make_orchestration_env(tmp_path, monkeypatch)
+    try:
+        with TestClient(app) as client:
+            _, core = services(hub)
+            p1 = client.post(
+                "/api/projects",
+                json={"name": "Attach Allow", "mode": "sim", "robot": "arm-lerobot-so101", "world": "tabletop-workbench"},
+            ).json()
+            qp1 = client.post(
+                "/api/agent-connections/quick-pair",
+                json={"name": "Ext Allow", "mode": "attach", "project_id": p1["id"], "allow_control": True},
+            )
+            assert qp1.status_code == 200, qp1.text
+            res1 = core.resources.for_project(p1["id"])
+            assert res1 is not None and res1["allow_control"] is True
+
+            p2 = client.post(
+                "/api/projects",
+                json={"name": "Attach Deny", "mode": "sim", "robot": "arm-lerobot-so101", "world": "tabletop-workbench"},
+            ).json()
+            qp2 = client.post(
+                "/api/agent-connections/quick-pair",
+                json={"name": "Ext Deny", "mode": "attach", "project_id": p2["id"], "allow_control": False},
+            )
+            assert qp2.status_code == 200, qp2.text
+            res2 = core.resources.for_project(p2["id"])
+            assert res2 is not None and res2["allow_control"] is False
+    finally:
+        shutdown_projects(hub)
+
+
+
 
 

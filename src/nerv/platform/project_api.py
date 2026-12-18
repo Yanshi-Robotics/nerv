@@ -734,6 +734,10 @@ def router(get_hub):
             except Exception:
                 core.revoke(client_id)
                 raise
+            with core.resources.lock:
+                res_rec = core.resources.for_project(payload.project_id)
+                if res_rec is not None and res_rec.get("mode") == "sim":
+                    core.resources.save({**res_rec, "allow_control": bool(payload.allow_control)})
             brain_id = binding["brain_instance_id"]
             cli_command, mcp_json = _mcp_snippet(client_id, brain_id=brain_id)
             return {
