@@ -1406,7 +1406,7 @@ def test_live_nerv_host_brain_core_mcp_protocol_city_sandbox_e2e(tmp_path, monke
                     r_run, _ = await _mcp_call("run_start", {"project_id": pid, "request_id": "mcp-run-1"})
                     assert r_run["run"]["status"] == "running"
 
-                    # 1. observe() over MCP: verify native PNG camera image + 12-sector LiDAR + ZERO truth leakage.
+                    # 1. observe() over MCP: verify native JPEG camera image + 12-sector LiDAR + ZERO truth leakage.
                     obs1: dict[str, Any] = {}
                     imgs1: list[Any] = []
                     deadline = time.monotonic() + 8.0
@@ -1415,9 +1415,10 @@ def test_live_nerv_host_brain_core_mcp_protocol_city_sandbox_e2e(tmp_path, monke
                         if imgs1 and obs1["state"].get("lidar") and obs1["state"].get("odometry"):
                             break
                         await asyncio.sleep(0.1)
-                    assert len(imgs1) == 1 and imgs1[0].mimeType == "image/png"
-                    png_bytes = base64.b64decode(imgs1[0].data)
-                    assert Image.open(io.BytesIO(png_bytes)).size == (640, 480)
+                    assert len(imgs1) == 1 and imgs1[0].mimeType == "image/jpeg"
+                    jpg_bytes = base64.b64decode(imgs1[0].data)
+                    assert jpg_bytes.startswith(b"\xff\xd8\xff")
+                    assert Image.open(io.BytesIO(jpg_bytes)).size == (640, 480)
                     assert len(obs1["state"]["lidar"]["sectors_12"]) == 12
                     assert not (_all_keys_recursive(obs1["state"]) & TRUTH_KEYS)
 

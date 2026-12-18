@@ -382,10 +382,11 @@ export type ChatEvent =
   | {
       type: "perception";
       image_b64: string | null;
+      image_mime?: string | null;
       state: Record<string, unknown>;
       n_images: number;
       cameras: string[];
-      images?: { name: string; b64: string }[];
+      images?: { name: string; b64: string; mime?: string; mimeType?: string }[];
     }
   | { type: "thinking"; text: string }
   | { type: "tool_call"; name: string; args: Record<string, unknown> }
@@ -691,7 +692,7 @@ export async function getWorldPoses(worldInstanceId: string): Promise<WorldPoses
 // ---- perception -------------------------------------------------------------------------
 export type Perception = {
   state: Record<string, unknown>;
-  images: { name: string; b64: string }[];
+  images: { name: string; b64: string; mime?: string; mimeType?: string }[];
 };
 
 export async function getPerception(

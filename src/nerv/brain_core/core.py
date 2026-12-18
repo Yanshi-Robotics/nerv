@@ -7,6 +7,8 @@ import threading
 import time
 import uuid
 
+from nerv_runtime_sdk.node import detect_image_format
+
 from ..platform.agent_gateway import AgentGateway, OPERATIONS, _object, IDENT
 from .discovery import Discovery, DISCOVERY_OPERATIONS
 
@@ -323,9 +325,17 @@ class BrainCore(AgentGateway):
                           prepare_state=caps.prepare_state, manifest_revision=caps.manifest_revision)
         else:
             observed = robot.perceive()
+            encoded_images = []
+            for i in observed.images:
+                detected = detect_image_format(i)
+                if detected is None:
+                    continue
+                payload, _ext, mime = detected
+                encoded_images.append(
+                    dict(name=i['name'], mimeType=mime, data=base64.b64encode(payload).decode())
+                )
             result = dict(observation_id='obs_' + uuid.uuid4().hex, delivered_at=time.time(), state=observed.state,
-                images=[dict(name=i['name'], mimeType='image/png', data=base64.b64encode(i['png']).decode())
-                        for i in observed.images if i.get('png')])
+                          images=encoded_images)
         current = self.resources.for_project(project_id)
         now_world = self.projects.worlds.get(resource['world_instance_id']) if world else None
         if (not current or any(current.get(k) != resource.get(k) for k in

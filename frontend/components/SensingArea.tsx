@@ -295,7 +295,7 @@ export default function SensingArea({
             label: img.name,
             operatorOnly: false,
             streamUrl: null,
-            dataUrl: `data:image/png;base64,${img.b64}`,
+            dataUrl: `data:${img.mime ?? img.mimeType ?? (img.b64.startsWith("/9j/") ? "image/jpeg" : "image/png")};base64,${img.b64}`,
             missingText: t("No fresh camera frame"),
           });
         }
@@ -1105,7 +1105,7 @@ export default function SensingArea({
                   {perc.images.map((im) => (
                     <figure key={im.name} className="snapshot-image-card">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={`data:image/png;base64,${im.b64}`} alt={im.name} />
+                      <img src={`data:${im.mime ?? im.mimeType ?? (im.b64.startsWith("/9j/") ? "image/jpeg" : "image/png")};base64,${im.b64}`} alt={im.name} />
                       <figcaption className="font-mono text-[11px]">{im.name}</figcaption>
                     </figure>
                   ))}

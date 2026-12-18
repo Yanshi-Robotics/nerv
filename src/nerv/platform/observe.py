@@ -7,6 +7,8 @@ from __future__ import annotations
 import io
 import json
 
+from nerv_runtime_sdk.node import detect_image_format
+
 from ..nerve.body import Observation
 from .client import RemoteBody, WorldControl
 
@@ -26,6 +28,20 @@ def _png(data: bytes, mime: str) -> bytes:
     buf = io.BytesIO()
     im.save(buf, format="PNG")
     return buf.getvalue()
+
+
+def _normalize_image(data: bytes, mime: str) -> tuple[bytes, str]:
+    norm_mime = str(mime or "").split(";", 1)[0].strip().lower()
+    if data.startswith((b"\xff\xd8\xff", b"\x89PNG")) or norm_mime in (
+        "image/jpeg",
+        "image/jpg",
+        "image/png",
+    ):
+        detected = detect_image_format({"data": data, "mime": norm_mime})
+        if detected is not None:
+            payload, _ext, detected_mime = detected
+            return payload, detected_mime
+    return _png(data, mime), "image/png"
 
 
 def assemble(body: RemoteBody | None, world: WorldControl | None, ambient: list[str]) -> Observation | None:
@@ -48,6 +64,7 @@ def assemble(body: RemoteBody | None, world: WorldControl | None, ambient: list[
                     raise TruthLeak(f"stream `{name}` carries ground-truth keys {sorted(set(payload) & TRUTH_KEYS)}")
                 obs.state.setdefault("ambient", {})[name] = payload
                 continue
-            obs.images.append({"name": name, "png": _png(data, mime)})
+            payload, detected_mime = _normalize_image(data, mime)
+            obs.images.append({"name": name, "data": payload, "mime": detected_mime, "png": payload})
         obs.state["cameras"] = [i["name"] for i in obs.images]
     return obs

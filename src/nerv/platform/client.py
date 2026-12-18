@@ -18,6 +18,7 @@ from typing import Any, Callable, Optional
 import httpx
 from pydantic import AnyUrl
 from nerv_runtime_sdk.contracts import CONTROL_META_KEY
+from nerv_runtime_sdk.node import detect_image_format
 
 from .. import config
 from ..nerve.body import (CAPABILITIES_URI, CONFIG_URI, GUIDANCE_PROMPT, KIND_PRIMITIVE,
@@ -298,7 +299,7 @@ class RemoteBody(_McpNode):
         async def op(s):
             rd = await s.read_resource(AnyUrl(OBSERVATION_URI))
             state: dict = {}
-            blobs: list[bytes] = []
+            blobs: list[tuple[bytes, str]] = []
             for c in rd.contents:
                 if getattr(c, "text", None) is not None:
                     try:
@@ -306,7 +307,7 @@ class RemoteBody(_McpNode):
                     except Exception:
                         state = {}
                 elif getattr(c, "blob", None) is not None:
-                    blobs.append(base64.b64decode(c.blob))
+                    blobs.append((base64.b64decode(c.blob), str(getattr(c, "mimeType", None) or "")))
             return state, blobs
 
         t0 = time.perf_counter()
@@ -316,11 +317,22 @@ class RemoteBody(_McpNode):
         except Exception as e:
             state, blobs = {"error": f"observation unavailable: {type(e).__name__}"}, []
         names = state.get("cameras") if isinstance(state.get("cameras"), list) else []
-        images = [{"name": (names[i] if i < len(names) else ""), "png": b} for i, b in enumerate(blobs)]
+        images = []
+        for i, (raw_blob, mime_hint) in enumerate(blobs):
+            detected = detect_image_format({"data": raw_blob, "mimeType": mime_hint})
+            if detected is None:
+                continue
+            payload, _ext, mime = detected
+            images.append({
+                "name": (names[i] if i < len(names) else ""),
+                "data": payload,
+                "mime": mime,
+                "png": payload,
+            })
         obs = Observation(state=state, images=images)
         log.record_node(self.log_kind, self.name, "perceive", "perceive()",
                         (time.perf_counter() - t0) * 1000,
-                        {"n_images": len(blobs), "img_bytes": sum(len(b) for b in blobs),
+                        {"n_images": len(blobs), "img_bytes": sum(len(b) for b, _ in blobs),
                          "state": state})
         self._last_state = state
         return obs

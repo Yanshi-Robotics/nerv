@@ -35,11 +35,15 @@ MUTATING_KINDS: frozenset[str] = frozenset({KIND_PRIMITIVE, KIND_SKILL})
 class Observation:
     """One frame of what the body can sense: a JSON state plus named images."""
     state: dict[str, Any]
-    images: list[dict] = field(default_factory=list)   # [{"name": str, "png": bytes}]
+    images: list[dict] = field(default_factory=list)   # [{"name": str, "data": bytes, "mime": str, "png": bytes}]
 
     @property
     def image_png(self) -> bytes | None:
-        return self.images[0]["png"] if self.images else None
+        if not self.images:
+            return None
+        first = self.images[0]
+        raw = first.get("data")
+        return raw if raw is not None else first.get("png")
 
 
 @dataclass

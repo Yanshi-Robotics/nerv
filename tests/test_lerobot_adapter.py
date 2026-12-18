@@ -82,9 +82,34 @@ def test_two_named_streams_share_native_camera_capture_and_reject_stale_frames()
     assert set(runtime.sensor_names()) == {"camera:top", "camera:wrist"}
     from PIL import Image
     assert Image.open(io.BytesIO(runtime.sensor_jpeg("camera:top"))).size == (4, 4)
+    runtime._capture = lambda: (
+        {
+            "top": np.zeros((4, 4, 3), dtype=np.uint8),
+            "wrist": np.zeros((4, 4, 3), dtype=np.uint8),
+            "joint.pos": 1.0,
+        },
+        {"top": now, "wrist": now},
+    )
+    state, images = runtime.observe()
+    assert len(images) == 2
+    assert all(blob.startswith(b"\xff\xd8\xff") for _name, blob in images)
+    with Image.open(io.BytesIO(images[0][1])) as im:
+        assert im.format == "JPEG" and im.size == (4, 4)
     cameras["wrist"].latest_timestamp = now - 10
     with pytest.raises(TimeoutError, match="stale"):
         runtime.sensor_jpeg("camera:wrist")
+
+
+@pytest.mark.parametrize("bad_quality", [0, 101, True, "80", 80.5])
+def test_invalid_jpeg_quality_rejected(bad_quality):
+    spec = Registry().body("arm-lerobot-so101")
+    settings = {**spec.buses["real"].settings, "policy_device": "cpu", "jpeg_quality": bad_quality}
+    profile = {**spec.model_dump(), "skills": {}}
+    with pytest.raises(ValueError, match="jpeg_quality"):
+        LeRobotRuntime(
+            RobotProfile(id=spec.name, family=spec.family, configuration=profile),
+            EnvironmentBinding(id="fixture", profile_id=spec.name, mode="real", provider="lerobot0.6.1", configuration=settings),
+        )
 
 
 def test_artifact_fingerprint_mismatch_refuses_loading(tmp_path, monkeypatch):

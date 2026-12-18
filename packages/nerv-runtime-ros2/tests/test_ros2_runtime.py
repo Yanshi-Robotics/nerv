@@ -182,7 +182,7 @@ def test_invalid_runtime_configuration_rejected_before_prepare(bad_key, bad_val)
         _make_runtime(overrides={bad_key: bad_val})
 
 
-def test_observe_png_lossless_jpeg_stream_lidar_summary_and_zero_truth_keys():
+def test_observe_jpeg_stream_lidar_summary_and_zero_truth_keys():
     runtime, transport = _make_runtime()
     runtime.prepare()
 
@@ -203,8 +203,13 @@ def test_observe_png_lossless_jpeg_stream_lidar_summary_and_zero_truth_keys():
     assert state["prepared"] is True
     assert state["frame_seq"] == 1
     assert len(images) == 1 and images[0][0] == "camera:front"
-    decoded = np.array(Image.open(io.BytesIO(images[0][1])))
-    assert np.array_equal(decoded, pattern), "observe() must emit lossless PNG matching rgb8"
+    assert images[0][1].startswith(b"\xff\xd8\xff"), "observe() must emit native JPEG bytes"
+    with Image.open(io.BytesIO(images[0][1])) as img:
+        assert img.format == "JPEG"
+        decoded = np.array(img)
+    assert decoded.shape == pattern.shape
+    assert np.mean(np.abs(decoded[:, :20].astype(np.int16) - np.array([220, 40, 20]))) < 15
+    assert np.mean(np.abs(decoded[:, 28:].astype(np.int16) - np.array([15, 180, 250]))) < 15
 
     # Zero ground truth keys anywhere in observation state.
     assert not (_all_keys_recursive(state) & TRUTH_KEYS)

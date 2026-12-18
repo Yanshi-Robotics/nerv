@@ -38,6 +38,9 @@ class LeRobotRuntime:
             value = self.settings[key]
             if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
                 raise ValueError(f"runtime configuration requires a finite positive {key}")
+        jpeg_q = self.settings["jpeg_quality"]
+        if type(jpeg_q) is not int or not 1 <= jpeg_q <= 100:
+            raise ValueError("runtime configuration requires jpeg_quality between 1 and 100")
         self.dispatch = DispatchAuthority()
         self.execution = ManagedExecutions(
             self.dispatch, supervision_timeout_s=float(self.settings["supervision_timeout_s"]),
@@ -113,10 +116,11 @@ class LeRobotRuntime:
             generation = self._observation_generation
         raw, stamps = self._capture()
         captured_monotonic = time.monotonic() - max(time.perf_counter() - stamp for stamp in stamps.values())
+        quality = int(self.settings["jpeg_quality"])
         images = []
         for name in self._robot.cameras:
             target = io.BytesIO()
-            Image.fromarray(raw[name]).save(target, format="PNG")
+            Image.fromarray(raw[name]).save(target, format="JPEG", quality=quality)
             images.append((f"camera:{name}", target.getvalue()))
         with self._frames:
             if generation != self._observation_generation:

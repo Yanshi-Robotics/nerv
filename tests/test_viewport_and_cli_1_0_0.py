@@ -196,6 +196,8 @@ def test_perceive_endpoint_coalesces_and_respects_images_and_fresh(monkeypatch):
     r2 = client.get("/api/perceive?session=s-cache-test&images=1")
     assert r2.status_code == 200
     assert len(r2.json()["images"]) == 1
+    assert r2.json()["images"][0]["mime"] == "image/png"
+    assert r2.json()["images"][0]["mimeType"] == "image/png"
     assert calls["n"] == 1
 
     # Explicit fresh=1 bypasses cache
@@ -203,6 +205,48 @@ def test_perceive_endpoint_coalesces_and_respects_images_and_fresh(monkeypatch):
     assert r3.status_code == 200
     assert calls["n"] == 2
     platform_server._perceive_cache.pop("s-cache-test", None)
+
+
+def test_perceive_and_imgfile_emit_dynamic_jpeg_and_png_mime(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    jpeg_bytes = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9"
+    png_bytes = b"\x89PNG\r\n\x1a\n"
+    sess_dir = tmp_path / "sessions"
+    (sess_dir / "s-mime" / "imgs").mkdir(parents=True)
+    (sess_dir / "s-mime" / "imgs" / "cam.jpg").write_bytes(jpeg_bytes)
+    (sess_dir / "s-mime" / "imgs" / "cam.png").write_bytes(png_bytes)
+
+    monkeypatch.setattr(platform_server.nerv.store, "root", str(sess_dir))
+    monkeypatch.setattr(platform_server.nerv.store, "exists", lambda sid: sid == "s-mime")
+    fake_obs = SimpleNamespace(
+        state={"frame_seq": 7, "held": False},
+        images=[
+            {"name": "camera:top", "data": jpeg_bytes, "mime": "image/jpeg"},
+            {"name": "camera:wrist", "png": png_bytes},
+        ],
+    )
+    monkeypatch.setattr(platform_server.nerv, "perceive", lambda _sid: fake_obs)
+    platform_server._perceive_cache.pop("s-mime", None)
+
+    client = TestClient(platform_server.app)
+    r = client.get("/api/perceive?session=s-mime&fresh=1")
+    assert r.status_code == 200
+    imgs = r.json()["images"]
+    assert len(imgs) == 2
+    assert imgs[0]["mime"] == "image/jpeg" and imgs[0]["mimeType"] == "image/jpeg"
+    assert imgs[1]["mime"] == "image/png" and imgs[1]["mimeType"] == "image/png"
+
+    rj = client.get("/api/imgfile?ref=s-mime/imgs/cam.jpg")
+    assert rj.status_code == 200
+    assert rj.headers["content-type"].startswith("image/jpeg")
+    assert rj.content == jpeg_bytes
+
+    rp = client.get("/api/imgfile?ref=s-mime/imgs/cam.png")
+    assert rp.status_code == 200
+    assert rp.headers["content-type"].startswith("image/png")
+    assert rp.content == png_bytes
+    platform_server._perceive_cache.pop("s-mime", None)
 
 
 def test_rendering_auto_fallback_to_software_when_no_drm_device(monkeypatch):

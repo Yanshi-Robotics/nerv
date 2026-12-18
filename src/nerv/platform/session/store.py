@@ -19,6 +19,8 @@ import weakref
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 
+from nerv_runtime_sdk.node import detect_image_format  # noqa: F401
+
 from ... import config, paths
 from ...nerve import operator as op
 from ...brain_core.journal import SessionMemory
@@ -28,26 +30,6 @@ _log = logging.getLogger(__name__)
 _PERCEPTION_QUEUE_MAXSIZE = 64
 _status_caches: dict[str, dict[str, str]] = {}
 _status_caches_guard = threading.Lock()
-
-
-def detect_image_format(img: dict) -> tuple[bytes, str, str] | None:
-    """Detect payload bytes, file extension, and MIME type from a frame dictionary."""
-    if not isinstance(img, dict):
-        return None
-    raw = img.get("data")
-    if raw is None:
-        raw = img.get("png")
-    if not raw:
-        return None
-    payload = bytes(raw) if not isinstance(raw, bytes) else raw
-    if payload.startswith(b"\xff\xd8\xff"):
-        return payload, ".jpg", "image/jpeg"
-    if payload.startswith(b"\x89PNG\r\n\x1a\n"):
-        return payload, ".png", "image/png"
-    mime = str(img.get("mime") or img.get("mimeType") or "").strip().lower()
-    if mime in ("image/jpeg", "image/jpg"):
-        return payload, ".jpg", "image/jpeg"
-    return payload, ".png", "image/png"
 
 
 def _unregister_hooks(token: int, paths_set: set[str]) -> None:

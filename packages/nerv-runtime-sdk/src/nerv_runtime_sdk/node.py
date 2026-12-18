@@ -334,7 +334,7 @@ def build_app(node: BodyNode, cors_origins: list[str]) -> FastAPI:
         out = [ReadResourceContents(content=json.dumps(state, default=str), mime_type="application/json")]
         for _n, blob in images:
             if blob:
-                out.append(ReadResourceContents(content=blob, mime_type="image/png"))
+                out.append(ReadResourceContents(content=blob, mime_type=detect_image_mime(blob)))
         return out
 
     @srv.list_prompts()
@@ -537,7 +537,14 @@ def build_app(node: BodyNode, cors_origins: list[str]) -> FastAPI:
         if hasattr(impl, "sensor_jpeg"):
             return impl.sensor_jpeg(sensor_id)
         _state, images = impl.observe()
-        return next((jpeg_from_png(blob) for name, blob in images if name == sensor_id and blob), None)
+        return next(
+            (
+                blob if detect_image_mime(blob) == "image/jpeg" else jpeg_from_png(blob)
+                for name, blob in images
+                if name == sensor_id and blob
+            ),
+            None,
+        )
 
     @app.get("/snapshots/{sensor_id:path}")
     def named_snapshot(sensor_id: str):
@@ -570,6 +577,35 @@ def build_app(node: BodyNode, cors_origins: list[str]) -> FastAPI:
                 f"</body></html>")
 
     return app
+
+
+def detect_image_mime(data: bytes, declared_mime: str = "") -> str:
+    """Detect canonical image MIME type from magic bytes with declared MIME fallback."""
+    payload = bytes(data) if not isinstance(data, bytes) else data
+    if payload.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if payload.startswith(b"\x89PNG"):
+        return "image/png"
+    mime = str(declared_mime or "").split(";", 1)[0].strip().lower()
+    if mime in ("image/jpeg", "image/jpg"):
+        return "image/jpeg"
+    return "image/png"
+
+
+def detect_image_format(img: dict) -> tuple[bytes, str, str] | None:
+    """Extract (payload_bytes, file_extension, mime_type) from an image dictionary."""
+    if not isinstance(img, dict):
+        return None
+    raw = img.get("data")
+    if raw is None:
+        raw = img.get("png")
+    if not raw:
+        return None
+    payload = bytes(raw) if not isinstance(raw, bytes) else raw
+    declared = str(img.get("mime") or img.get("mimeType") or "")
+    mime = detect_image_mime(payload, declared)
+    ext = ".jpg" if mime == "image/jpeg" else ".png"
+    return payload, ext, mime
 
 
 def jpeg_from_png(png: bytes) -> bytes:

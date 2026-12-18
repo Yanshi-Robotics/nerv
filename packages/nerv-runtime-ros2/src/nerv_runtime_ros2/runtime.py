@@ -402,7 +402,7 @@ class Ros2Runtime:
                     if oldest_sup_cam_mono is None
                     else min(oldest_sup_cam_mono, frame.wall_mono)
                 )
-            images.append((cam_name, self._encode_png(frame.rgb)))
+            images.append((cam_name, self._encode_jpeg(frame.rgb)))
 
         lidar_summary: dict[str, Any] | None = None
         scan = self._transport.latest_scan()

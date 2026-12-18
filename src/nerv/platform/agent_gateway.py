@@ -17,6 +17,7 @@ import time
 import uuid
 
 from jsonschema import validate
+from nerv_runtime_sdk.node import detect_image_format
 
 from .. import paths
 from ..install_system import atomic_json
@@ -391,10 +392,17 @@ class AgentGateway:
                 raise ValueError("No observation is available for this run")
             if not body_epoch or (robot.health() or {}).get("epoch") != body_epoch:
                 raise ValueError("Runtime changed while collecting observations; observe again")
+            detected_images = []
+            for i in observed.images:
+                detected = detect_image_format(i)
+                if detected is None:
+                    continue
+                payload, _ext, mime = detected
+                detected_images.append((i["name"], payload, mime))
             receipt = {"id": "obs_" + uuid.uuid4().hex, "epoch": session.epoch, "body_epoch": body_epoch,
                        "state": dict(observed.state),
                        "delivered_at": time.time(), "delivered_mono": time.monotonic(),
-                       "images": [i["name"] for i in observed.images if i.get("png")], "acknowledged": False,
+                       "images": [name for name, _payload, _mime in detected_images], "acknowledged": False,
                        "control_generation": control_generation}
             with self._lock:
                 current_session = self.hub.store.get(session.id)
@@ -405,8 +413,8 @@ class AgentGateway:
             self.hub.store.append_perception(session.id, observed.state, observed.images)
             return {"receipt_id": receipt["id"], "instance_id": session.epoch,
                     "delivered_at": receipt["delivered_at"], "state": observed.state,
-                    "images": [{"name": i["name"], "mimeType": "image/png", "data": base64.b64encode(i["png"]).decode()}
-                               for i in observed.images if i.get("png")]}
+                    "images": [{"name": name, "mimeType": mime, "data": base64.b64encode(payload).decode()}
+                               for name, payload, mime in detected_images]}
         if operation == "acknowledge":
             with self._admission_lock(pid):
                 return self._acknowledge_receipt(record, pid, session, args)

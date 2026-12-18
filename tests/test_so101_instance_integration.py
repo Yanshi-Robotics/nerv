@@ -54,6 +54,10 @@ def test_tabletop_instances_reset_rebuild_and_reject_stale_control(tmp_path):
                 expected_rev = rand_res["revision"]
             observation = hub.perceive(sid)
             assert len(observation.images) == 2 and all(image["png"] for image in observation.images)
+            assert all(
+                image["data"].startswith(b"\xff\xd8\xff") and image["mime"] == "image/jpeg"
+                for image in observation.images
+            )
             assert hub.arm(sid, True)["armed"]
             for name, args in [("read_joints", {}), ("nudge", {"joint": "shoulder_pan", "delta_deg": 2}),
                                ("set_gripper", {"percent": 60})]:

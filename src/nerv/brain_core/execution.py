@@ -9,6 +9,7 @@ import threading
 import time
 import uuid
 from typing import Callable
+from nerv_runtime_sdk.node import detect_image_format
 from .. import config
 from ..nerve.body import ActionResult, ToolSpec
 from ..nerve.brain import CallTool, ToolResult
@@ -96,7 +97,7 @@ class ExecutionTurn:
             obs = self.body.perceive()
             obs.state["ambient_refused"] = str(e)
         required = (self.body.health() or {}).get("supervision_sensors", [])
-        received = {image["name"] for image in obs.images if image.get("png")}
+        received = {image["name"] for image in obs.images if detect_image_format(image) is not None}
         with self._guard:
             if not self.is_current():
                 return None
@@ -112,13 +113,25 @@ class ExecutionTurn:
                 return None
             self.store.append_perception(self.session.id, obs.state, obs.images)
             self._observation = dict(obs.state)
-        first = obs.image_png
-        b64 = base64.b64encode(first).decode() if first else None
+        encoded_images = []
+        for i in obs.images:
+            detected = detect_image_format(i)
+            if detected is None:
+                continue
+            payload, _ext, mime = detected
+            encoded_images.append({
+                "name": i["name"],
+                "b64": base64.b64encode(payload).decode(),
+                "mime": mime,
+                "mimeType": mime,
+            })
+        first_b64 = encoded_images[0]["b64"] if encoded_images else None
+        first_mime = encoded_images[0]["mime"] if encoded_images else None
         self.trace["inputs"].append({"state": obs.state, "n_images": len(obs.images)})
-        self.emit({"type": op.EV_PERCEPTION, "image_b64": b64, "state": obs.state,
-                   "n_images": len(obs.images), "cameras": [i["name"] for i in obs.images],
-                   "images": [{"name": i["name"], "b64": base64.b64encode(i["png"]).decode()}
-                              for i in obs.images]})
+        self.emit({"type": op.EV_PERCEPTION, "image_b64": first_b64, "image_mime": first_mime,
+                   "state": obs.state, "n_images": len(obs.images),
+                   "cameras": [i["name"] for i in obs.images],
+                   "images": encoded_images})
         return obs
 
     def call_identity(self, name: str) -> dict:

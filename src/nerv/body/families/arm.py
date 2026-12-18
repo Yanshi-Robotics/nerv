@@ -153,14 +153,17 @@ class ArmBody:
         for name in self.sensors:
             try:
                 data, mime = self.bus.sensor(self._cam_map.get(name) or name)
-                if mime == "image/png":
+                if not data:
+                    continue
+                norm_mime = str(mime or "").split(";", 1)[0].strip().lower()
+                if norm_mime in ("image/jpeg", "image/jpg") or data.startswith(b"\xff\xd8\xff"):
                     images.append((name, data))
-                elif mime == "image/jpeg":
+                elif norm_mime == "image/png" or norm_mime.startswith("image/"):
                     from PIL import Image
                     import io
                     im = Image.open(io.BytesIO(data)).convert("RGB")
                     buf = io.BytesIO()
-                    im.save(buf, format="PNG")
+                    im.save(buf, format="JPEG", quality=int(self.spec.get("jpeg_quality", 85)))
                     images.append((name, buf.getvalue()))
             except Exception as e:  # a missing camera is reported, never faked
                 state.setdefault("sensor_errors", {})[name] = f"{type(e).__name__}: {e}"

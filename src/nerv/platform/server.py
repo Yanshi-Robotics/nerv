@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 import httpx
+from nerv_runtime_sdk.node import detect_image_format
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -1192,14 +1193,20 @@ def perceive(
                 _perceive_cache.pop(session, None)
     if obs is None:
         return {"images": [], "state": {}}
-    return {
-        "state": obs.state,
-        "images": (
-            [{"name": i["name"], "b64": base64.b64encode(i["png"]).decode()} for i in obs.images]
-            if images
-            else []
-        ),
-    }
+    img_out = []
+    if images:
+        for i in obs.images:
+            detected = detect_image_format(i)
+            if detected is None:
+                continue
+            payload, _ext, mime = detected
+            img_out.append({
+                "name": i["name"],
+                "b64": base64.b64encode(payload).decode(),
+                "mime": mime,
+                "mimeType": mime,
+            })
+    return {"state": obs.state, "images": img_out}
 
 
 @app.get("/api/imgfile")
@@ -1208,7 +1215,23 @@ def imgfile(ref: str = Query(...)) -> FileResponse:
     p = os.path.abspath(os.path.join(root, ref))
     if not p.startswith(root + os.sep) or not os.path.isfile(p):
         raise HTTPException(404, "no such image")
-    return FileResponse(p, media_type="image/png")
+    with open(p, "rb") as fh:
+        head = fh.read(12)
+    if head.startswith(b"\xff\xd8\xff"):
+        media_type = "image/jpeg"
+    elif head.startswith(b"\x89PNG\r\n\x1a\n"):
+        media_type = "image/png"
+    elif head.startswith(b"RIFF") and head[8:12] == b"WEBP":
+        media_type = "image/webp"
+    else:
+        ext = os.path.splitext(p)[1].lower()
+        if ext in (".jpg", ".jpeg"):
+            media_type = "image/jpeg"
+        elif ext == ".webp":
+            media_type = "image/webp"
+        else:
+            media_type = "image/png"
+    return FileResponse(p, media_type=media_type)
 
 
 # ---- status / config / signals ------------------------------------------------------------
