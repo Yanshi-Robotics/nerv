@@ -520,21 +520,21 @@ class RobotTasks:
             res = {"ok": False, "message": "Invalid preempt response"}
         with self._lock:
             current = self._jobs.get(sid, {})
+            same_identity = current.get("task_id") == task_id and current.get("version") == version
             same_task_running = (
-                current.get("task_id") == task_id
-                and current.get("version") == version
+                same_identity
                 and current.get("status") == "running"
                 and not self.stopping(sid)
             )
             if res.get("escalated_to_hold") or res.get("held") is True:
-                if same_task_running or current.get("task_id") == task_id or current.get("status") != "running":
+                if same_task_running or same_identity or current.get("status") != "running":
                     self._motion_phases[sid] = "idle"
             elif res.get("ok"):
                 if same_task_running:
                     self._motion_phases[sid] = "settled"
-                elif current.get("task_id") == task_id or current.get("status") != "running" or self.stopping(sid):
+                elif same_identity or current.get("status") != "running" or self.stopping(sid):
                     self._motion_phases[sid] = "idle"
-            elif not same_task_running and (current.get("task_id") == task_id or current.get("status") != "running" or self.stopping(sid)):
+            elif not same_task_running and (same_identity or current.get("status") != "running" or self.stopping(sid)):
                 self._motion_phases[sid] = "idle"
         data = {
             **res,

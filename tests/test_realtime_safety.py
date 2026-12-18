@@ -1213,7 +1213,7 @@ def test_streamable_http_mcp_sse_notifications_and_shutdown(tmp_path, monkeypatc
 
 
 # ---------------------------------------------------------------------------
-# 12. M1D Iteration 2 regression tests (preempt/cancel race, MCP args, seq reset)
+# 12. Preempt/cancel race, MCP argument validation, and setpoint sequence reset
 # ---------------------------------------------------------------------------
 def test_preempt_race_with_concurrent_task_cancel_keeps_motion_phase_idle(realtime_gateway):
     gw, paired, hub, session, robot, held_state = realtime_gateway
@@ -1416,3 +1416,181 @@ def test_body_node_control_claim_and_invalidate_reset_setpoint_seq():
         # invalidate_control() also clears _setpoint_seq
         node.invalidate_control()
         assert node._setpoint_seq == {}
+
+
+def test_preempt_late_return_preserves_moving_on_same_task_id_new_version(realtime_gateway):
+    gw, paired, hub, session, robot, _held_state = realtime_gateway
+    token = paired["token"]
+    obs = gw.invoke(token, "observe", {"project_id": "project"})
+    gw.invoke(token, "acknowledge", {"project_id": "project", "receipt_id": obs["receipt_id"]})
+    task = gw.invoke(
+        token,
+        "task_start",
+        {"project_id": "project", "request_id": "late-preempt-start", "goal": "Versioned preempt"},
+    )["data"]
+    task_id = task["task_id"]
+    version = task["version"]
+
+    entered_preempt = threading.Event()
+    release_preempt = threading.Event()
+
+    def _post(path, payload=None):
+        if path == "/executions/preempt":
+            entered_preempt.set()
+            assert release_preempt.wait(2.0)
+            return {"ok": True, "held": False, "stop_confirmed": True}
+        return {"ok": True, "running": False}
+
+    robot.post.side_effect = _post
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        preempt_fut = pool.submit(
+            gw.invoke,
+            token,
+            "action_preempt",
+            {
+                "project_id": "project",
+                "request_id": "late-preempt-v1",
+                "task_id": task_id,
+                "version": version,
+                "mode": "early_stop",
+            },
+        )
+        assert entered_preempt.wait(2.0)
+        assert hub.tasks.motion_phase(session.id) == "decelerating"
+
+        # Simulate old version ending and a newer version with the same task_id moving
+        with hub.tasks._lock:
+            hub.tasks._stopping.discard(session.id)
+            hub.tasks._save(
+                session.id,
+                task_id=task_id,
+                version=version + 1,
+                status="running",
+                message="Newer version running",
+            )
+            hub.tasks._motion_phases[session.id] = "moving"
+
+        release_preempt.set()
+        preempt_res = preempt_fut.result(2.0)
+
+    assert preempt_res["ok"] is True
+    snap = hub.tasks.snapshot(session.id)["task"]
+    assert snap["task_id"] == task_id
+    assert snap["version"] == version + 1
+    assert snap["status"] == "running"
+    assert hub.tasks.motion_phase(session.id) == "moving"
+
+
+def test_ws_setpoint_persistent_connection_across_control_generations(tmp_path, monkeypatch):
+    from nerv.platform import server
+
+    _srv, project_api, hub, pid, token = _build_ws_server_fixture(tmp_path, monkeypatch)
+    _, core = project_api.services(hub)
+    try:
+        with TestClient(server.app) as client:
+            obs1 = core.invoke(token, "observe", {"project_id": pid})
+            core.invoke(token, "acknowledge", {"project_id": pid, "receipt_id": obs1["receipt_id"]})
+            started1 = core.invoke(
+                token,
+                "task_start",
+                {"project_id": pid, "request_id": "ws-gen1-start", "goal": "Gen 1 setpoint"},
+            )
+            assert started1["ok"] is True
+            gen1 = core.control(pid)["control_generation"]
+
+            with client.websocket_connect(
+                f"/api/agent/setpoint/{pid}",
+                headers={"Authorization": f"Bearer {token}"},
+            ) as ws:
+                ws.send_json(
+                    {
+                        "control_generation": gen1,
+                        "execution_id": "shared-exec",
+                        "seq": 5,
+                        "ttl_ms": 200,
+                        "latest_frame_seq": 1,
+                        "target": {"vx": 0.1},
+                    }
+                )
+                r1 = ws.receive_json()
+                assert r1["ok"] is True and r1["seq"] == 5
+
+                # Same generation rejects stale/duplicate seq
+                ws.send_json(
+                    {
+                        "control_generation": gen1,
+                        "execution_id": "shared-exec",
+                        "seq": 5,
+                        "ttl_ms": 200,
+                        "latest_frame_seq": 1,
+                        "target": {"vx": 0.2},
+                    }
+                )
+                r1_dup = ws.receive_json()
+                assert r1_dup["ok"] is False and r1_dup["error"] == "stale_seq"
+
+                # Release and re-acquire control while keeping the same WS connection open
+                cancel_res = core.invoke(token, "task_cancel", {"project_id": pid, "request_id": "ws-gen1-cancel"})
+                assert cancel_res["ok"] is True
+                rel_res = core.invoke(token, "control_release", {"project_id": pid})
+                assert rel_res["ok"] is True
+
+                obs2 = core.invoke(token, "observe", {"project_id": pid})
+                acq2 = core.invoke(token, "control_acquire", {"project_id": pid, "receipt_id": obs2["receipt_id"]})
+                assert acq2["ok"] is True
+                gen2 = acq2["control_generation"]
+                assert gen2 > gen1
+
+                obs3 = core.invoke(token, "observe", {"project_id": pid})
+                core.invoke(token, "acknowledge", {"project_id": pid, "receipt_id": obs3["receipt_id"]})
+                started2 = core.invoke(
+                    token,
+                    "task_start",
+                    {"project_id": pid, "request_id": "ws-gen2-start", "goal": "Gen 2 setpoint"},
+                )
+                assert started2["ok"] is True
+
+                # Reusing the same execution_id over the same persistent WS must accept seq=1 under gen2
+                ws.send_json(
+                    {
+                        "control_generation": gen2,
+                        "execution_id": "shared-exec",
+                        "seq": 1,
+                        "ttl_ms": 200,
+                        "latest_frame_seq": 1,
+                        "target": {"vx": 0.3},
+                    }
+                )
+                r2 = ws.receive_json()
+                assert r2["ok"] is True and r2["seq"] == 1
+
+                # Monotonicity still enforced within gen2
+                ws.send_json(
+                    {
+                        "control_generation": gen2,
+                        "execution_id": "shared-exec",
+                        "seq": 1,
+                        "ttl_ms": 200,
+                        "latest_frame_seq": 1,
+                        "target": {"vx": 0.4},
+                    }
+                )
+                r2_dup = ws.receive_json()
+                assert r2_dup["ok"] is False and r2_dup["error"] == "stale_seq"
+
+                ws.send_json(
+                    {
+                        "control_generation": gen2,
+                        "execution_id": "shared-exec",
+                        "seq": 2,
+                        "ttl_ms": 200,
+                        "latest_frame_seq": 1,
+                        "target": {"vx": 0.5},
+                    }
+                )
+                r2_next = ws.receive_json()
+                assert r2_next["ok"] is True and r2_next["seq"] == 2
+    finally:
+        project_api.shutdown(hub)
+        hub.shutdown()

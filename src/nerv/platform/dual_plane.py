@@ -652,7 +652,7 @@ def register_routes(app: FastAPI, get_hub, shutdown_event: threading.Event) -> N
             return
 
         await websocket.accept()
-        ws_seq_by_exec: dict[str, int] = {}
+        ws_seq_by_exec: dict[tuple[int, str], int] = {}
         try:
             while not shutdown_event.is_set():
                 msg = await websocket.receive()
@@ -711,7 +711,8 @@ def register_routes(app: FastAPI, get_hub, shutdown_event: threading.Event) -> N
                     await websocket.send_json({"ok": False, "error": "invalid_setpoint_frame"})
                     continue
 
-                last_ws_seq = ws_seq_by_exec.get(exec_id, -1)
+                seq_key = (gen, exec_id)
+                last_ws_seq = ws_seq_by_exec.get(seq_key, -1)
                 if seq <= last_ws_seq:
                     await websocket.send_json({"ok": False, "error": "stale_seq", "seq": last_ws_seq})
                     continue
@@ -733,7 +734,7 @@ def register_routes(app: FastAPI, get_hub, shutdown_event: threading.Event) -> N
                     action=payload.get("action"),
                 )
                 if res.get("ok"):
-                    ws_seq_by_exec[exec_id] = seq
+                    ws_seq_by_exec[seq_key] = seq
                     _registry.publish_motion_update(hub, core, projects, project_id)
                 await websocket.send_json(res)
         except WebSocketDisconnect:
