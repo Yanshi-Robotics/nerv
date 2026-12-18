@@ -486,6 +486,11 @@ class RobotTasks:
                 pending = self._pending_progress.pop(sid, None)
                 if pending is not None:
                     try:
-                        self.hub.store.memory(sid).append("robot_activity", pending[2], durable=False)
+                        mem = self.hub.store.memory(sid)
+                        mem.append("robot_activity", pending[2], durable=False)
+                        if hasattr(self.hub.store, "mark_dirty"):
+                            self.hub.store.mark_dirty(sid)
+                        else:
+                            mem.flush()
                     except Exception:
                         pass

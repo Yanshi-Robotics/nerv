@@ -124,7 +124,7 @@ class SessionMemory:
 
         state = _states.get(self._key)
         if (state is not None and state.st_ino == st.st_ino
-                and state.st_size == state.offset
+                and st.st_size == state.offset
                 and state.st_mtime_ns == st.st_mtime_ns):
             return state
 
@@ -172,9 +172,6 @@ class SessionMemory:
         with self.transaction():
             return list(self._sync_index().events)
 
-    def _read_events(self) -> list[dict]:
-        return list(self._sync_index().events)
-
     def _append_indexed(self, state: _JournalIndex, kind: str, data: dict, *, durable: bool = True) -> dict:
         event = {"seq": state.last_seq + 1, "time": time.time(), "kind": kind, "data": data}
         encoded = (json.dumps(event, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
@@ -195,18 +192,6 @@ class SessionMemory:
             state.latest_metadata = data
         _states[self._key] = state
         return event
-
-    def _append(self, events: list[dict], kind: str, data: dict, *, durable: bool = True) -> dict:
-        state = _JournalIndex(
-            st_ino=0,
-            st_size=0,
-            st_mtime_ns=0,
-            offset=0,
-            events=list(events),
-            last_seq=events[-1]["seq"] if events else 0,
-            latest_metadata=next((e["data"] for e in reversed(events) if e["kind"] == "metadata"), None),
-        )
-        return self._append_indexed(state, kind, data, durable=durable)
 
     def append(self, kind: str, data: dict, *, durable: bool = True) -> dict:
         with self.transaction():

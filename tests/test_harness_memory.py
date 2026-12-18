@@ -198,3 +198,44 @@ def test_session_and_task_store_async_perception_mime_and_drain(tmp_path, monkey
     assert store.delete(s.id) is True
     assert not (tmp_path / s.id).exists()
     store.close()
+
+
+def test_session_memory_detects_append_and_truncation_with_same_mtime_ns(tmp_path):
+    import os
+
+    # Case 1: external append preserving st_ino and st_mtime_ns.
+    mem = SessionMemory(tmp_path, "s_same_mtime_append")
+    assert mem.append("note", {"v": 1})["seq"] == 1
+    st0 = mem.path.stat()
+    ext_line = (json.dumps({"seq": 2, "time": 2.0, "kind": "note", "data": {"v": "ext"}}) + "\n").encode("utf-8")
+    with open(mem.path, "ab") as fh:
+        fh.write(ext_line)
+    os.utime(mem.path, ns=(st0.st_atime_ns, st0.st_mtime_ns))
+    st_after_append = mem.path.stat()
+    assert st_after_append.st_ino == st0.st_ino
+    assert st_after_append.st_mtime_ns == st0.st_mtime_ns
+
+    assert [e["seq"] for e in mem.events()] == [1, 2]
+    assert mem.append("note", {"v": "host"})["seq"] == 3
+    SessionMemory.invalidate(mem.path)
+    assert [e["seq"] for e in mem.events()] == [1, 2, 3]
+
+    # Case 2: in-place file truncation preserving st_ino and st_mtime_ns.
+    mem_trunc = SessionMemory(tmp_path, "s_same_mtime_trunc")
+    assert mem_trunc.append("note", {"v": 1})["seq"] == 1
+    first_len = mem_trunc.path.stat().st_size
+    assert mem_trunc.append("note", {"v": 2})["seq"] == 2
+    assert [e["seq"] for e in mem_trunc.events()] == [1, 2]
+
+    st1 = mem_trunc.path.stat()
+    with open(mem_trunc.path, "r+b") as fh:
+        fh.truncate(first_len)
+    os.utime(mem_trunc.path, ns=(st1.st_atime_ns, st1.st_mtime_ns))
+    st_after_trunc = mem_trunc.path.stat()
+    assert st_after_trunc.st_ino == st1.st_ino
+    assert st_after_trunc.st_mtime_ns == st1.st_mtime_ns
+
+    assert [e["seq"] for e in mem_trunc.events()] == [1]
+    assert mem_trunc.append("note", {"v": "after_trunc"})["seq"] == 2
+    SessionMemory.invalidate(mem_trunc.path)
+    assert [e["seq"] for e in mem_trunc.events()] == [1, 2]

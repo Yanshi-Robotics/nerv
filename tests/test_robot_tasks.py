@@ -272,3 +272,38 @@ def test_robot_tasks_ev_progress_uses_ring_and_throttled_non_durable_writes(task
     # State transitions (cancel) remain durable (call os.fsync).
     assert hub.tasks.cancel(s.id)['ok']
     assert fsync_calls >= 1
+
+
+def test_robot_tasks_shutdown_marks_pending_progress_dirty_for_store_close(task_host, monkeypatch):
+    import os
+
+    hub, s = task_host
+    started = hub.tasks.start(s.id, 'shutdown dirty flush test')['data']
+
+    # Emit two rapid progress events so the second stays buffered in _pending_progress.
+    for i in range(2):
+        hub.tasks.event(
+            s.id,
+            started['task_id'],
+            started['version'],
+            {'type': 'progress', 'text': f'p-{i}', 'state': {'frame_seq': i + 1}},
+        )
+
+    fsync_calls = 0
+    orig_fsync = os.fsync
+
+    def count_fsync(fd):
+        nonlocal fsync_calls
+        fsync_calls += 1
+        return orig_fsync(fd)
+
+    monkeypatch.setattr(os, 'fsync', count_fsync)
+    hub.tasks.shutdown(timeout=0.5)
+    assert fsync_calls == 0
+    assert s.id in hub.store._dirty_sids
+
+    hub.store.close()
+    assert fsync_calls >= 1
+    assert s.id not in hub.store._dirty_sids
+    events = [e for e in hub.store.memory(s.id).events() if e['kind'] == 'robot_activity']
+    assert any(e['data'].get('text') == 'p-1' for e in events)

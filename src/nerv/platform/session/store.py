@@ -239,6 +239,13 @@ class SessionStore:
                     break
                 self._queue_cond.wait(timeout=0.05)
 
+    def mark_dirty(self, sid: str) -> None:
+        with self._queue_cond:
+            if not self._closed:
+                self._dirty_sids.add(sid)
+                return
+        self.memory(sid).flush()
+
     def flush(self, sid: str | None = None) -> None:
         if sid is not None:
             self._drain(sid)
