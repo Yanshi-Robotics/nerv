@@ -12,7 +12,7 @@ license = "MIT"
 authors = [{ name = "Jeff Liu" }]
 keywords = ["robotics", "llm", "mcp", "mujoco", "lerobot", "embodied-ai"]
 dependencies = [
-  "nerv-runtime-sdk==1.0.0",
+  "nerv-runtime-sdk==1.2.0",
   "pydantic>=2.6",
   "pydantic-settings>=2.6",
   "python-dotenv>=1.0",
@@ -22,6 +22,7 @@ dependencies = [
   "mcp>=1.30,<2",         # Supported request metadata API; retain the MCP 1.x baseline.
   "fastapi>=0.115",
   "uvicorn>=0.32",
+  "websockets>=14",
   "pillow>=10",
   "anyio>=4",
   "filelock>=3.16",

@@ -1,6 +1,6 @@
 # AGENTS.md · NERV
 
-Machine-facing entry point for `NERV` (`1.0.0`). Humans: read `README.md` and `CONTRIBUTING.md`.
+Machine-facing entry point for `NERV` (`1.2.0`). Humans: read `README.md` and `CONTRIBUTING.md`.
 
 ## Layering rules
 
@@ -35,9 +35,9 @@ Machine-facing entry point for `NERV` (`1.0.0`). Humans: read `README.md` and `C
 | Approved node manifests (SHA-256) | `$NERV_HOME/trust.json` (keyed by `body:<profile>:<mode>` for managed nodes, `body:<name>` for external attachments) |
 | Execution history & logs | `$NERV_HOME/memory/sessions/<id>/events.jsonl` (authoritative), `<id>.json`, `$NERV_HOME/projects/` |
 
-## Architecture & safety boundaries (1.0.0)
+## Architecture & safety boundaries (1.2.0)
 
-- **External Agents only:** NERV ships no built-in LLM provider, chat UI, or conversation loop. External Agents connect via `nerv mcp --workspace` (17 workspace orchestration tools) and `nerv mcp --client ID` (plus `--brain ID` for Mode A or `--home ~/.nerv/dev/home` for local dev) to a paired, running Host. Official simulation maps install via `nerv worlds install-pack --all`. Companion swarm orchestrators such as `nerv-harness` live in separate repositories and connect strictly through standard stdio MCP.
+- **External Agents only:** NERV ships no built-in LLM provider, chat UI, or conversation loop. External Agents connect to a paired, running Host across a dual-plane external boundary: the **control plane** via stdio (`nerv mcp --workspace` with 17 workspace orchestration tools; `nerv mcp --client ID` with optional `--brain ID` for Mode A or `--home ~/.nerv/dev/home` for local dev) or authenticated loopback Streamable HTTP (`/api/agent/mcp`, with `resources/subscribe`), and the **high-frequency data plane** via authenticated loopback binary WebSockets (`/api/agent/stream` for sensor streams and `/api/agent/setpoint` for bounded continuous setpoints). Official simulation maps install via `nerv worlds install-pack --all`. Companion swarm orchestrators such as `nerv-harness` live in separate repositories and connect strictly through this authenticated external dual-plane boundary without bypassing Brain Core authority, safety gates, or sensor-only isolation.
 - **Single-home release + out-of-tree dev:** `nerv preview` and `NERV_CHANNEL` are retired. Installed releases run under `NERV_HOME` (default `~/.nerv`) and upgrade via `nerv update`; local source development runs via `python3 -B scripts/dev.py` under `~/.nerv/dev/`.
 - **Resource vs Run lifetime:** Operator-owned `WorldInstance`, `RobotInstance`, `BrainInstance`, and real device attachments outlive `Run` and Agent connections. Opening the console or starting a Run never creates/restarts physics or energizes hardware implicitly.
 - **No ground truth to Agents:** External Agents see sensors only; `/status`, `/operator/geometry`, and chase cameras are for human operators.

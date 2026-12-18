@@ -467,6 +467,20 @@ def run_benchmark(robot: str, steps: int) -> dict:
                     rid = launched["run"]["robot_instance_id"]
                     launch_run_id = launched["run"]["id"]
 
+                    # Wait for cold-launched runtimes exposing stop_evidence (e.g. ROS 2 / G1)
+                    # to confirm an initial quiet window before stopping the standby run.
+                    standby_session = projects.require_session(pid)
+                    standby_client = hub.body_client(standby_session.body)
+                    if standby_client is not None:
+                        settle_deadline = time.monotonic() + 10.0
+                        while time.monotonic() < settle_deadline:
+                            st = standby_client.status()
+                            if isinstance(st, dict):
+                                ev = st.get("stop_evidence")
+                                if ev is None or (isinstance(ev, dict) and ev.get("stop_confirmed") is True):
+                                    break
+                            time.sleep(0.05)
+
                     # Transition cleanly from operator standby run to agent-controlled run.
                     projects.stop_run(pid, launch_run_id)
                     core.reserve(pid, client_id)
