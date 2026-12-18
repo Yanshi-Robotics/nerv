@@ -238,12 +238,161 @@ def test_stale_forged_control_token_and_generation_rejected_on_preempt(tmp_path)
         assert stale_gen.status_code in (401, 403, 409) or stale_gen.json().get("ok") is False
 
 
+def _build_ws_server_fixture(tmp_path, monkeypatch, *, body_health_extra: dict | None = None):
+    from nerv.platform import project_api, server
+
+    hub = Nerv(store=SessionStore(str(tmp_path / "sessions")))
+    hub.schemes = SchemeStore(tmp_path / "schemes")
+    session, _ = hub.store.new("operator", "fixture", "fixture-world", epoch="epoch-1")
+    session.armed = True
+    hub.store.save(session)
+
+    health_payload = {
+        "ok": True,
+        "epoch": "epoch-1",
+        "held": False,
+        "supervision_sensors": ["camera"],
+        **(body_health_extra or {}),
+    }
+    robot = SimpleNamespace(
+        name="fixture",
+        base="http://127.0.0.1:0",
+        capabilities=lambda: Capabilities(
+            "fixture",
+            "3.2",
+            robot_actions=[
+                ToolSpec("read_joints", "Read joints", {"type": "object", "properties": {}, "additionalProperties": False}, "read"),
+                ToolSpec("move", "Move", {"type": "object", "properties": {}, "additionalProperties": False}, "primitive"),
+                ToolSpec("stream_velocity", "Stream velocity", {"type": "object", "properties": {}, "additionalProperties": False}, "primitive"),
+            ],
+            sensors=["camera"],
+            config={"external_supervision": {"validated": True, "timeout_s": 30, "max_observation_age_s": 2}},
+        ),
+        health=lambda: dict(health_payload),
+        status=lambda: {"held": False, "stop_evidence": {"stop_confirmed": True}},
+        release=lambda: {"ok": True, "held": False},
+        perceive=lambda: Observation({"frame_seq": 1}, [{"name": "camera", "png": PNG_1X1}]),
+        invoke=Mock(return_value=ActionResult(True, "Completed")),
+        post=Mock(return_value={"ok": True, "running": False}),
+        stream_jpeg=lambda: b"\xff\xd8\xff\xe0PREVIEW\xff\xd9",
+    )
+    monkeypatch.setattr(hub, "body_client", lambda _rid: robot)
+    monkeypatch.setattr(hub, "world_client", lambda *_args: None)
+    monkeypatch.setattr(hub, "_control_error", lambda _sid: None)
+    monkeypatch.setattr(hub, "claim_robot", Mock(return_value="tok-live"))
+    monkeypatch.setattr(hub, "stop_robot", Mock(return_value={"ok": True, "stop_confirmed": True, "held": True}))
+    monkeypatch.setattr(hub, "arm", lambda _sid, armed: {"ok": True, "armed": armed})
+    monkeypatch.setattr(hub, "new_role_model", Mock(side_effect=AssertionError("No model allowed")))
+
+    monkeypatch.setattr(server, "nerv", hub)
+    projects, core = project_api.services(hub)
+    scheme = hub.schemes.save(
+        {
+            "name": "External VLM",
+            "robot": "fixture",
+            "mode": "sim",
+            "template": "external_vlm",
+            "actions": ["move", "stream_velocity"],
+        }
+    )
+    project = projects.create(
+        {
+            "name": "WS Safety Fixture",
+            "mode": "sim",
+            "robot": "fixture",
+            "world": "fixture-world",
+            "execution": "external_vlm",
+            "scheme": scheme.id,
+        }
+    )
+    pid = project["id"]
+    paired = core.create("WS Agent", [pid], ["observe", "control"])
+    token = paired["token"]
+    client_id = paired["connection"]["id"]
+    hub.tasks.select_scheme(session.id, scheme.id)
+    core.reserve(pid, client_id)
+    projects.worlds.save(
+        {
+            "world_instance_id": "w_fixture",
+            "world": "fixture-world",
+            "status": "ready",
+            "generation": 1,
+            "health": {"state": "ready"},
+            "roster": [],
+        }
+    )
+    resource = core.resources.for_project(pid)
+    core.resources.save(dict(resource, world_instance_id="w_fixture", allow_control=True, status="ready"))
+    run = projects.active_run(pid)
+    run["session_id"] = session.id
+    run["world_instance_id"] = "w_fixture"
+    run["status"] = "running"
+    projects.store.save_run(pid, run)
+    monkeypatch.setattr(projects, "require_session", lambda _pid: hub.store.get(session.id))
+    obs = core.invoke(token, "observe", {"project_id": pid})
+    acq = core.invoke(token, "control_acquire", {"project_id": pid, "receipt_id": obs["receipt_id"]})
+    assert acq["ok"] is True
+    return server, project_api, hub, pid, token
+
+
 @pytest.mark.xfail(strict=True, reason="Phase 1 Data Plane: WS /api/agent/setpoint not yet implemented")
 def test_ws_setpoint_rejects_forged_token_and_stale_generation(tmp_path, monkeypatch):
+    from starlette.websockets import WebSocketDisconnect
+
     from nerv.platform import server
 
     routes = {getattr(r, "path", "") for r in server.app.routes}
     assert any("setpoint" in p for p in routes), "WS /api/agent/setpoint/{project_id} route missing"
+
+    _srv, project_api, hub, pid, token = _build_ws_server_fixture(tmp_path, monkeypatch)
+    try:
+        with TestClient(server.app) as client:
+            rejected_forged = False
+            try:
+                with client.websocket_connect(
+                    f"/api/agent/setpoint/{pid}",
+                    headers={"Authorization": "Bearer forged-token"},
+                ) as ws:
+                    ws.send_json(
+                        {
+                            "control_generation": 1,
+                            "execution_id": "exec-1",
+                            "seq": 1,
+                            "ttl_ms": 200,
+                            "latest_frame_seq": 1,
+                            "target": {"vx": 0.1},
+                        }
+                    )
+                    msg = ws.receive_json()
+                    rejected_forged = msg.get("ok") is False
+            except WebSocketDisconnect:
+                rejected_forged = True
+            assert rejected_forged, "Forged token must be rejected on WS /api/agent/setpoint"
+
+            rejected_stale = False
+            try:
+                with client.websocket_connect(
+                    f"/api/agent/setpoint/{pid}",
+                    headers={"Authorization": f"Bearer {token}"},
+                ) as ws:
+                    ws.send_json(
+                        {
+                            "control_generation": 0,
+                            "execution_id": "exec-1",
+                            "seq": 1,
+                            "ttl_ms": 200,
+                            "latest_frame_seq": 1,
+                            "target": {"vx": 0.1},
+                        }
+                    )
+                    msg = ws.receive_json()
+                    rejected_stale = msg.get("ok") is False
+            except WebSocketDisconnect:
+                rejected_stale = True
+            assert rejected_stale, "Stale control_generation must be rejected on WS /api/agent/setpoint"
+    finally:
+        project_api.shutdown(hub)
+        hub.shutdown()
 
 
 # ---------------------------------------------------------------------------
@@ -376,11 +525,36 @@ def test_builtin_stream_jpeg_200_frames_causes_zero_frame_evictions():
 
 
 @pytest.mark.xfail(strict=True, reason="Phase 1 Data Plane: WS /api/agent/stream B5 fallback not yet implemented")
-def test_ws_agent_stream_b5_safe_fallback_no_sensor_jpeg_on_builtin():
+def test_ws_agent_stream_b5_safe_fallback_no_sensor_jpeg_on_builtin(tmp_path, monkeypatch):
     from nerv.platform import server
+
+    sensor_jpeg_calls: list[str] = []
+    orig_sensor_jpeg = BuiltinRuntime.sensor_jpeg
+
+    def _spy_sensor_jpeg(self, sensor_id: str):
+        sensor_jpeg_calls.append(sensor_id)
+        return orig_sensor_jpeg(self, sensor_id)
+
+    monkeypatch.setattr(BuiltinRuntime, "sensor_jpeg", _spy_sensor_jpeg)
 
     routes = {getattr(r, "path", "") for r in server.app.routes}
     assert any("stream" in p and "agent" in p for p in routes), "WS /api/agent/stream/{project_id} route missing"
+
+    _srv, project_api, hub, pid, token = _build_ws_server_fixture(tmp_path, monkeypatch, body_health_extra={})
+    try:
+        with TestClient(server.app) as client:
+            with client.websocket_connect(
+                f"/api/agent/stream/{pid}",
+                headers={"Authorization": f"Bearer {token}"},
+            ) as ws:
+                frame = ws.receive()
+                payload = frame.get("bytes") or frame.get("text")
+                assert payload, "WS /api/agent/stream/{project_id} must emit preview frame"
+    finally:
+        project_api.shutdown(hub)
+        hub.shutdown()
+
+    assert len(sensor_jpeg_calls) == 0, "WS /api/agent/stream must not call BuiltinRuntime.sensor_jpeg()"
 
 
 # ---------------------------------------------------------------------------
@@ -426,7 +600,27 @@ def test_tool_read_permits_read_when_disarmed_and_refuses_mutating_kinds(realtim
 # ---------------------------------------------------------------------------
 @pytest.mark.xfail(strict=True, reason="Phase 1/2A Protocol 3.2: POST /executions/setpoint & deadman watchdog not yet implemented")
 def test_continuous_setpoint_deadman_ttl_triggers_stop_within_one_cycle():
-    running_state = {"running": False, "stop_confirmed": False}
+    running_state = {"running": False, "stop_confirmed": False, "stop_reason": None}
+
+    def _trigger_stop(reason: str = "deadman"):
+        running_state["running"] = False
+        running_state["stop_confirmed"] = True
+        running_state["stop_reason"] = reason
+        return {
+            "ok": True,
+            "held": True,
+            "stop_confirmed": True,
+            "stop_state": "stopped",
+        }
+
+    def _hold(reason: str = "operator"):
+        impl.held = True
+        return _trigger_stop(reason)
+
+    def _release():
+        impl.held = False
+        return {"ok": True, "held": False}
+
     impl = SimpleNamespace(
         name="fixture-body",
         family="mobile_base",
@@ -435,13 +629,14 @@ def test_continuous_setpoint_deadman_ttl_triggers_stop_within_one_cycle():
         actions=lambda: [{"name": "stream_velocity", "kind": "primitive", "description": "s", "parameters": {}}],
         observe=lambda: ({}, []),
         invoke=lambda name, **kw: {"ok": True},
-        status=lambda: {"held": False, "stop_evidence": {"stop_confirmed": running_state["stop_confirmed"]}},
+        status=lambda: {"held": impl.held, "stop_evidence": {"stop_confirmed": running_state["stop_confirmed"]}},
         stream_jpeg=lambda: None,
         sensor_names=lambda: [],
         config_options=lambda: [],
         set_option=lambda k, v: {"ok": True},
-        hold=lambda reason="operator": {"ok": True, "held": True},
-        release=lambda: {"ok": True, "held": False},
+        hold=_hold,
+        cancel_current=lambda reason="cancelled": _trigger_stop(reason),
+        release=_release,
         execution_status=lambda: {"running": running_state["running"]},
         close=lambda: None,
     )

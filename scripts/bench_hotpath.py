@@ -153,7 +153,7 @@ def _robot_profile_config(robot: str) -> dict:
             "actions": ["drive_velocity", "move_relative", "stop_base"],
             "step_action": lambda _i: (
                 "drive_velocity",
-                {"vx": 0.08, "vy": 0.0, "wz": 0.0, "duration_s": 0.2},
+                {"vx_m_s": 0.08, "vy_m_s": 0.0, "wz_rad_s": 0.0, "duration_s": 0.2},
             ),
         }
     if robot == "humanoid-unitree-g1":
@@ -163,7 +163,7 @@ def _robot_profile_config(robot: str) -> dict:
             "execution": "external_skills",
             "template": "external_skills",
             "actions": ["turn_left", "turn_right", "move_forward"],
-            "step_action": lambda _i: ("turn_left", {"angle_deg": 15.0}),
+            "step_action": lambda _i: ("turn_left", {"degrees": 15.0}),
         }
     raise ValueError(f"Unsupported robot for benchmark: {robot}")
 
@@ -422,8 +422,9 @@ def run_benchmark(robot: str, steps: int) -> dict:
             from nerv.platform.session import SessionStore
 
             if robot == "humanoid-unitree-g1" and g1_policy_src:
-                from nerv.motion_policies import import_policy
-                import_policy(home_dir, "g1-29dof-turn", g1_policy_src)
+                from nerv.motion_policies import check, import_policy
+                policy_rec = import_policy(home_dir, "g1-29dof-turn", g1_policy_src)
+                check(home_dir, policy_rec["id"])
 
             hub = Nerv(store=SessionStore(str(sessions_dir)))
             hub.schemes = SchemeStore(home_dir / "schemes")
@@ -526,6 +527,8 @@ def run_benchmark(robot: str, steps: int) -> dict:
                     action_steps: list[dict] = []
                     step_totals_ms: list[float] = []
                     png_sample_bytes = 0
+                    mcp_image_bytes = 0
+                    mcp_image_mime = ""
 
                     loop_t0 = time.perf_counter()
                     for i in range(steps):
@@ -539,7 +542,9 @@ def run_benchmark(robot: str, steps: int) -> dict:
                         b64_chars = sum(len(im.get("data") or "") for im in img_list)
                         if i == 0 and img_list:
                             import base64
-                            png_sample_bytes = len(base64.b64decode(img_list[0]["data"]))
+                            mcp_image_bytes = len(base64.b64decode(img_list[0]["data"]))
+                            mcp_image_mime = str(img_list[0].get("mimeType") or "")
+                            png_sample_bytes = mcp_image_bytes if mcp_image_mime in ("", "image/png") else 0
                         obs_host_overhead_ms = max(
                             0.0,
                             observe_ms - float(obs_snap["perceive_rpc_ms"]) - float(obs_snap["health_rpc_ms"]),
@@ -648,6 +653,11 @@ def run_benchmark(robot: str, steps: int) -> dict:
                         "effective_hz": round(steps / total_wall_s, 4) if total_wall_s > 0 else 0.0,
                         "payload": {
                             "raw_world_jpeg_bytes": raw_jpeg_bytes,
+                            "mcp_image_bytes": mcp_image_bytes,
+                            "mcp_image_mime": mcp_image_mime or None,
+                            "image_vs_jpeg_ratio": (
+                                round(mcp_image_bytes / raw_jpeg_bytes, 2) if raw_jpeg_bytes > 0 else None
+                            ),
                             "mcp_png_bytes": png_sample_bytes,
                             "png_vs_jpeg_ratio": (
                                 round(png_sample_bytes / raw_jpeg_bytes, 2) if raw_jpeg_bytes > 0 else None
