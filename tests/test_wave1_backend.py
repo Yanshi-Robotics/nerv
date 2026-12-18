@@ -222,7 +222,14 @@ def test_robot_actions_precedence_and_default_scheme_inference(tmp_path, monkeyp
     ]
 
     so_real = resolve_robot_actions(hub, "arm-lerobot-so101", "real")
-    assert [a["name"] for a in so_real["actions"]] == ["move_joints", "nudge_joints", "set_gripper", "snack_into_box"]
+    assert [a["name"] for a in so_real["actions"]] == [
+        "move_joints",
+        "nudge_joints",
+        "set_gripper",
+        "move_pose",
+        "move_delta",
+        "snack_into_box",
+    ]
 
     g1_sim = resolve_robot_actions(hub, "humanoid-unitree-g1", "sim")
     assert [a["name"] for a in g1_sim["actions"]] == ["move_forward", "turn_left", "turn_right"]

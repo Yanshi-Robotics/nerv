@@ -281,7 +281,11 @@ def _manage(operation, payload, home):
         require_bound_runtime(profile, manifest)
         if policy_id in profile.get("skills", {}) or record.exists():
             raise ValueError("policy ID already exists; import a new version with a new ID")
-        if policy_id in {"read_state", "move_joints", "nudge_joints", "set_gripper", "wait_execution", "cancel_execution", "execution_status"}:
+        if policy_id in {
+            "read_state", "move_joints", "nudge_joints", "set_gripper",
+            "move_pose", "move_delta", "deproject_pixel", "fk_reachability_mask",
+            "wait_execution", "cancel_execution", "execution_status",
+        }:
             raise ValueError("policy ID is reserved by device controls")
         _write(record, manifest)
         profile.setdefault("skills", {})[policy_id] = {"artifact": policy_id, "manifest": str(record), "modes": ["real"],

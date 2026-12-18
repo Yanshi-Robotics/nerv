@@ -99,7 +99,7 @@ def test_offline_action_catalog_matches_runtime(home):
     settings = {'min_duration_s': .3, 'max_duration_s': 10}
     assert LeRobotRuntime._primitive_actions(SimpleNamespace(settings=settings)) == primitive_actions(settings)
     options = manage('scheme_options', {}, str(home))
-    assert {a['name'] for a in options['actions']} == {'move_joints', 'nudge_joints', 'set_gripper'}
+    assert {a['name'] for a in options['actions']} == {'move_joints', 'nudge_joints', 'set_gripper', 'move_pose', 'move_delta'}
     assert not (home / 'devices/standard.json').exists()
 
 
