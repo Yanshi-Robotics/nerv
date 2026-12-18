@@ -15,6 +15,7 @@ def _prepare_linux_egl() -> None:
     if sys.platform.startswith("linux"):
         os.environ.setdefault("MUJOCO_GL", "egl")
         os.environ["LIBGL_ALWAYS_SOFTWARE"] = "1"
+        os.environ.pop("MUJOCO_EGL_DEVICE_ID", None)
         from nerv.world.rendering import configure_software_egl
         configure_software_egl()
 

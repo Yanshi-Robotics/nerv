@@ -7,7 +7,8 @@ from nerv.world.mujoco_node import robot_root
 
 
 @pytest.fixture
-def world(tmp_path):
+def world(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     arena = tmp_path / 'arena.xml'
     arena.write_text('''<mujoco><option gravity="0 0 0"/><worldbody>
       <geom type="plane" size="10 10 .1"/>

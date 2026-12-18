@@ -37,13 +37,13 @@ def _free_port() -> int:
 
 
 @pytest.fixture(scope="module")
-def world():
+def world(tmp_path_factory):
     http_port, bus_port = _free_port(), _free_port()
     env = dict(os.environ, PYTHONPATH=os.path.join(REPO, "src") + os.pathsep + os.environ.get("PYTHONPATH", ""))
     env.setdefault("MUJOCO_GL", "egl")
     proc = subprocess.Popen([sys.executable, "-m", "nerv.world", "--arena", ARENA,
                              "--http-port", str(http_port), "--bus-port", str(bus_port)],
-                            env=env, cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                            env=env, cwd=str(tmp_path_factory.mktemp("world_bus")), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     base = f"http://127.0.0.1:{http_port}"
     t0 = time.time()
     ok = False

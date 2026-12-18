@@ -1,4 +1,6 @@
+import os
 import socket
+import sys
 import threading
 import time
 
@@ -30,8 +32,19 @@ def serve(app, port: int):
     raise RuntimeError("server did not come up")
 
 
+_EGL_ENV_KEYS = (
+    "MUJOCO_GL",
+    "MUJOCO_EGL_DEVICE_ID",
+    "LIBGL_ALWAYS_SOFTWARE",
+    "NERV_RENDER_MODE",
+)
+
+
 @pytest.fixture(autouse=True)
 def _isolated_data(tmp_path, tmp_path_factory, monkeypatch):
+    saved_egl = {key: os.environ.get(key) for key in _EGL_ENV_KEYS}
+    rendering_mod = sys.modules.get("nerv.world.rendering")
+    saved_backend = rendering_mod._ACTIVE_BACKEND if rendering_mod is not None else None
     monkeypatch.delenv("NERV_STORAGE_HOME", raising=False)
     monkeypatch.setenv("NERV_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("NERV_TRUST_ALL", "1")
@@ -47,4 +60,14 @@ def _isolated_data(tmp_path, tmp_path_factory, monkeypatch):
     monkeypatch.setattr(paths, "CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.setattr(paths, "LOGS_DIR", str(tmp_path / "logs"))
     monkeypatch.setattr(log, "_DIR", str(tmp_path / "logs" / "sessions"))
-    yield
+    try:
+        yield
+    finally:
+        for key, value in saved_egl.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+        mod = sys.modules.get("nerv.world.rendering")
+        if mod is not None:
+            mod._ACTIVE_BACKEND = saved_backend if saved_backend is not None else "uninitialized"

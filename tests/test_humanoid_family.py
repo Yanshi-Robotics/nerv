@@ -89,7 +89,7 @@ def humanoid(tmp_path_factory):
     env.setdefault("MUJOCO_GL", "egl")
     proc = subprocess.Popen([sys.executable, "-m", "nerv.world", "--world", WORLD, "--body", BODY,
                              "--http-port", str(http_port), "--bus-port", str(bus_port)],
-                            env=env, cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                            env=env, cwd=str(tmp_path_factory.mktemp("humanoid_world")), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     base = f"http://127.0.0.1:{http_port}"
     t0, ok = time.time(), False
     while time.time() - t0 < HEALTH_WAIT_S:

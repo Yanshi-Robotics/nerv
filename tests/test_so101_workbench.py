@@ -268,12 +268,13 @@ def test_world_motor_dispatch_and_reset_use_named_start_pose(preset, tmp_path):
 @pytest.mark.skipif(
     os.environ.get("MUJOCO_GL") == "disable", reason="rendering disabled explicitly"
 )
-def test_workbench_camera_http_endpoints(tmp_path):
+def test_workbench_camera_http_endpoints(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     from nerv.world.mujoco_node import WorldSim, build_app
     import io
     from PIL import Image
 
+    monkeypatch.chdir(tmp_path)
     model, data, meta = load("sort-snacks", tmp_path)
     sim = WorldSim(
         str(tmp_path / "sort-snacks.xml"),
