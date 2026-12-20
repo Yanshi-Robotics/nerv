@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 import threading
 import time
+from typing import Mapping, Sequence
 
 from .kinematics import wrap_angle
 
@@ -25,14 +26,17 @@ class QuietBaseWindow:
         duration_s: float = 0.20,
         max_age_s: float = 1.0,
         vertical_limit_m_s: float | None = None,
+        max_sample_gap_s: float | None = None,
     ) -> None:
         v_lim = linear_limit_m_s if vertical_limit_m_s is None else vertical_limit_m_s
+        gap_lim = duration_s if max_sample_gap_s is None else max_sample_gap_s
         for name, val in (
             ("linear_limit_m_s", linear_limit_m_s),
             ("vertical_limit_m_s", v_lim),
             ("angular_limit_rad_s", angular_limit_rad_s),
             ("duration_s", duration_s),
             ("max_age_s", max_age_s),
+            ("max_sample_gap_s", gap_lim),
         ):
             if type(val) not in (int, float) or not math.isfinite(val) or val <= 0:
                 raise ValueError(f"QuietBaseWindow requires a finite positive {name}")
@@ -41,7 +45,7 @@ class QuietBaseWindow:
         self.angular_limit_rad_s = float(angular_limit_rad_s)
         self.duration_s = float(duration_s)
         self.max_age_s = float(max_age_s)
-        self.max_sample_gap_s = float(duration_s)
+        self.max_sample_gap_s = float(gap_lim)
 
         self._lock = threading.RLock()
         self._previous_stamp: float | None = None
@@ -236,4 +240,181 @@ class QuietBaseWindow:
             }
             if self._last_vertical is not None:
                 out["measured_vertical_speed_m_s"] = round(self._last_vertical, 4) if fresh else None
+            return out
+
+
+class QuietArmWindow:
+    """Continuous measured-position quiet window for manipulator arms omitting /joint_states velocities."""
+
+    def __init__(
+        self,
+        joint_names: Sequence[str],
+        *,
+        vel_limit_rad_s: float = 0.10,
+        duration_s: float = 0.20,
+        max_age_s: float = 2.0,
+        max_sample_gap_s: float | None = None,
+    ) -> None:
+        names = tuple(str(j) for j in joint_names)
+        if not names:
+            raise ValueError("QuietArmWindow requires at least one joint name")
+        gap_lim = duration_s if max_sample_gap_s is None else max_sample_gap_s
+        for name, val in (
+            ("vel_limit_rad_s", vel_limit_rad_s),
+            ("duration_s", duration_s),
+            ("max_age_s", max_age_s),
+            ("max_sample_gap_s", gap_lim),
+        ):
+            if type(val) not in (int, float) or not math.isfinite(val) or val <= 0:
+                raise ValueError(f"QuietArmWindow requires a finite positive {name}")
+        self.joint_names = names
+        self.vel_limit_rad_s = float(vel_limit_rad_s)
+        self.duration_s = float(duration_s)
+        self.max_age_s = float(max_age_s)
+        self.max_sample_gap_s = float(gap_lim)
+
+        self._lock = threading.RLock()
+        self._previous_stamp: float | None = None
+        self._previous_pos: dict[str, float] | None = None
+        self._since: float | None = None
+        self._updated_mono: float = 0.0
+        self._confirmed: bool = False
+        self._revision: int = 0
+        self._last_vel: float | None = None
+
+    def invalidate(self) -> None:
+        with self._lock:
+            self._previous_stamp = None
+            self._previous_pos = None
+            self._since = None
+            self._updated_mono = 0.0
+            self._confirmed = False
+            self._last_vel = None
+            self._revision += 1
+
+    def mark_motion_dispatched(self) -> None:
+        """Revoke any prior quiet confirmation once an arm motion or hold command is sent."""
+        with self._lock:
+            if self._confirmed:
+                self._revision += 1
+            self._previous_stamp = None
+            self._previous_pos = None
+            self._since = None
+            self._updated_mono = 0.0
+            self._confirmed = False
+            self._last_vel = None
+
+    def update(
+        self,
+        stamp_s: float,
+        pos_map: Mapping[str, float],
+        *,
+        wall_mono: float | None = None,
+    ) -> dict:
+        now_mono = time.monotonic() if wall_mono is None else float(wall_mono)
+        with self._lock:
+            cur: dict[str, float] = {}
+            valid = True
+            try:
+                t = float(stamp_s)
+                if type(stamp_s) is bool or not math.isfinite(t) or not math.isfinite(now_mono):
+                    valid = False
+                if valid:
+                    for jn in self.joint_names:
+                        raw = pos_map.get(jn)
+                        if raw is None or type(raw) is bool:
+                            valid = False
+                            break
+                        val = float(raw)
+                        if not math.isfinite(val):
+                            valid = False
+                            break
+                        cur[jn] = val
+            except (TypeError, ValueError):
+                valid = False
+
+            if not valid:
+                if self._confirmed:
+                    self._revision += 1
+                self._previous_stamp = None
+                self._previous_pos = None
+                self._since = None
+                self._confirmed = False
+                self._last_vel = None
+                return self.snapshot(now_mono=now_mono)
+
+            if self._previous_stamp is not None and self._previous_pos is not None:
+                dt = t - self._previous_stamp
+                if dt == 0.0:
+                    pos_changed = any(cur[jn] != self._previous_pos[jn] for jn in self.joint_names)
+                    if pos_changed:
+                        if self._confirmed:
+                            self._revision += 1
+                        self._confirmed = False
+                        self._since = None
+                        self._last_vel = None
+                    self._previous_pos = cur
+                    self._updated_mono = now_mono
+                    return self.snapshot(now_mono=now_mono)
+
+                if dt < 0.0 or dt > self.max_sample_gap_s:
+                    if self._confirmed:
+                        self._revision += 1
+                    self._confirmed = False
+                    self._since = None
+                    self._last_vel = None
+                    self._previous_stamp = t
+                    self._previous_pos = cur
+                    self._updated_mono = now_mono
+                    return self.snapshot(now_mono=now_mono)
+
+                max_vel = max(abs(cur[jn] - self._previous_pos[jn]) / dt for jn in self.joint_names)
+                self._last_vel = max_vel
+                below = max_vel <= self.vel_limit_rad_s
+                if below:
+                    if self._since is None:
+                        self._since = self._previous_stamp
+                else:
+                    self._since = None
+                confirmed = bool(
+                    below and self._since is not None and (t - self._since) >= self.duration_s
+                )
+                if confirmed != self._confirmed:
+                    self._revision += 1
+                self._confirmed = confirmed
+                self._previous_stamp = t
+                self._previous_pos = cur
+                self._updated_mono = now_mono
+                return self.snapshot(now_mono=now_mono)
+
+            if self._confirmed:
+                self._revision += 1
+            self._previous_stamp = t
+            self._previous_pos = cur
+            self._since = None
+            self._confirmed = False
+            self._last_vel = None
+            self._updated_mono = now_mono
+            return self.snapshot(now_mono=now_mono)
+
+    def snapshot(self, *, now_mono: float | None = None) -> dict:
+        now = time.monotonic() if now_mono is None else float(now_mono)
+        with self._lock:
+            fresh = self._updated_mono > 0.0 and (0.0 <= now - self._updated_mono <= self.max_age_s)
+            confirmed = bool(self._confirmed and fresh)
+            stable = (
+                max(0.0, self._previous_stamp - self._since)
+                if (self._previous_stamp is not None and self._since is not None and fresh)
+                else 0.0
+            )
+            out: dict[str, object] = {
+                "stop_confirmed": confirmed,
+                "stop_state": "stopped" if confirmed else "stop_unconfirmed",
+                "stop_evidence_revision": self._revision,
+                "basis": "measured_joint_position_window",
+                "observed_stamp_s": self._previous_stamp if fresh else None,
+                "stable_seconds": round(stable, 4),
+            }
+            if fresh and self._last_vel is not None:
+                out["max_inferred_joint_vel_rad_s"] = round(self._last_vel, 5)
             return out

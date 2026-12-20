@@ -29,6 +29,30 @@ actions:
     kind: primitive
     modes: [sim, real]
     description: Open or close the gripper between 0 (closed) and 100 (open).
+  - name: move_pose
+    kind: primitive
+    modes: [sim, real]
+    description: Move the end-effector to a base-frame target pose solved via DLS IK.
+  - name: move_delta
+    kind: primitive
+    modes: [sim, real]
+    description: Move the end-effector by a base-frame relative displacement solved via DLS IK.
+  - name: stream_joints
+    kind: primitive
+    modes: [sim]
+    description: Stream continuous slew-limited joint setpoints with deadman watchdog.
+  - name: stream_pose
+    kind: primitive
+    modes: [sim]
+    description: Stream continuous base-frame Cartesian pose or delta setpoints with deadman watchdog.
+  - name: deproject_pixel
+    kind: read
+    modes: [sim, real]
+    description: Deproject an image pixel (u, v) using live metric 32FC1 depth into robot base frame coordinates.
+  - name: fk_reachability_mask
+    kind: read
+    modes: [sim, real]
+    description: Compute base-frame workspace envelope and camera-plane reachability mask.
   - name: snack_into_box
     kind: skill
     modes: [real]

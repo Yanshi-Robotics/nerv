@@ -66,6 +66,13 @@ def _all_keys_recursive(obj: Any) -> set[str]:
     return found
 
 
+def _isolated_domain_id(offset: int, fallback: int) -> int:
+    raw = os.environ.get("ROS_DOMAIN_ID", "").strip()
+    if raw.isdigit():
+        return (int(raw) * 16 + offset) % 101
+    return fallback
+
+
 def _free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -549,7 +556,7 @@ def test_rviz_config_bringup_cli_and_driver_purity():
 @pytest.mark.skipif(not HAS_RCLPY, reason="ROS 2 Jazzy rclpy not on PYTHONPATH")
 def test_live_bringup_sim_tf_tree_zero_rsp_warnings_and_clean_shutdown(monkeypatch):
     """Launch real lekiwi_city_bringup.py --mode sim, verify full TF tree, 0 RSP warnings, and 0 orphans."""
-    domain_id = 96
+    domain_id = _isolated_domain_id(6, 96)
     monkeypatch.setenv("ROS_DOMAIN_ID", str(domain_id))
     monkeypatch.setenv("MUJOCO_GL", "egl")
     monkeypatch.setenv("LIBGL_ALWAYS_SOFTWARE", "1")
@@ -738,9 +745,15 @@ def test_live_bringup_sim_tf_tree_zero_rsp_warnings_and_clean_shutdown(monkeypat
 
 
 @pytest.mark.skipif(not HAS_RCLPY, reason="ROS 2 Jazzy rclpy not on PYTHONPATH")
-def test_live_closed_loop_autonomous_driving_scenarios_a_and_b_with_evidence(monkeypatch):
+def test_live_closed_loop_autonomous_driving_scenarios_a_and_b_with_evidence(monkeypatch, tmp_path):
     """Run live pure-ROS-2 Scenario A (Straight + Bypass) & Scenario B (Right-Turn + Parking) + 4:3 evidence."""
-    monkeypatch.setenv("ROS_DOMAIN_ID", "97")
+    if os.environ.get("NERV_WRITE_EVIDENCE") != "1":
+        monkeypatch.setattr(
+            sys.modules[__name__],
+            "EVIDENCE_PNG_PATH",
+            tmp_path / "wave3_autonomous_driving_evidence.png",
+        )
+    monkeypatch.setenv("ROS_DOMAIN_ID", str(_isolated_domain_id(7, 97)))
     monkeypatch.setenv("MUJOCO_GL", "egl")
     monkeypatch.setenv("LIBGL_ALWAYS_SOFTWARE", "1")
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "-1")
@@ -946,7 +959,7 @@ def test_live_closed_loop_autonomous_driving_scenarios_a_and_b_with_evidence(mon
 @pytest.mark.skipif(not HAS_RCLPY, reason="ROS 2 Jazzy rclpy not on PYTHONPATH")
 def test_live_mode_real_switch_without_simulator_loopback_ros2(monkeypatch):
     """Prove mode=real (bringup + Ros2Runtime) switches cleanly to external ROS 2 graph with NO simulator."""
-    domain_id = 98
+    domain_id = _isolated_domain_id(8, 98)
     monkeypatch.setenv("ROS_DOMAIN_ID", str(domain_id))
 
     # 1. Confirm body.yaml preserves real hardware safety gate (verified: false, use_sim_time: false).
@@ -1250,7 +1263,7 @@ def test_live_nerv_host_brain_core_mcp_protocol_city_sandbox_e2e(tmp_path, monke
     from nerv.platform.registry import Registry
     from nerv.platform.session import SessionStore
 
-    domain_id = 99
+    domain_id = _isolated_domain_id(9, 99)
     nerv_home = tmp_path / "nerv_home"
     nerv_home.mkdir(parents=True)
 
@@ -1268,9 +1281,9 @@ def test_live_nerv_host_brain_core_mcp_protocol_city_sandbox_e2e(tmp_path, monke
 
     # Temporary dist-info + nerv-world-ros2 executable shim (no mutations to checkout or managed venv).
     meta_dir = tmp_path / "site_meta"
-    dist_info = meta_dir / "nerv_runtime_ros2-0.9.5.dist-info"
+    dist_info = meta_dir / "nerv_runtime_ros2-1.2.1.dist-info"
     dist_info.mkdir(parents=True)
-    (dist_info / "METADATA").write_text("Metadata-Version: 2.1\nName: nerv-runtime-ros2\nVersion: 0.9.5\n")
+    (dist_info / "METADATA").write_text("Metadata-Version: 2.1\nName: nerv-runtime-ros2\nVersion: 1.2.1\n")
     (dist_info / "entry_points.txt").write_text("[nerv.runtime_providers]\nros2 = nerv_runtime_ros2:Ros2Provider\n")
 
     bin_dir = tmp_path / "bin"
@@ -1288,6 +1301,7 @@ def test_live_nerv_host_brain_core_mcp_protocol_city_sandbox_e2e(tmp_path, monke
             str(REPO_ROOT / "src"),
             str(REPO_ROOT / "packages" / "nerv-runtime-sdk" / "src"),
             str(REPO_ROOT / "packages" / "nerv-runtime-ros2" / "src"),
+            str(REPO_ROOT / "packages" / "nerv-bridge-mujoco-ros2" / "src"),
         ]
     )
     monkeypatch.setenv("PYTHONPATH", py_path)
@@ -1376,7 +1390,7 @@ def test_live_nerv_host_brain_core_mcp_protocol_city_sandbox_e2e(tmp_path, monke
         mcp_prog = (
             "import asyncio; "
             "from nerv.platform import mcp_host; "
-            f"asyncio.run(mcp_host.serve('stable', {cid!r}, {binding['brain_instance_id']!r}))"
+            f"asyncio.run(mcp_host.serve({cid!r}, {binding['brain_instance_id']!r}))"
         )
         params = StdioServerParameters(command=sys.executable, args=["-c", mcp_prog], env=mcp_env)
 
@@ -1522,8 +1536,11 @@ def test_live_bringup_full_variant_combined_with_driver_and_crash_cleanup(monkey
     from sensor_msgs.msg import Image as RosImage
     from tf2_msgs.msg import TFMessage
 
+    # Derive both isolated domains from caller ROS_DOMAIN_ID before monkeypatch mutates env.
+    dom_full = _isolated_domain_id(10, 94)
+    dom_drv = _isolated_domain_id(11, 95)
+
     # Part A: --variant full live TF tree (arm + wrist_camera_optical_frame) + dual cameras + SIGINT.
-    dom_full = 94
     monkeypatch.setenv("ROS_DOMAIN_ID", str(dom_full))
     env_full = bringup.build_ros2_env(domain_id=dom_full)
     env_full.update(MUJOCO_GL="egl", LIBGL_ALWAYS_SOFTWARE="1", CUDA_VISIBLE_DEVICES="-1")
@@ -1671,9 +1688,13 @@ def test_live_bringup_full_variant_combined_with_driver_and_crash_cleanup(monkey
             os.kill(pid, 0)
 
     # Part B: Combined --with-driver CLI run + critical-child crash teardown (0 orphans).
-    dom_drv = 95
     env_drv = dict(os.environ)
-    env_drv.update(MUJOCO_GL="egl", LIBGL_ALWAYS_SOFTWARE="1", CUDA_VISIBLE_DEVICES="-1")
+    env_drv.update(
+        ROS_DOMAIN_ID=str(dom_drv),
+        MUJOCO_GL="egl",
+        LIBGL_ALWAYS_SOFTWARE="1",
+        CUDA_VISIBLE_DEVICES="-1",
+    )
     proc_drv = subprocess.Popen(
         [
             sys.executable,
@@ -1745,7 +1766,7 @@ def test_live_bringup_full_variant_combined_with_driver_and_crash_cleanup(monkey
 @pytest.mark.skipif(not HAS_RCLPY, reason="ROS 2 Jazzy rclpy not on PYTHONPATH")
 def test_live_continuous_multilap_and_perturbed_noisy_driving(monkeypatch):
     """Verify --continuous Lap 1 -> Lap 2 live sign switch AND perturbed start + noisy LiDAR (0 contacts)."""
-    monkeypatch.setenv("ROS_DOMAIN_ID", "93")
+    monkeypatch.setenv("ROS_DOMAIN_ID", str(_isolated_domain_id(12, 93)))
     monkeypatch.setenv("MUJOCO_GL", "egl")
     monkeypatch.setenv("LIBGL_ALWAYS_SOFTWARE", "1")
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "-1")

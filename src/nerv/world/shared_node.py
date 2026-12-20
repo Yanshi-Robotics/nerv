@@ -10,6 +10,7 @@ import threading
 import time
 
 from .composition import SharedWorld
+from .depth_service import attach_depth_routes
 from .mujoco_node import build_app, make_bus_handler
 from .bus_server import BusServer
 from .rendering import active_gl_backend
@@ -51,6 +52,7 @@ def prepare_rendering(owner):
 
 def robot_app(view, owner=None, rid=None, op_render=None):
     sub = build_app(view, _cors_origins())
+    attach_depth_routes(sub, view)
     if owner is not None and rid is not None:
         attach_operator_viewport(sub, owner, rid, render_service=op_render)
     return sub

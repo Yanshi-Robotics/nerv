@@ -193,14 +193,18 @@ class Launcher:
                 "CUDA_VISIBLE_DEVICES", "MUJOCO_GL", "DISPLAY", "XAUTHORITY", "PYTHONDONTWRITEBYTECODE",
                 "LIBGL_ALWAYS_SOFTWARE", "__EGL_VENDOR_LIBRARY_FILENAMES", "MUJOCO_EGL_DEVICE_ID", "EGL_PLATFORM")
         env = {k: v for k, v in os.environ.items() if k in safe or k.startswith("LC_")}
+        if os.path.abspath(lease_py) == os.path.abspath(sys.executable) and os.environ.get("PYTHONPATH"):
+            py_parts = [
+                str(Path(entry).resolve())
+                for entry in os.environ.get("PYTHONPATH", "").split(os.pathsep)
+                if entry.strip()
+            ]
+            if py_parts:
+                env["PYTHONPATH"] = os.pathsep.join(dict.fromkeys(py_parts))
         for k, raw_val in (extra_env or {}).items():
             val = str(raw_val)
             if k in _PATH_ENV_KEYS:
                 parts: list[str] = []
-                if k == "PYTHONPATH" and os.path.abspath(lease_py) == os.path.abspath(sys.executable):
-                    for entry in os.environ.get("PYTHONPATH", "").split(os.pathsep):
-                        if entry.strip():
-                            parts.append(str(Path(entry).resolve()))
                 if env.get(k):
                     parts.extend(entry for entry in env[k].split(os.pathsep) if entry.strip())
                 parts.extend(entry for entry in val.split(os.pathsep) if entry.strip())
@@ -623,9 +627,11 @@ class Launcher:
         from nerv_runtime_sdk.contracts import RobotProfile, EnvironmentBinding
         world_name = world.name if world else ""
         bus_url = world_handle.bus_url if world_handle else ""
+        world_url = world_handle.url.rstrip("/") if world_handle and getattr(world_handle, "url", "") else ""
         binding = EnvironmentBinding(id=f"{body.name}:{mode}:{world_name}", profile_id=body.name,
                                      mode=mode, provider=ep.provider, world=world_name,
                                      configuration={**ep.settings, "bus_url": bus_url,
+                                                    "world_url": world_url,
                                                     "scene_profile": scene_profile or getattr(world, "scene_profile", "") or world_name,
                                                     "robot_profile": profile_name,
                                                     "assets_root": getattr(world, "assets_root", "")})
@@ -642,6 +648,8 @@ class Launcher:
                                         "cors_origins": cors_origins,
                                         "cors_origin": cors_origins[0]}))
         declared_env = _expand_env_map(ep.env)
+        if world_url:
+            declared_env.setdefault("NERV_WORLD_HTTP_URL", world_url)
         for skill in body.skills.values():
             if skill.manifest:
                 artifact = json.loads(Path(skill.manifest).read_text(encoding="utf-8"))

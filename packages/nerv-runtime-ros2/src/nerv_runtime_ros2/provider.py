@@ -20,7 +20,7 @@ from nerv_runtime_sdk.contracts import (
 )
 
 PROVIDER_ID = "ros2"
-PROVIDER_VERSION = "1.2.0"
+PROVIDER_VERSION = "1.2.1"
 
 CONFIGURATION_SCHEMA = {
     "type": "object",
@@ -35,18 +35,28 @@ CONFIGURATION_SCHEMA = {
         "range_down_topic": {"type": "string"},
         "imu_topic": {"type": "string"},
         "joint_states_topic": {"type": "string"},
+        "arm_command_topic": {"type": "string"},
         "cameras": {"type": "object"},
         "control_rate_hz": {"type": "number", "exclusiveMinimum": 0},
         "max_linear_x_m_s": {"type": "number", "exclusiveMinimum": 0},
         "max_linear_y_m_s": {"type": "number", "exclusiveMinimum": 0},
         "max_linear_z_m_s": {"type": "number", "exclusiveMinimum": 0},
         "max_angular_z_rad_s": {"type": "number", "exclusiveMinimum": 0},
+        "max_linear_accel_m_s2": {"type": "number", "exclusiveMinimum": 0},
+        "max_vertical_accel_m_s2": {"type": "number", "exclusiveMinimum": 0},
+        "max_angular_accel_rad_s2": {"type": "number", "exclusiveMinimum": 0},
         "max_altitude_m": {"type": "number", "exclusiveMinimum": 0},
         "xy_geofence_m": {"type": "number", "exclusiveMinimum": 0},
         "default_takeoff_agl_m": {"type": "number", "exclusiveMinimum": 0},
         "min_takeoff_agl_m": {"type": "number", "exclusiveMinimum": 0},
         "max_takeoff_agl_m": {"type": "number", "exclusiveMinimum": 0},
         "hold_vertical_m_s": {"type": "number", "exclusiveMinimum": 0},
+        "hold_max_sample_gap_s": {"type": "number", "exclusiveMinimum": 0},
+        "arm_max_vel_rad_s": {"type": "number", "exclusiveMinimum": 0},
+        "arm_settle_tol_deg": {"type": "number", "exclusiveMinimum": 0},
+        "arm_stop_vel_tol_rad_s": {"type": "number", "exclusiveMinimum": 0},
+        "arm_settle_timeout_s": {"type": "number", "exclusiveMinimum": 0},
+        "arm_default_duration_s": {"type": "number", "exclusiveMinimum": 0},
         "lidar_brake_margin_m": {"type": "number", "minimum": 0},
         "lidar_brake_cone_deg": {"type": "number", "exclusiveMinimum": 0, "maximum": 360},
         "supervision_timeout_s": {"type": "number", "exclusiveMinimum": 0},
@@ -122,6 +132,7 @@ class Ros2Provider:
                             "odom_topic",
                             "imu_topic",
                             "joint_states_topic",
+                            "arm_command_topic",
                             "cameras",
                         )
                         merged = dict(raw_cfg)
@@ -163,7 +174,17 @@ class Ros2Provider:
             }
 
         if action == "scheme_options":
-            if data.get("family") == "aerial_quadrotor":
+            family = str(data.get("family") or "").strip()
+            if not family:
+                robot_id = str(data.get("robot") or "").strip().lower()
+                if "kite1" in robot_id or "drone" in robot_id:
+                    family = "aerial_quadrotor"
+                elif "manipulator" in robot_id:
+                    family = "mobile_manipulator"
+                elif robot_id:
+                    family = "mobile"
+
+            if family == "aerial_quadrotor":
                 return {
                     "actions": [
                         {
@@ -191,27 +212,62 @@ class Ros2Provider:
                             "kind": "primitive",
                             "description": "Execute a closed-loop 3D odometry displacement (dx, dy, dz, dyaw) respecting the altitude ceiling and XY geofence.",
                         },
+                        {
+                            "name": "stream_velocity",
+                            "kind": "primitive",
+                            "description": "Run a continuous 20-50 Hz slew-limited 3D velocity setpoint stream bounded by deadman ttl_ms.",
+                        },
                     ]
                 }
-            return {
-                "actions": [
-                    {
-                        "name": "drive_velocity",
-                        "kind": "primitive",
-                        "description": "Drive with bounded body-frame velocity (vx, vy, wz) with live directional LiDAR braking.",
-                    },
-                    {
-                        "name": "move_relative",
-                        "kind": "primitive",
-                        "description": "Execute a closed-loop odometry displacement (dx, dy, dyaw) with live LiDAR braking.",
-                    },
-                    {
-                        "name": "stop_base",
-                        "kind": "primitive",
-                        "description": "Publish a zero-velocity burst and confirm a measured quiet odometry window.",
-                    },
-                ]
-            }
+
+            base_actions = [
+                {
+                    "name": "drive_velocity",
+                    "kind": "primitive",
+                    "description": "Drive with bounded body-frame velocity (vx, vy, wz) with live directional LiDAR braking.",
+                },
+                {
+                    "name": "move_relative",
+                    "kind": "primitive",
+                    "description": "Execute a closed-loop odometry displacement (dx, dy, dyaw) with live LiDAR braking.",
+                },
+                {
+                    "name": "stop_base",
+                    "kind": "primitive",
+                    "description": "Publish a zero-velocity burst and confirm a measured quiet odometry window.",
+                },
+                {
+                    "name": "stream_velocity",
+                    "kind": "primitive",
+                    "description": "Run a continuous 20-50 Hz slew-limited velocity setpoint stream bounded by deadman ttl_ms with live LiDAR braking.",
+                },
+            ]
+            if family == "mobile_manipulator":
+                base_actions.extend(
+                    [
+                        {
+                            "name": "move_joints",
+                            "kind": "primitive",
+                            "description": "Move LeKiwi arm joints to target angles in degrees.",
+                        },
+                        {
+                            "name": "move_pose",
+                            "kind": "primitive",
+                            "description": "Move the LeKiwi end-effector to a base-frame Cartesian pose solved via DLS IK.",
+                        },
+                        {
+                            "name": "move_delta",
+                            "kind": "primitive",
+                            "description": "Move the LeKiwi end-effector by a base-frame displacement solved via DLS IK.",
+                        },
+                        {
+                            "name": "set_gripper",
+                            "kind": "primitive",
+                            "description": "Open or close the LeKiwi gripper between 0 (closed) and 100 (open).",
+                        },
+                    ]
+                )
+            return {"actions": base_actions}
 
         if action == "environment":
             return self._manage_environment()
@@ -459,6 +515,7 @@ class Ros2Provider:
             "odom_topic",
             "imu_topic",
             "joint_states_topic",
+            "arm_command_topic",
             "cameras",
         }
         unknown = set(data) - allowed
@@ -473,7 +530,7 @@ class Ros2Provider:
             if not isinstance(prefix, str) or any(c.isspace() or ord(c) < 32 for c in prefix):
                 raise ValueError("topic_prefix must be a string without whitespace or control characters")
             updates["topic_prefix"] = prefix.strip()
-        for key in ("cmd_vel_topic", "odom_topic", "imu_topic", "joint_states_topic"):
+        for key in ("cmd_vel_topic", "odom_topic", "imu_topic", "joint_states_topic", "arm_command_topic"):
             if key in data and data[key] is not None:
                 updates[key] = self._validate_topic(key, data[key])
         for opt_key in ("scan_topic", "range_down_topic"):
@@ -492,6 +549,8 @@ class Ros2Provider:
                 entry: dict[str, str] = {}
                 if "image_topic" in cam_cfg:
                     entry["image_topic"] = self._validate_topic(f"{cam_name}.image_topic", cam_cfg["image_topic"])
+                if "depth_topic" in cam_cfg and cam_cfg["depth_topic"]:
+                    entry["depth_topic"] = self._validate_topic(f"{cam_name}.depth_topic", cam_cfg["depth_topic"])
                 if "info_topic" in cam_cfg and cam_cfg["info_topic"]:
                     entry["info_topic"] = self._validate_topic(f"{cam_name}.info_topic", cam_cfg["info_topic"])
                 validated_cams[cam_name.strip()] = entry

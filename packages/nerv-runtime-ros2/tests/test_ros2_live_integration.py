@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import math
+import os
 from pathlib import Path
 import socket
 import threading
@@ -51,8 +52,15 @@ def _free_port() -> int:
         return int(s.getsockname()[1])
 
 
+def _isolated_domain_id(offset: int, fallback: int) -> int:
+    raw = os.environ.get("ROS_DOMAIN_ID", "").strip()
+    if raw.isdigit():
+        return (int(raw) * 16 + offset) % 101
+    return fallback
+
+
 def test_live_ros2_world_bridge_topics_services_runtime_and_lidar_brake(monkeypatch):
-    monkeypatch.setenv("ROS_DOMAIN_ID", "89")
+    monkeypatch.setenv("ROS_DOMAIN_ID", str(_isolated_domain_id(0, 89)))
     monkeypatch.setenv("MUJOCO_GL", "egl")
     monkeypatch.setenv("LIBGL_ALWAYS_SOFTWARE", "1")
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "-1")
@@ -183,7 +191,7 @@ def test_live_ros2_world_bridge_topics_services_runtime_and_lidar_brake(monkeypa
             ci_msg = received["camera_info"][-1]
             expected_f = 240.0 / math.tan(math.radians(32.5))
             assert ci_msg.k[0] == pytest.approx(expected_f, rel=1e-4)
-            assert ci_msg.k[2] == pytest.approx(320.0) and ci_msg.k[5] == pytest.approx(240.0)
+            assert ci_msg.k[2] == pytest.approx(319.5) and ci_msg.k[5] == pytest.approx(239.5)
             assert list(ci_msg.d) == [0.0, 0.0, 0.0, 0.0, 0.0]
 
             odom_msg = received["odom"][-1]
@@ -399,7 +407,6 @@ def test_live_ros2_world_bridge_topics_services_runtime_and_lidar_brake(monkeypa
 
 def test_launcher_multiprocess_shared_world_and_ros2_runtime(tmp_path, monkeypatch):
     """End-to-end Wave 1 + Wave 2 multi-process launch through real NERV Registry & Launcher."""
-    import os
     import sys
 
     import httpx
@@ -408,7 +415,7 @@ def test_launcher_multiprocess_shared_world_and_ros2_runtime(tmp_path, monkeypat
     from nerv.platform.launcher import Launcher
     from nerv.platform.registry import Registry
 
-    monkeypatch.setenv("ROS_DOMAIN_ID", "90")
+    monkeypatch.setenv("ROS_DOMAIN_ID", str(_isolated_domain_id(1, 90)))
     monkeypatch.setenv("MUJOCO_GL", "egl")
     monkeypatch.setenv("LIBGL_ALWAYS_SOFTWARE", "1")
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "-1")
@@ -422,9 +429,9 @@ def test_launcher_multiprocess_shared_world_and_ros2_runtime(tmp_path, monkeypat
     # Provide temporary dist-info for entry-point discovery and bin/nerv-world-ros2 shim on PATH
     # without installing into the author checkout or mutating the managed validation venv.
     meta_dir = tmp_path / "site_meta"
-    dist_info = meta_dir / "nerv_runtime_ros2-0.9.5.dist-info"
+    dist_info = meta_dir / "nerv_runtime_ros2-1.2.1.dist-info"
     dist_info.mkdir(parents=True)
-    (dist_info / "METADATA").write_text("Metadata-Version: 2.1\nName: nerv-runtime-ros2\nVersion: 0.9.5\n")
+    (dist_info / "METADATA").write_text("Metadata-Version: 2.1\nName: nerv-runtime-ros2\nVersion: 1.2.1\n")
     (dist_info / "entry_points.txt").write_text(
         "[nerv.runtime_providers]\nros2 = nerv_runtime_ros2:Ros2Provider\n"
     )
@@ -449,6 +456,7 @@ def test_launcher_multiprocess_shared_world_and_ros2_runtime(tmp_path, monkeypat
                 str(REPO_ROOT / "src"),
                 str(REPO_ROOT / "packages" / "nerv-runtime-sdk" / "src"),
                 str(REPO_ROOT / "packages" / "nerv-runtime-ros2" / "src"),
+                str(REPO_ROOT / "packages" / "nerv-bridge-mujoco-ros2" / "src"),
             ]
         ),
     )
@@ -520,7 +528,7 @@ def test_launcher_multiprocess_shared_world_and_ros2_runtime(tmp_path, monkeypat
 
 def test_live_ros2_params_atomic_sync_monotonic_reset_clock_and_full_dual_camera(monkeypatch):
     """Verify atomic SetParametersAtomically, service->param sync, monotonic /clock across reset, and wrist_camera."""
-    monkeypatch.setenv("ROS_DOMAIN_ID", "91")
+    monkeypatch.setenv("ROS_DOMAIN_ID", str(_isolated_domain_id(2, 91)))
     monkeypatch.setenv("MUJOCO_GL", "egl")
     monkeypatch.setenv("LIBGL_ALWAYS_SOFTWARE", "1")
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "-1")
@@ -691,7 +699,7 @@ def test_live_concurrent_stop_and_hold_mid_motion_over_ros2_dds(monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     from fastapi.testclient import TestClient
 
-    monkeypatch.setenv("ROS_DOMAIN_ID", "92")
+    monkeypatch.setenv("ROS_DOMAIN_ID", str(_isolated_domain_id(3, 92)))
     monkeypatch.setenv("MUJOCO_GL", "egl")
     monkeypatch.setenv("LIBGL_ALWAYS_SOFTWARE", "1")
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "-1")
@@ -772,7 +780,6 @@ def test_live_concurrent_stop_and_hold_mid_motion_over_ros2_dds(monkeypatch):
 
 def test_live_brain_core_shared_world_and_single_world_end_to_end(tmp_path, monkeypatch):
     """Full NERV Hub + BrainCore + WorldInstances + ControlSchemes (external_vlm) + ExternalExecution e2e."""
-    import os
     import sys
 
     from nerv import paths
@@ -782,7 +789,7 @@ def test_live_brain_core_shared_world_and_single_world_end_to_end(tmp_path, monk
     from nerv.platform.registry import Registry
     from nerv.platform.session import SessionStore
 
-    monkeypatch.setenv("ROS_DOMAIN_ID", "93")
+    monkeypatch.setenv("ROS_DOMAIN_ID", str(_isolated_domain_id(4, 93)))
     monkeypatch.setenv("MUJOCO_GL", "egl")
     monkeypatch.setenv("LIBGL_ALWAYS_SOFTWARE", "1")
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "-1")
@@ -794,9 +801,9 @@ def test_live_brain_core_shared_world_and_single_world_end_to_end(tmp_path, monk
     monkeypatch.setattr(paths, "node_coordination_dir", lambda: str(tmp_path / "coord"))
 
     meta_dir = tmp_path / "site_meta"
-    dist_info = meta_dir / "nerv_runtime_ros2-0.9.5.dist-info"
+    dist_info = meta_dir / "nerv_runtime_ros2-1.2.1.dist-info"
     dist_info.mkdir(parents=True)
-    (dist_info / "METADATA").write_text("Metadata-Version: 2.1\nName: nerv-runtime-ros2\nVersion: 0.9.5\n")
+    (dist_info / "METADATA").write_text("Metadata-Version: 2.1\nName: nerv-runtime-ros2\nVersion: 1.2.1\n")
     (dist_info / "entry_points.txt").write_text("[nerv.runtime_providers]\nros2 = nerv_runtime_ros2:Ros2Provider\n")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -815,6 +822,7 @@ def test_live_brain_core_shared_world_and_single_world_end_to_end(tmp_path, monk
                 str(REPO_ROOT / "src"),
                 str(REPO_ROOT / "packages" / "nerv-runtime-sdk" / "src"),
                 str(REPO_ROOT / "packages" / "nerv-runtime-ros2" / "src"),
+                str(REPO_ROOT / "packages" / "nerv-bridge-mujoco-ros2" / "src"),
             ]
         ),
     )
@@ -829,8 +837,15 @@ def test_live_brain_core_shared_world_and_single_world_end_to_end(tmp_path, monk
         # 1. Single-world lifecycle: hub.new_session + reset_world + world_controls + stop_simulation.
         sess = hub.new_session("operator", "mobile-lekiwi", "city-sandbox", operator_workspace=True)
         sid = sess["id"]
-        hub.body_client("mobile-lekiwi").approve()
-        time.sleep(0.6)
+        body_cli = hub.body_client("mobile-lekiwi")
+        assert body_cli is not None
+        body_cli.approve()
+        ready_deadline = time.monotonic() + 5.0
+        while time.monotonic() < ready_deadline:
+            st0 = body_cli.status()
+            if (st0.get("stop_evidence") or {}).get("stop_confirmed") is True:
+                break
+            time.sleep(0.05)
         assert hub.reset_world(sid)["ok"] is True
         assert hub.world_controls.invoke(sid, "reset", {})["ok"] is True
         body_handle = hub.launcher.nodes["body:mobile-lekiwi"]
@@ -925,5 +940,110 @@ def test_live_brain_core_shared_world_and_single_world_end_to_end(tmp_path, monk
         core.shutdown()
         hub.launcher.stop_all()
         assert not hub.launcher.nodes
+
+
+def test_live_lekiwi_full_rgbd_arm_and_stream_velocity(monkeypatch):
+    domain_id = _isolated_domain_id(5, 73)
+    monkeypatch.setenv("ROS_DOMAIN_ID", str(domain_id))
+
+    from nerv_bridge_mujoco_ros2.world_bridge import MuJoCoRos2Sim, Ros2WorldPublisher
+    from nerv_runtime_ros2.runtime import Ros2Runtime
+    from nerv_runtime_sdk.contracts import EnvironmentBinding, RobotProfile
+
+    arena_full = REPO_ROOT / "nerv-assets" / "build" / "city-sandbox-lekiwi-full.xml"
+    sim = MuJoCoRos2Sim(arena_full, body_name="mobile-manipulator-lekiwi", enable_renderer=True)
+    bridge = Ros2WorldPublisher(sim, odom_hz=40.0, lidar_hz=10.0, camera_fps=12.0)
+
+    profile = RobotProfile(
+        id="mobile-manipulator-lekiwi",
+        family="mobile_manipulator",
+        label="LeKiwi Full Live",
+        configuration={"sensors": [{"name": "camera:front"}, {"name": "camera:wrist"}, {"name": "lidar:scan"}]},
+    )
+    binding = EnvironmentBinding(
+        id="mobile-manipulator-lekiwi:sim:city-sandbox",
+        profile_id="mobile-manipulator-lekiwi",
+        mode="sim",
+        provider="ros2",
+        world="city-sandbox",
+        configuration={
+            "ros_domain_id": domain_id,
+            "use_sim_time": False,
+            "cmd_vel_topic": "/base_controller/cmd_vel",
+            "odom_topic": "/base_controller/odom",
+            "scan_topic": "/scan",
+            "joint_states_topic": "/joint_states",
+            "arm_command_topic": "/arm_controller/joint_commands",
+            "cameras": {
+                "camera:front": {
+                    "image_topic": "/front_camera/image_raw",
+                    "depth_topic": "/front_camera/depth/image_raw",
+                    "info_topic": "/front_camera/camera_info",
+                },
+                "camera:wrist": {
+                    "image_topic": "/wrist_camera/image_raw",
+                    "depth_topic": "/wrist_camera/depth/image_raw",
+                    "info_topic": "/wrist_camera/camera_info",
+                },
+            },
+            "supervision_cameras": ["camera:front"],
+            "control_rate_hz": 30.0,
+            "hold_still_s": 0.15,
+            "hold_max_sample_gap_s": 0.50,
+            "hold_settle_s": 1.5,
+            "arm_settle_tol_deg": 4.0,
+            "arm_stop_vel_tol_rad_s": 0.15,
+            "arm_settle_timeout_s": 2.0,
+            "prepare_wait_s": 4.0,
+        },
+    )
+    rt = Ros2Runtime(profile, binding)
+    try:
+        sim.start()
+        bridge.start()
+        rt.prepare()
+        rt.set_armed(True)
+
+        # Wait for live depth + camera_info + joint_states over rclpy.
+        deadline = time.monotonic() + 8.0
+        while time.monotonic() < deadline:
+            if (
+                rt._transport.latest_depth("camera:front") is not None
+                and rt._transport.latest_depth("camera:wrist") is not None
+                and rt._transport.latest_camera_info("camera:front") is not None
+                and rt._transport.latest_joints() is not None
+                and rt._transport.latest_odom() is not None
+            ):
+                break
+            time.sleep(0.05)
+
+        ci_front = rt._transport.latest_camera_info("camera:front")
+        assert ci_front is not None
+        assert ci_front.cx == pytest.approx(319.5) and ci_front.cy == pytest.approx(239.5)
+
+        # Live RGB-D deproject_pixel on ground plane (< 5 mm vertical error).
+        dep = rt.invoke("deproject_pixel", camera="camera:front", u=319.5, v=360.0)
+        assert dep["ok"] is True and dep["data"]["valid"] is True
+        assert abs(dep["data"]["z_base"] - 0.0) < 0.005
+
+        # Live 6-axis arm closure over /arm_controller/joint_commands <-> /joint_states.
+        mv = rt.invoke("move_joints", targets={"arm_shoulder_pan": 22.0}, duration_s=0.4)
+        assert mv["ok"] is True and mv["data"]["stop_confirmed"] is True
+        assert mv["data"]["measured_deg"]["arm_shoulder_pan"] == pytest.approx(22.0, abs=4.0)
+
+        sg = rt.invoke("set_gripper", percent=80.0, duration_s=0.4)
+        assert sg["ok"] is True and sg["data"]["stop_confirmed"] is True
+        assert sg["data"]["gripper_percent"] == pytest.approx(80.0, abs=6.0)
+
+        # Live setpoint + soft preempt over /base_controller/cmd_vel <-> /base_controller/odom.
+        sp = rt.setpoint(execution_id="live-sp", seq=1, ttl_ms=500.0, target={"vx": 0.12, "vy": 0.0, "wz": 0.0})
+        assert sp["ok"] is True
+        time.sleep(0.20)
+        pre = rt.preempt(mode="early_stop", reason="live_smoke")
+        assert pre["ok"] is True and pre["stop_confirmed"] is True and pre["held"] is False
+    finally:
+        rt.close()
+        bridge.stop()
+        sim.stop()
 
 

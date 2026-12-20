@@ -85,6 +85,27 @@ class NativeRunner:
             raise ValueError("policy returned a different action shape")
         return dict(zip(self.manifest["action_names"], values))
 
+    def predict_chunk(self, raw: dict) -> list[dict]:
+        n_steps = max(1, int(getattr(getattr(self.policy, "config", None), "n_action_steps", 1) or 1))
+        if n_steps <= 1 or not hasattr(self.policy, "predict_action_chunk"):
+            return [self.action(raw)]
+        import torch
+        from lerobot.policies.utils import prepare_observation_for_inference
+        frame = self._frame(raw)
+        with torch.inference_mode():
+            inputs = prepare_observation_for_inference(frame, self.device)
+            chunk_tensor = self.policy.predict_action_chunk(self.pre(inputs))
+            if getattr(chunk_tensor, "ndim", 0) == 2:
+                chunk_tensor = chunk_tensor.unsqueeze(0)
+            chunk_tensor = chunk_tensor[:, :n_steps, :]
+            chunk = []
+            for idx in range(chunk_tensor.shape[1]):
+                values = self.post(chunk_tensor[:, idx, :]).squeeze(0).cpu().tolist()
+                if len(values) != len(self.manifest["action_names"]):
+                    raise ValueError("policy returned a different action shape")
+                chunk.append(dict(zip(self.manifest["action_names"], values)))
+        return chunk or [self.action(raw)]
+
     def close(self):
         self.reset()
         self.policy = self.pre = self.post = None
@@ -111,6 +132,9 @@ class SmolVLARunner(NativeRunner):
             raise ValueError("select a registered task instruction")
         values = self.engines[task].get_action(self._frame(raw)).tolist()
         return dict(zip(self.manifest["action_names"], values, strict=True))
+
+    def predict_chunk(self, raw: dict, *, task) -> list[dict]:
+        return [self.action(raw, task=task)]
 
     def close(self):
         self.engines.clear()

@@ -233,7 +233,7 @@ def _provider_scheme_actions(body_spec, mode: str) -> list[dict]:
             python,
             ep.provider,
             "scheme_options",
-            {"robot": body_spec.name, "mode": mode},
+            {"robot": body_spec.name, "mode": mode, "family": body_spec.family},
             extra_env=getattr(ep, "env", None),
         )
     except Exception:

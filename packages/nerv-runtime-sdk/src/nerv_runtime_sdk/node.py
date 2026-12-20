@@ -102,6 +102,7 @@ class BodyNode:
         self._setpoint_exec_id = ""
         self._setpoint_seq: dict[str, int] = {}
         self._setpoint_timer: threading.Timer | None = None
+        self._control_expiry_timer: threading.Timer | None = None
         self._setpoint_last_target: dict | None = None
         self._setpoint_deadline = 0.0
         self.stop_join_timeout_s = stop_join_timeout_s
@@ -118,6 +119,30 @@ class BodyNode:
         self.manifest_revision = 0
         self._prepare_lock = threading.Lock()
         self._kinds = {td["name"]: td.get("kind", "primitive") for td in self.actions()}
+
+    def _protocol_impl(self, method: str) -> Any:
+        if hasattr(self.impl, method):
+            return self.impl
+        inner = getattr(self.impl, "_impl", None)
+        if inner is not None and hasattr(inner, method):
+            return inner
+        return None
+
+    def execution_status(self) -> dict:
+        outer = dict(self.impl.execution_status() or {}) if hasattr(self.impl, "execution_status") else {}
+        inner_obj = getattr(self.impl, "_impl", None)
+        inner = (
+            dict(inner_obj.execution_status() or {})
+            if (inner_obj is not None and hasattr(inner_obj, "execution_status"))
+            else {}
+        )
+        if inner:
+            merged = {**outer, **inner}
+            merged["running"] = bool(outer.get("running") or inner.get("running"))
+            if outer.get("execution") and not merged.get("execution"):
+                merged["execution"] = outer["execution"]
+            return merged
+        return outer or {"running": False}
 
     def actions(self):
         if hasattr(self.impl, "actions"):
@@ -197,6 +222,12 @@ class BodyNode:
             timer.cancel()
         self._setpoint_active = False
 
+    def _cancel_control_expiry_timer_locked(self) -> None:
+        timer = self._control_expiry_timer
+        self._control_expiry_timer = None
+        if timer is not None:
+            timer.cancel()
+
     def setpoint_active(self) -> bool:
         with self._control_lock:
             return bool(self._setpoint_active and time.monotonic() < self._setpoint_deadline)
@@ -204,10 +235,12 @@ class BodyNode:
     def close_timers(self) -> None:
         with self._control_lock:
             self._cancel_setpoint_timer_locked()
+            self._cancel_control_expiry_timer_locked()
 
     def invalidate_control(self):
         with self._control_lock:
             self._cancel_setpoint_timer_locked()
+            self._cancel_control_expiry_timer_locked()
             self._setpoint_seq.clear()
             self._control_token = None
 
@@ -310,17 +343,16 @@ class BodyNode:
                     "stop_evidence": (st or {}).get("stop_evidence") or {"stop_confirmed": False},
                     "message": "Runtime is held",
                 }
-            was_running = bool(
-                hasattr(self.impl, "execution_status") and (self.impl.execution_status() or {}).get("running")
-            )
-            if was_running and not hasattr(self.impl, "preempt"):
+            preempt_impl = self._protocol_impl("preempt")
+            was_running = bool(self.execution_status().get("running"))
+            if was_running and preempt_impl is None:
                 self.stop.request()
 
         res: dict = {}
         preempt_error: Exception | None = None
         try:
-            if hasattr(self.impl, "preempt"):
-                res = self.impl.preempt(mode=mode, reason=reason) or {}
+            if preempt_impl is not None:
+                res = preempt_impl.preempt(mode=mode, reason=reason) or {}
             elif was_running and hasattr(self.impl, "cancel_current"):
                 res = self.impl.cancel_current(reason) or {}
             else:
@@ -361,7 +393,7 @@ class BodyNode:
         evidence = None
         exec_running = False
         while True:
-            exec_st = (self.impl.execution_status() or {}) if hasattr(self.impl, "execution_status") else {"running": False}
+            exec_st = self.execution_status()
             impl_st = (self.impl.status() or {}) if hasattr(self.impl, "status") else {}
             exec_running = bool(exec_st.get("running"))
             evidence = res.get("stop_evidence") or impl_st.get("stop_evidence")
@@ -408,7 +440,7 @@ class BodyNode:
                 "message": "Preempt timed out waiting for stop confirmation; escalated to hold",
             }
 
-        if was_running and not hasattr(self.impl, "preempt"):
+        if was_running and preempt_impl is None:
             with self._control_lock:
                 if not self._stopping and not getattr(self.impl, "held", False) and self._control_token is not None:
                     self.stop.clear()
@@ -502,9 +534,10 @@ class BodyNode:
             self._setpoint_timer = timer
             timer.start()
 
-        if hasattr(self.impl, "setpoint"):
+        setpoint_impl = self._protocol_impl("setpoint")
+        if setpoint_impl is not None:
             try:
-                res = self.impl.setpoint(
+                res = setpoint_impl.setpoint(
                     execution_id=exec_id,
                     seq=seq,
                     ttl_ms=float(ttl_ms),
@@ -693,7 +726,7 @@ def build_app(node: BodyNode, cors_origins: list[str]) -> FastAPI:
                 return {"ok": False, "message": "stale control generation"}
             if node._control_owner is not None and node._control_owner != owner:
                 return {"ok": False, "message": "runtime belongs to another controller; restart the worker for a new instance"}
-            if hasattr(impl, "execution_status") and impl.execution_status().get("running"):
+            if node.execution_status().get("running"):
                 return {"ok": False, "message": "Confirm the old execution stopped before claiming control"}
             node._control_owner, node._control_generation = owner, generation
             node._control_token = token
@@ -701,11 +734,18 @@ def build_app(node: BodyNode, cors_origins: list[str]) -> FastAPI:
             node._control_deadline = time.monotonic() + duration
             node._action_budget = budget
             node._cancel_setpoint_timer_locked()
+            node._cancel_control_expiry_timer_locked()
             node._setpoint_seq.clear()
-        def expire():
-            time.sleep(duration)
-            node.cancel("control_grant_expired", expected=token)
-        threading.Thread(target=expire, daemon=True, name="control-expiry").start()
+            timer = threading.Timer(
+                duration,
+                node.cancel,
+                args=("control_grant_expired",),
+                kwargs={"expected": token},
+            )
+            timer.daemon = True
+            timer.name = "control-expiry"
+            node._control_expiry_timer = timer
+            timer.start()
         return {"ok": True}
 
     @app.post("/stop")
@@ -772,7 +812,7 @@ def build_app(node: BodyNode, cors_origins: list[str]) -> FastAPI:
 
     @app.post("/executions/status")
     def executions() -> dict:
-        status_res = dict(impl.execution_status()) if hasattr(impl, "execution_status") else {"running": False}
+        status_res = node.execution_status()
         if node.setpoint_active() and not status_res.get("running"):
             status_res["running"] = True
             status_res.setdefault("execution_id", node._setpoint_exec_id)

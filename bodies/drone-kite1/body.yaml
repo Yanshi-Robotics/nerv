@@ -33,6 +33,10 @@ actions:
     kind: primitive
     modes: [sim, real]
     description: Execute a closed-loop 3D odometry displacement (dx, dy, dz, dyaw) respecting altitude ceiling and XY geofence.
+  - name: stream_velocity
+    kind: primitive
+    modes: [sim, real]
+    description: Run a continuous 20-50 Hz slew-limited 3D velocity setpoint stream bounded by deadman ttl_ms.
 sensors:
   - name: "camera:front"
     camera: "front_camera"
@@ -108,6 +112,9 @@ buses:
       max_linear_y_m_s: 0.60
       max_linear_z_m_s: 0.45
       max_angular_z_rad_s: 1.50
+      max_linear_accel_m_s2: 1.20
+      max_vertical_accel_m_s2: 1.50
+      max_angular_accel_rad_s2: 4.00
       default_linear_m_s: 0.35
       default_angular_rad_s: 0.70
       max_move_m: 2.50
@@ -128,6 +135,7 @@ buses:
       hold_vertical_m_s: 0.06
       hold_angular_rad_s: 0.12
       hold_still_s: 0.20
+      hold_max_sample_gap_s: 0.50
       hold_settle_s: 2.5
       hold_burst_count: 5
       supervision_timeout_s: 20.0
@@ -173,6 +181,9 @@ buses:
       max_linear_y_m_s: 0.40
       max_linear_z_m_s: 0.35
       max_angular_z_rad_s: 1.00
+      max_linear_accel_m_s2: 1.00
+      max_vertical_accel_m_s2: 1.20
+      max_angular_accel_rad_s2: 3.50
       default_linear_m_s: 0.25
       default_angular_rad_s: 0.50
       max_move_m: 1.50
@@ -193,6 +204,7 @@ buses:
       hold_vertical_m_s: 0.06
       hold_angular_rad_s: 0.12
       hold_still_s: 0.20
+      hold_max_sample_gap_s: 0.50
       hold_settle_s: 2.5
       hold_burst_count: 5
       supervision_timeout_s: 20.0
