@@ -76,6 +76,11 @@ DEFAULT_LOCOMOTION: dict = {
     "hold_still_rad_s": 0.3,       # every joint must stay below this during the quiet interval
     "hold_still_s": 0.2,          # require a sustained quiet interval, not one gait turning point
                                    # (a standing G1 measures 0.02 rad/s; mid-stride 3–8 rad/s)
+    "stream_slew_vx_m_s2": 1.5,    # continuous setpoint slew-rate cap along +X/-X (m/s^2)
+    "stream_slew_vy_m_s2": 1.0,    # continuous setpoint slew-rate cap along +Y/-Y (m/s^2)
+    "stream_slew_wz_rad_s2": 3.0,  # continuous setpoint angular slew-rate cap (rad/s^2)
+    "stream_deadman_ms": 400.0,    # default continuous setpoint deadman timeout (ms)
+    "max_stream_duration_s": 10.0, # maximum bounded duration for invoked stream_velocity
 }
 
 # the eight bearings the brain gets clearances for (name, degrees CCW from straight ahead)
@@ -88,7 +93,7 @@ PD_MODE_FROM_RELEASE = "release"
 
 REASON_REACHED, REASON_BRAKED, REASON_STALLED = "reached", "braked", "stalled"
 REASON_FALLEN, REASON_BUDGET, REASON_STOPPED, REASON_SIM_DEAD = "fallen", "budget", "stopped", "sim_dead"
-REASON_HELD = "held"
+REASON_HELD, REASON_EARLY_STOP = "held", "early_stop"
 REASON_CLEARANCE = "clearance_unavailable"
 # why the body is holding its pose: the operator pressed the emergency stop, or it fell
 HOLD_OPERATOR, HOLD_FALLEN = "operator", "fallen"
@@ -295,6 +300,20 @@ class VelocityPolicyBody:
         self._hold_pending: tuple[str, float] | None = None      # (reason, sim deadline) while coming to a stand
         self._hold_still_since: float | None = None
         self._last_targets: list[float] = []                     # what the PD is tracking right now
+        self._stream_lock = threading.Lock()
+        self._stream_active = False
+        self._stream_settling = False
+        self._stream_settling_started_t: float | None = None
+        self._stream_exec_id = ""
+        self._stream_target = (0.0, 0.0, 0.0)
+        self._stream_smooth_cmd = [0.0, 0.0, 0.0]
+        self._stream_deadline_mono: float | None = None
+        self._stream_next_scan: float = 0.0
+        self._stream_stop_reason: str = ""
+        self._stream_clearance: dict = {}
+        self._stream_braked: bool = False
+        self._preempt_requested: bool = False
+        self._motion_phase: str = "idle"
         self._running = True
         self._thread = threading.Thread(target=self._policy_loop, name=f"nerv-{self.family}-policy", daemon=True)
         self._thread.start()
@@ -349,6 +368,100 @@ class VelocityPolicyBody:
                 hist[k].append(frame[k])
         return np.concatenate([np.concatenate(list(hist[k])) for k in p.term_order]), hist
 
+    def _clip_stream_target(self, vx: float, vy: float, wz: float) -> tuple[float, float, float]:
+        def clip(key: str, val: float) -> float:
+            lo, hi = self.policy.cmd_ranges.get(key, (-math.inf, math.inf))
+            return min(max(val, lo), hi)
+
+        return clip("vx", vx), clip("vy", vy), clip("wz", wz)
+
+    def _stream_clearance_check(self, vx: float, vy: float, wz: float) -> tuple[str | None, dict]:
+        if vx == 0.0 and vy == 0.0 and wz == 0.0:
+            return None, {
+                "valid": True,
+                "reason": "clear",
+                "travel_clearance_m": float(self.loco["lidar_range_m"]),
+                "turn_clear": True,
+            }
+        clearance: dict = {
+            "valid": True,
+            "reason": "clear",
+            "travel_clearance_m": float(self.loco["lidar_range_m"]),
+            "turn_clear": True,
+        }
+        if vx > 0.0:
+            reason, clearance = self._motion_clearance("dist")
+            if reason is not None:
+                return reason, clearance
+        if wz != 0.0:
+            reason, turn_clr = self._motion_clearance("yaw")
+            if reason is not None:
+                return reason, turn_clr
+            if vx <= 0.0:
+                clearance = turn_clr
+        if vx < 0.0 or vy != 0.0:
+            if vx <= 0.0 and wz == 0.0:
+                reason, clearance = self._motion_clearance("yaw")
+                if reason is not None:
+                    return reason, clearance
+            try:
+                rays = self._clearances()
+            except Exception as error:
+                return REASON_CLEARANCE, {"valid": False, "reason": "unavailable", "message": str(error)}
+            bearings: list[str] = []
+            if vx < 0.0:
+                bearings.extend(["back", "back_left", "back_right"])
+            if vy > 0.0:
+                bearings.extend(["left", "front_left", "back_left"])
+            if vy < 0.0:
+                bearings.extend(["right", "front_right", "back_right"])
+            vals = [rays[b] for b in bearings if b in rays]
+            if vals:
+                min_dir = min(vals)
+                if min_dir <= float(self.brake_stop_m):
+                    return REASON_BRAKED, {
+                        "valid": True,
+                        "reason": "obstacle",
+                        "travel_clearance_m": min_dir,
+                        "turn_clear": True,
+                        "direction_clearances": rays,
+                    }
+        return None, clearance
+
+    def _stop_stream_immediately(
+        self,
+        *,
+        reason: str = "",
+        clearance: dict | None = None,
+        settling: bool = True,
+    ) -> None:
+        stream_lock = getattr(self, "_stream_lock", None)
+        if stream_lock is not None:
+            with stream_lock:
+                was_active = self._stream_active
+                self._stream_active = False
+                self._stream_target = (0.0, 0.0, 0.0)
+                self._stream_smooth_cmd = [0.0, 0.0, 0.0]
+                self._stream_deadline_mono = None
+                if reason and (was_active or not self._stream_stop_reason):
+                    self._stream_stop_reason = reason
+                if clearance is not None:
+                    self._stream_clearance = clearance
+                if was_active or not self._stream_stop_reason or reason == REASON_BRAKED:
+                    self._stream_braked = self._stream_stop_reason == REASON_BRAKED
+                with self._cmd_lock:
+                    cmd_nonzero = bool(np.any(self._cmd))
+                if settling and (was_active or cmd_nonzero):
+                    self._stream_settling = True
+                    self._stream_settling_started_t = self._state.t if self._state is not None else None
+                    self._motion_phase = "decelerating"
+                elif not settling:
+                    self._stream_settling = False
+                    self._stream_settling_started_t = None
+                    if not was_active:
+                        self._motion_phase = "idle"
+        self._set_command(0.0, 0.0, 0.0)
+
     def _policy_loop(self) -> None:
         p = self.policy
         hist = None
@@ -374,7 +487,7 @@ class VelocityPolicyBody:
                 if hasattr(self, '_stop_evidence'):
                     self._stop_evidence.invalidate()
                 self.runner.stop.request()
-                self._set_command(0.0, 0.0, 0.0)
+                self._stop_stream_immediately(reason="topology_changed", settling=False)
             if hasattr(self, '_stop_evidence'):
                 self._stop_evidence.update(st, fallen=self._fallen(st))
             if last_t is not None and st.t < last_t:          # the world was reset: start over
@@ -382,6 +495,7 @@ class VelocityPolicyBody:
                 self._heading_reference = (uuid4().hex, None, None)
                 if getattr(self, '_balance', None) is not None:
                     self._balance.reset()
+                self._stop_stream_immediately(reason="reset", settling=False)
                 self._release(after_reset=True)                # back at the spawn pose: nothing to hold
             if last_t is not None:
                 deadline = last_t + p.policy_dt
@@ -398,12 +512,93 @@ class VelocityPolicyBody:
             if reference[1] is None and math.isfinite(st.odom_yaw) and math.isfinite(st.t):
                 self._heading_reference = (reference[0], float(st.odom_yaw), float(st.t))
             if not self._held and self._fallen(st):
+                self._stop_stream_immediately(reason=REASON_FALLEN, settling=False)
                 self._hold(HOLD_FALLEN, st)
             pend = self._hold_pending
             if pend is not None and not self._held:                # emergency stop: latch once still
                 reason, deadline = pend
                 if self._quiet_hold_ready(st) or st.t >= deadline:
                     self._hold(reason, st)
+            stream_lock = getattr(self, "_stream_lock", None)
+            if stream_lock is not None:
+                with stream_lock:
+                    stream_active = self._stream_active
+                    stream_settling = self._stream_settling
+                    settling_started_t = self._stream_settling_started_t
+                    stream_target = self._stream_target
+                    stream_smooth = list(self._stream_smooth_cmd)
+                    stream_deadline = self._stream_deadline_mono
+                    next_scan = self._stream_next_scan
+                if stream_active:
+                    if self._held or self._fallen(st) or getattr(self, "_preempt_requested", False):
+                        self._stop_stream_immediately(
+                            reason=REASON_FALLEN if self._fallen(st) else (
+                                REASON_EARLY_STOP if getattr(self, "_preempt_requested", False) else REASON_HELD
+                            ),
+                            settling=not (self._held or self._fallen(st)),
+                        )
+                    elif stream_deadline is not None and time.monotonic() >= stream_deadline:
+                        self._stop_stream_immediately(reason="deadman_ttl_expired", settling=True)
+                    else:
+                        if st.t >= next_scan:
+                            chk = tuple(
+                                tgt if abs(tgt) >= abs(sm) else sm
+                                for tgt, sm in zip(stream_target, stream_smooth)
+                            )
+                            reason, clearance = self._stream_clearance_check(*chk)
+                            with stream_lock:
+                                self._stream_next_scan = st.t + self._clearance_period
+                            if reason is not None:
+                                self._stop_stream_immediately(reason=reason, clearance=clearance, settling=True)
+                                stream_active = False
+                        if stream_active:
+                            dt = p.policy_dt
+                            max_steps = (
+                                float(self.loco.get("stream_slew_vx_m_s2", 1.5)) * dt,
+                                float(self.loco.get("stream_slew_vy_m_s2", 1.0)) * dt,
+                                float(self.loco.get("stream_slew_wz_rad_s2", 3.0)) * dt,
+                            )
+                            next_smooth = [
+                                tgt if abs(tgt - cur) <= step else cur + math.copysign(step, tgt - cur)
+                                for cur, tgt, step in zip(stream_smooth, stream_target, max_steps)
+                            ]
+                            settled_now = bool(
+                                self._stop_evidence.snapshot().get("stop_confirmed") and self._standing_ready()
+                            )
+                            with stream_lock:
+                                if self._stream_active:
+                                    self._stream_smooth_cmd = next_smooth
+                                    target_zero = not any(abs(v) > 1e-6 for v in self._stream_target)
+                                    smooth_zero = not any(abs(v) > 1e-6 for v in next_smooth)
+                                    if not target_zero:
+                                        self._motion_phase = "moving"
+                                    elif not smooth_zero:
+                                        self._motion_phase = "decelerating"
+                                    elif self._motion_phase == "decelerating" and settled_now:
+                                        self._motion_phase = "settled"
+                                    still_active = True
+                                else:
+                                    still_active = False
+                            if still_active:
+                                self._set_command(next_smooth[0], next_smooth[1], next_smooth[2])
+                elif stream_settling:
+                    if self._fallen(st) or self._held:
+                        with stream_lock:
+                            self._stream_settling = False
+                            self._stream_settling_started_t = None
+                            self._motion_phase = "idle"
+                    elif self._stop_evidence.snapshot().get("stop_confirmed") and self._standing_ready():
+                        with stream_lock:
+                            self._stream_settling = False
+                            self._stream_settling_started_t = None
+                            self._motion_phase = "settled"
+                    elif settling_started_t is not None and st.t - settling_started_t >= float(
+                        self.loco.get("motion_settle_s", self.loco["hold_settle_s"])
+                    ):
+                        with stream_lock:
+                            self._stream_settling = False
+                            self._stream_settling_started_t = None
+                            self._motion_phase = "idle"
             with self._hold_lock:
                 # A standing biped needs active balance. Freeze targets only
                 # after a fall; ordinary hold uses standing feedback after gait braking.
@@ -664,7 +859,7 @@ class VelocityPolicyBody:
         # No nonzero velocity command reaches the gait before the first valid scan.
         self._set_command(0.0, 0.0, 0.0)
         if should_abort():
-            safety_reason = REASON_STOPPED
+            safety_reason = REASON_EARLY_STOP if getattr(self, "_preempt_requested", False) else REASON_STOPPED
         if safety_reason is None:
             self._set_command(vx, vy, wz)
         try:
@@ -682,7 +877,7 @@ class VelocityPolicyBody:
                     reason = REASON_SIM_DEAD
                     break
                 if should_abort():
-                    reason = REASON_STOPPED
+                    reason = REASON_EARLY_STOP if getattr(self, "_preempt_requested", False) else REASON_STOPPED
                     break
                 if self._fallen(st):
                     reason = REASON_FALLEN
@@ -717,9 +912,14 @@ class VelocityPolicyBody:
                              f"{prog:.2f}/{target:.2f} {'m' if kind == 'dist' else 'rad'}")
                 time.sleep(float(L["poll_s"]))
         finally:
+            self._motion_phase = "decelerating"
+            if progress:
+                progress(1.0, "motion_phase=decelerating")
             self._set_command(0.0, 0.0, 0.0)
         braking_start = self.bus.read()
         settled, st = self._settle_motion()
+        self._motion_phase = "settled" if settled else "idle"
+        self._preempt_requested = False
         x1, y1 = (st.odom_xy + [0.0, 0.0])[:2]
         acc_yaw += _wrap(st.odom_yaw - prev_yaw)
         return {"moved_m": round(math.hypot(x1 - x0, y1 - y0), 3), "turned_deg": round(math.degrees(acc_yaw), 1),
@@ -727,6 +927,7 @@ class VelocityPolicyBody:
                 "lateral_m": round(-(x1-x0)*math.sin(yaw0) + (y1-y0)*math.cos(yaw0), 3),
                 "stop_state": "stopped" if settled else "stop_unconfirmed",
                 "execution_status": "completed" if reason == REASON_REACHED and settled else "interrupted",
+                "motion_phase": self._motion_phase,
                 "fallen": self._fallen(st), "reason": reason,
                 "stop_confirmed": settled, "timed_out": reason == REASON_BUDGET,
                 "braking_m": round(math.hypot(x1-braking_start.odom_xy[0], y1-braking_start.odom_xy[1]), 3),
@@ -738,6 +939,8 @@ class VelocityPolicyBody:
     # ---- skills -----------------------------------------------------------------------------------------------
     def _move_forward(self, meters: float, progress, should_abort) -> dict:
         L = self.loco
+        self._preempt_requested = False
+        self._motion_phase = "moving"
         speed = float(L["walk_speed"])
         budget = meters / max(1e-6, speed) * float(L["time_factor"]) + float(L["time_extra_s"])
         progress(float(L["progress_start"]), f"walking forward {meters:g} m")
@@ -751,6 +954,9 @@ class VelocityPolicyBody:
             return {"ok": False, "message": "Motion ended; stable stop is unconfirmed", "data": r}
         if r["fallen"]:
             return {"ok": False, "message": f"fell while walking forward (moved {moved:.2f} m)", "data": r}
+        if r["reason"] == REASON_EARLY_STOP:
+            return {"ok": True, "message": f"preempted (early_stop) after {moved:.2f} m",
+                    "data": {**r, "preempted": True}}
         if r["reason"] == REASON_STOPPED:
             return {"ok": False, "message": f"stopped by the operator after {moved:.2f} m", "data": r}
         if r["reason"] == REASON_SIM_DEAD:
@@ -770,6 +976,8 @@ class VelocityPolicyBody:
 
     def _turn(self, degrees: float, sign: int, progress, should_abort) -> dict:
         L = self.loco
+        self._preempt_requested = False
+        self._motion_phase = "moving"
         rate = float(L["turn_rate"])
         rad = math.radians(degrees)
         budget = rad / max(1e-6, rate) * float(L["time_factor"]) + float(L["time_extra_s"])
@@ -785,6 +993,9 @@ class VelocityPolicyBody:
             return {"ok": False, "message": "Turn ended; stable stop is unconfirmed", "data": r}
         if r["fallen"]:
             return {"ok": False, "message": f"fell while turning {side} (turned {turned:.0f}°)", "data": r}
+        if r["reason"] == REASON_EARLY_STOP:
+            return {"ok": True, "message": f"preempted (early_stop) after turning {turned:.0f}°",
+                    "data": {**r, "preempted": True}}
         if r["reason"] == REASON_STOPPED:
             return {"ok": False, "message": f"stopped by the operator after turning {turned:.0f}°", "data": r}
         if r["reason"] == REASON_SIM_DEAD:
@@ -850,7 +1061,8 @@ class VelocityPolicyBody:
                  "held": self._held, "hold_reason": self._hold_reason,
                  "last_action": self._last, "t": round(st.t, 3),
                  "topology_revision": st.extra.get('topology_revision'),
-                 "stop_evidence": self._stop_snapshot()}
+                 "stop_evidence": self._stop_snapshot(),
+                 "motion_phase": getattr(self, "_motion_phase", "idle")}
         from ..sensor_state import proprioception
         state['proprioception'] = proprioception(st, self.policy.joint_names, source=self._sensor_source)
         state['heading_reference'] = {'valid':heading_valid, 'frame_id':reference[0],
@@ -876,13 +1088,19 @@ class VelocityPolicyBody:
                 else:
                     data, mime = self.bus.sensor(camera)
                     source = {}
-                if mime == "image/jpeg":
+                norm_mime = str(mime or "").split(";", 1)[0].strip().lower()
+                raw = bytes(data)
+                if norm_mime in ("image/jpeg", "image/jpg") or raw.startswith(b"\xff\xd8\xff"):
+                    data = raw
+                elif norm_mime == "image/png" or raw.startswith(b"\x89PNG\r\n\x1a\n"):
+                    data = raw
+                elif norm_mime.startswith("image/"):
                     from PIL import Image
-                    im = Image.open(io.BytesIO(data)).convert("RGB")
+                    im = Image.open(io.BytesIO(raw)).convert("RGB")
                     buf = io.BytesIO()
-                    im.save(buf, format="PNG")
-                    data, mime = buf.getvalue(), 'image/png'
-                if mime != 'image/png':
+                    im.save(buf, format="JPEG", quality=int(self.spec.get("jpeg_quality", 85)))
+                    data = buf.getvalue()
+                else:
                     raise ValueError('camera did not return a supported image')
                 images.append((name, data))
                 state.setdefault('image_frames', {})[name] = {
@@ -938,8 +1156,17 @@ class VelocityPolicyBody:
         st = self._state
         with self._cmd_lock:
             cmd = self._cmd.tolist()
+        stream_lock = getattr(self, "_stream_lock", None)
+        stream_active = False
+        stream_settling = False
+        if stream_lock is not None:
+            with stream_lock:
+                stream_active = self._stream_active
+                stream_settling = self._stream_settling
         return {"policy": self.policy.name, "pd_mode": self.pd_mode, "command": cmd,
-                "running_skill": self.runner.running, "last_action": self._last,
+                "running_skill": self.runner.running or ("stream_velocity" if (stream_active or stream_settling) else ""),
+                "last_action": self._last,
+                "motion_phase": getattr(self, "_motion_phase", "idle"),
                 "stop_evidence": self._stop_snapshot(),
                 "standing_balance": self._balance.status() if getattr(self, '_balance', None) else None,
                 "held": self._held, "hold_reason": self._hold_reason,
@@ -952,15 +1179,151 @@ class VelocityPolicyBody:
                                                   "tilt_deg": round(math.degrees(self._tilt(st)), 1),
                                                   "fallen": self._fallen(st)}}
 
+    def execution_status(self) -> dict:
+        stream_lock = getattr(self, "_stream_lock", None)
+        streaming = False
+        exec_id = ""
+        if stream_lock is not None:
+            with stream_lock:
+                streaming = bool(self._stream_active or self._stream_settling)
+                exec_id = self._stream_exec_id
+        running_skill = self.runner.running
+        return {
+            "running": bool(running_skill or streaming),
+            "execution": running_skill or ("stream_velocity" if streaming else ""),
+            "execution_id": exec_id if streaming else "",
+            "motion_phase": getattr(self, "_motion_phase", "idle"),
+        }
+
+    def cancel_current(self, reason: str = "cancelled") -> dict:
+        try:
+            st = self._state or self.bus.read()
+        except Exception:
+            st = self._state
+        if self._sim_dead or (st is not None and self._fallen(st)):
+            self._stop_stream_immediately(reason=reason, settling=False)
+            self.runner.stop.request()
+            hold_reason = HOLD_FALLEN if (st is not None and self._fallen(st)) else reason
+            res = self._hold(hold_reason, st)
+            return {**res, "accepted": True, "dispatch_revoked": True, "stop_evidence": self._stop_snapshot()}
+        if self._held:
+            ev = self._stop_snapshot()
+            return {
+                "ok": bool(ev.get("stop_confirmed")),
+                "accepted": True,
+                "dispatch_revoked": True,
+                "held": True,
+                "stop_confirmed": bool(ev.get("stop_confirmed")),
+                "stop_state": ev.get("stop_state", "stopped"),
+                "stop_evidence": ev,
+            }
+        self._preempt_requested = False
+        self._stop_stream_immediately(reason=reason, settling=True)
+        self.runner.stop.request()
+        self._set_command(0.0, 0.0, 0.0)
+        wall_limit = time.perf_counter() + float(
+            self.loco.get("motion_settle_s", self.loco["hold_settle_s"])
+        ) + float(self.loco["sim_dead_wall_s"])
+        while self.runner.running and time.perf_counter() < wall_limit:
+            time.sleep(float(self.loco["poll_s"]))
+        settled, st = self._settle_motion()
+        with self._stream_lock:
+            self._stream_settling = False
+            self._stream_settling_started_t = None
+            self._motion_phase = "settled" if settled else "idle"
+        if st is not None and self._fallen(st):
+            res = self._hold(HOLD_FALLEN, st)
+            return {**res, "accepted": True, "dispatch_revoked": True, "stop_evidence": self._stop_snapshot()}
+        ev = self._stop_snapshot()
+        return {
+            "ok": bool(settled),
+            "accepted": True,
+            "dispatch_revoked": True,
+            "held": self._held,
+            "stop_confirmed": bool(settled),
+            "stop_state": "stopped" if settled else "stop_unconfirmed",
+            "stop_evidence": ev,
+        }
+
+    def preempt(self, *, mode: str = "early_stop", reason: str = "preempt") -> dict:
+        if mode not in ("early_stop", "retarget"):
+            return {"ok": False, "message": "Unsupported preempt mode"}
+        st = self._state
+        if self._held or self._sim_dead or (st is not None and self._fallen(st)):
+            fallen = bool(st is not None and self._fallen(st))
+            return {
+                "ok": False,
+                "safety_breach": True,
+                "held": self._held,
+                "fallen": fallen,
+                "reason": REASON_FALLEN if fallen else REASON_HELD,
+            }
+        self._preempt_requested = True
+        with self._stream_lock:
+            self._motion_phase = "decelerating"
+        if self.runner.running:
+            self.runner.stop.request()
+            self._set_command(0.0, 0.0, 0.0)
+            wall_limit = time.perf_counter() + float(
+                self.loco.get("motion_settle_s", self.loco["hold_settle_s"])
+            ) + float(self.loco["sim_dead_wall_s"])
+            while self.runner.running and time.perf_counter() < wall_limit:
+                time.sleep(float(self.loco["poll_s"]))
+            st = self._state or self.bus.read()
+            settled = (
+                not self._fallen(st)
+                and bool(self._stop_snapshot().get("stop_confirmed"))
+                and self._standing_ready()
+            )
+            if not settled and not self._fallen(st):
+                settled, st = self._settle_motion()
+        else:
+            self._stop_stream_immediately(reason=REASON_EARLY_STOP, settling=True)
+            self._set_command(0.0, 0.0, 0.0)
+            settled, st = self._settle_motion()
+        with self._stream_lock:
+            self._stream_settling = False
+            self._stream_settling_started_t = None
+            self._motion_phase = "settled" if settled else "idle"
+            self._preempt_requested = False
+        if st is not None and self._fallen(st):
+            return {
+                "ok": False,
+                "safety_breach": True,
+                "fallen": True,
+                "reason": REASON_FALLEN,
+                "stop_confirmed": False,
+                "stop_evidence": self._stop_snapshot(),
+            }
+        return {
+            "ok": bool(settled),
+            "mode": mode,
+            "held": self._held,
+            "fallen": False,
+            "stop_confirmed": bool(settled),
+            "stop_state": "stopped" if settled else "stop_unconfirmed",
+            "stop_evidence": self._stop_snapshot(),
+            "motion_phase": self._motion_phase,
+            "message": f"Preempted ({mode})",
+        }
+
     def stream_jpeg(self) -> bytes | None:
         if not self.sensors:
             return None
+        return self.sensor_jpeg(self.sensors[0])
+
+    def sensor_jpeg(self, name: str) -> bytes | None:
+        if name not in self._cam_map:
+            return None
         try:
-            data, mime = self.bus.sensor(self._cam_map.get(self.sensors[0]) or self.sensors[0])
-            if mime == "image/jpeg":
-                return data
-            from ..node import jpeg_from_png
-            return jpeg_from_png(data)
+            camera = self._cam_map.get(name) or name
+            data, mime = self.bus.sensor(camera)
+            raw = bytes(data)
+            norm_mime = str(mime or "").split(";", 1)[0].strip().lower()
+            if norm_mime in ("image/jpeg", "image/jpg") or raw.startswith(b"\xff\xd8\xff"):
+                return raw
+            from nerv_runtime_sdk.node import jpeg_from_png
+            return jpeg_from_png(raw)
         except Exception:
             return None
 
@@ -989,3 +1352,306 @@ class HumanoidBody(VelocityPolicyBody):
     """Biped specialization; its registry supplies physical limits and clearance."""
 
     family = "humanoid"
+
+    def tools(self) -> list[dict]:
+        L = self.loco
+        vx_lo, vx_hi = self.policy.cmd_ranges.get("vx", (-0.5, 1.0))
+        vy_lo, vy_hi = self.policy.cmd_ranges.get("vy", (-0.3, 0.3))
+        wz_lo, wz_hi = self.policy.cmd_ranges.get("wz", (-0.8, 0.8))
+        return super().tools() + [
+            {
+                "name": "stream_velocity",
+                "kind": KIND_SKILL,
+                "description": (
+                    "Stream bounded continuous base velocity commands (vx, vy, wz) within the ONNX "
+                    "gait envelope with slew-rate clamping, clearance braking, and standing-balance switchback."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "vx": {
+                            "type": "number",
+                            "minimum": float(vx_lo),
+                            "maximum": float(vx_hi),
+                            "default": 0.0,
+                            "description": "forward/backward base velocity, m/s",
+                        },
+                        "vy": {
+                            "type": "number",
+                            "minimum": float(vy_lo),
+                            "maximum": float(vy_hi),
+                            "default": 0.0,
+                            "description": "lateral base velocity (+left), m/s",
+                        },
+                        "wz": {
+                            "type": "number",
+                            "minimum": float(wz_lo),
+                            "maximum": float(wz_hi),
+                            "default": 0.0,
+                            "description": "yaw rate (+CCW), rad/s",
+                        },
+                        "duration_s": {
+                            "type": "number",
+                            "minimum": 0.05,
+                            "maximum": float(L.get("max_stream_duration_s", 10.0)),
+                            "default": 1.0,
+                            "description": "bounded stream duration when invoked as a discrete skill, sim s",
+                        },
+                    },
+                    "required": [],
+                },
+            }
+        ]
+
+    def setpoint(
+        self,
+        *,
+        execution_id: str = "",
+        seq: int = 0,
+        ttl_ms: float = 0.0,
+        target: dict | None = None,
+        latest_frame_seq: int | None = None,
+    ) -> dict:
+        if not isinstance(target, dict):
+            return {"ok": False, "message": "target must be an object"}
+        try:
+            vx = float(target.get("vx", 0.0))
+            vy = float(target.get("vy", 0.0))
+            wz = float(target.get("wz", 0.0))
+        except (TypeError, ValueError):
+            return {"ok": False, "message": "velocity target fields must be numbers"}
+        if not all(math.isfinite(v) for v in (vx, vy, wz)):
+            return {"ok": False, "message": "velocity target must be finite"}
+        if self._held:
+            return {"ok": False, "held": True, "reason": REASON_HELD, "message": "the body is held"}
+        if self._sim_dead:
+            return {"ok": False, "reason": REASON_SIM_DEAD, "message": "simulation clock is stalled"}
+        if getattr(self, "_balance", None) is not None and self._balance.status()["error"]:
+            return {"ok": False, "reason": "standing_feedback_unavailable", "message": "Standing feedback is unavailable"}
+        try:
+            st = self._state or self.bus.read()
+        except Exception as error:
+            return {"ok": False, "reason": REASON_CLEARANCE, "message": str(error)}
+        if self._fallen(st):
+            return {"ok": False, "fallen": True, "reason": REASON_FALLEN, "message": "the body has fallen"}
+        if self.runner.running and self.runner.running != "stream_velocity":
+            return {"ok": False, "message": f"another skill ({self.runner.running}) is still running"}
+
+        vx_c, vy_c, wz_c = self._clip_stream_target(vx, vy, wz)
+        any_nonzero = vx_c != 0.0 or vy_c != 0.0 or wz_c != 0.0
+        if any_nonzero:
+            reason, clearance = self._stream_clearance_check(vx_c, vy_c, wz_c)
+            if reason is not None:
+                with self._stream_lock:
+                    was_active = self._stream_active
+                if was_active:
+                    self._stop_stream_immediately(reason=reason, clearance=clearance, settling=True)
+                return {
+                    "ok": False,
+                    "reason": reason,
+                    "braked": reason == REASON_BRAKED,
+                    "motion_clearance": clearance,
+                    "message": f"stream_velocity inhibited: {reason}",
+                }
+
+        eff_ttl_ms = float(ttl_ms) if ttl_ms and ttl_ms > 0 else float(self.loco.get("stream_deadman_ms", 400.0))
+        deadline_mono = time.monotonic() + eff_ttl_ms / 1000.0
+        with self._stream_lock:
+            if not self._stream_active:
+                with self._cmd_lock:
+                    self._stream_smooth_cmd = [float(self._cmd[0]), float(self._cmd[1]), float(self._cmd[2])]
+                self._stream_next_scan = st.t + self._clearance_period
+                self._preempt_requested = False
+            self._stream_active = True
+            self._stream_settling = False
+            self._stream_settling_started_t = None
+            self._stream_exec_id = str(execution_id or "stream_velocity")
+            self._stream_target = (vx_c, vy_c, wz_c)
+            self._stream_deadline_mono = deadline_mono
+            self._stream_stop_reason = ""
+            self._stream_braked = False
+            with self._cmd_lock:
+                cmd_nonzero = any(abs(float(v)) > 1e-6 for v in self._cmd)
+            smooth_nonzero = any(abs(float(v)) > 1e-6 for v in self._stream_smooth_cmd)
+            if any_nonzero:
+                self._motion_phase = "moving"
+            elif smooth_nonzero or cmd_nonzero:
+                self._motion_phase = "decelerating"
+            else:
+                self._motion_phase = "idle"
+
+        return {
+            "ok": True,
+            "execution_id": self._stream_exec_id,
+            "seq": seq,
+            "ttl_ms": eff_ttl_ms,
+            "latest_frame_seq": latest_frame_seq,
+            "clamped_target": {"vx": vx_c, "vy": vy_c, "wz": wz_c},
+        }
+
+    def _run_stream_skill(
+        self,
+        vx: float,
+        vy: float,
+        wz: float,
+        duration_s: float,
+        progress,
+        should_abort,
+    ) -> dict:
+        L = self.loco
+        self._preempt_requested = False
+        self._motion_phase = "moving"
+        st = self.bus.read()
+        x0, y0 = (st.odom_xy + [0.0, 0.0])[:2]
+        yaw0 = st.odom_yaw
+        prev_yaw, acc_yaw = yaw0, 0.0
+        t_start = st.t
+        t_end = t_start + duration_s
+        reason = REASON_BUDGET
+        clearance: dict = {}
+        wd_sim, wd_wall = st.t, time.perf_counter()
+
+        safety_reason, clearance = self._stream_clearance_check(vx, vy, wz)
+        if safety_reason is None and not should_abort():
+            with self._stream_lock:
+                with self._cmd_lock:
+                    self._stream_smooth_cmd = [float(self._cmd[0]), float(self._cmd[1]), float(self._cmd[2])]
+                self._stream_active = True
+                self._stream_settling = False
+                self._stream_settling_started_t = None
+                self._stream_exec_id = "invoke:stream_velocity"
+                self._stream_target = (vx, vy, wz)
+                self._stream_deadline_mono = None
+                self._stream_next_scan = st.t + self._clearance_period
+                self._stream_stop_reason = ""
+                self._stream_clearance = clearance
+                self._stream_braked = False
+        else:
+            reason = (
+                REASON_EARLY_STOP
+                if getattr(self, "_preempt_requested", False)
+                else (REASON_STOPPED if should_abort() else (safety_reason or REASON_STOPPED))
+            )
+
+        try:
+            if safety_reason is None and not should_abort():
+                progress(float(L["progress_start"]), f"streaming velocity ({vx:.2f}, {vy:.2f}, {wz:.2f})")
+                while True:
+                    st = self.bus.read()
+                    if st.t >= t_end:
+                        reason = REASON_REACHED
+                        break
+                    if st.t > wd_sim:
+                        wd_sim, wd_wall = st.t, time.perf_counter()
+                    elif time.perf_counter() - wd_wall > float(L["sim_dead_wall_s"]):
+                        reason = REASON_SIM_DEAD
+                        break
+                    if should_abort():
+                        reason = REASON_EARLY_STOP if getattr(self, "_preempt_requested", False) else REASON_STOPPED
+                        break
+                    if self._fallen(st):
+                        reason = REASON_FALLEN
+                        break
+                    with self._stream_lock:
+                        still_active = self._stream_active
+                        stop_reason = self._stream_stop_reason
+                        stream_clr = dict(self._stream_clearance)
+                    if not still_active:
+                        reason = stop_reason or REASON_BRAKED
+                        if stream_clr:
+                            clearance = stream_clr
+                        break
+                    acc_yaw += _wrap(st.odom_yaw - prev_yaw)
+                    prev_yaw = st.odom_yaw
+                    if progress and duration_s > 0:
+                        frac = (st.t - t_start) / duration_s
+                        progress(min(0.99, max(float(L["progress_start"]), frac)), f"{st.t - t_start:.2f}/{duration_s:.2f} s")
+                    time.sleep(float(L["poll_s"]))
+        finally:
+            self._motion_phase = "decelerating"
+            if progress:
+                progress(1.0, "motion_phase=decelerating")
+            self._stop_stream_immediately(reason=reason, settling=True)
+
+        braking_start = self.bus.read()
+        settled, st = self._settle_motion()
+        with self._stream_lock:
+            self._stream_settling = False
+            self._stream_settling_started_t = None
+            self._motion_phase = "settled" if settled else "idle"
+            self._preempt_requested = False
+        x1, y1 = (st.odom_xy + [0.0, 0.0])[:2]
+        acc_yaw += _wrap(st.odom_yaw - prev_yaw)
+        data = {
+            "moved_m": round(math.hypot(x1 - x0, y1 - y0), 3),
+            "turned_deg": round(math.degrees(acc_yaw), 1),
+            "forward_m": round((x1 - x0) * math.cos(yaw0) + (y1 - y0) * math.sin(yaw0), 3),
+            "lateral_m": round(-(x1 - x0) * math.sin(yaw0) + (y1 - y0) * math.cos(yaw0), 3),
+            "stop_state": "stopped" if settled else "stop_unconfirmed",
+            "execution_status": "completed" if reason == REASON_REACHED and settled else "interrupted",
+            "motion_phase": self._motion_phase,
+            "fallen": self._fallen(st),
+            "reason": reason,
+            "stop_confirmed": settled,
+            "braking_m": round(math.hypot(x1 - braking_start.odom_xy[0], y1 - braking_start.odom_xy[1]), 3),
+            "motion_clearance": clearance,
+            "braked": reason == REASON_BRAKED,
+            "sim_time": round(st.t, 3),
+            "command": {"vx": vx, "vy": vy, "wz": wz},
+        }
+        if not settled:
+            return {"ok": False, "message": "Stream ended; stable stop is unconfirmed", "data": data}
+        if data["fallen"]:
+            return {"ok": False, "message": "fell while streaming velocity", "data": data}
+        if reason == REASON_EARLY_STOP:
+            return {"ok": True, "message": f"preempted (early_stop) after {data['moved_m']:.2f} m",
+                    "data": {**data, "preempted": True}}
+        if reason == REASON_STOPPED:
+            return {"ok": False, "message": f"stopped by the operator after {data['moved_m']:.2f} m", "data": data}
+        if reason == REASON_BRAKED:
+            return {"ok": False, "message": f"braked for clearance after {data['moved_m']:.2f} m", "data": data}
+        if reason in (REASON_CLEARANCE, "scene_test_active", REASON_SIM_DEAD):
+            return {"ok": False, "message": f"stream_velocity interrupted: {reason}", "data": data}
+        return {"ok": True, "message": f"streamed velocity ({vx:.2f}, {vy:.2f}, {wz:.2f}) for {duration_s:.2f} s",
+                "data": data}
+
+    def invoke(self, name: str, *, _progress=None, **args) -> dict:
+        if name != "stream_velocity":
+            return super().invoke(name, _progress=_progress, **args)
+        L = self.loco
+        if self._held:
+            why = "it fell" if self._hold_reason == HOLD_FALLEN else "the operator pressed the emergency stop"
+            return {
+                "ok": False,
+                "message": (
+                    f"the body is holding its pose because {why}; it will not move "
+                    f"until the operator releases it"
+                    + (" (reset the world first)" if self._hold_reason == HOLD_FALLEN else "")
+                ),
+                "data": {"reason": REASON_HELD, "held": True, "hold_reason": self._hold_reason},
+            }
+        if getattr(self, "_balance", None) is not None and self._balance.status()["error"]:
+            return {
+                "ok": False,
+                "message": "Standing feedback is unavailable; inspect Runtime status",
+                "data": {"executed": False, "reason": "standing_feedback_unavailable"},
+            }
+        try:
+            vx = float(args.get("vx", 0.0))
+            vy = float(args.get("vy", 0.0))
+            wz = float(args.get("wz", 0.0))
+            duration_s = float(args.get("duration_s", 1.0))
+        except (TypeError, ValueError):
+            return {"ok": False, "message": "stream_velocity arguments must be numbers"}
+        if not all(math.isfinite(v) for v in (vx, vy, wz, duration_s)) or duration_s <= 0:
+            return {"ok": False, "message": "velocity must be finite and duration_s must be finite and positive"}
+        vx_c, vy_c, wz_c = self._clip_stream_target(vx, vy, wz)
+        max_dur = float(L.get("max_stream_duration_s", 10.0))
+        capped_dur = min(duration_s, max_dur)
+        res = self.runner.run(
+            name,
+            lambda p, a: self._run_stream_skill(vx_c, vy_c, wz_c, capped_dur, p, a),
+            _progress,
+        )
+        self._last = res.get("message", "")
+        return res

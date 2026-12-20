@@ -117,3 +117,71 @@ def test_standing_qualification_binds_profile_code_and_actual_world_timing(tmp_p
     value._impl._balance.physics_dt = .002
     contract['implementation_sha256']['body/balance.py'] = '0' * 64
     assert not value.skill_transition_config()['validated']
+
+
+def test_stream_velocity_transition_and_early_stop_contract(tmp_path):
+    hashes = {}
+    for name in ('policy.onnx', 'contract.json', 'release.yaml'):
+        (tmp_path / name).write_text(name)
+        hashes[name] = hashlib.sha256(name.encode()).hexdigest()
+    pairs = [
+        ['move_forward', 'stream_velocity'],
+        ['stream_velocity', 'move_forward'],
+        ['stream_velocity', 'turn_left'],
+        ['turn_left', 'stream_velocity'],
+    ]
+    contract = {'validated': True, 'scenes': ['apt'], 'pairs': pairs, 'policy_sha256': hashes}
+    binding = SimpleNamespace(mode='sim', configuration={'skill_transitions': contract, 'scene_profile': 'apt'})
+    profile = SimpleNamespace(id='g1-stream-contract', family='humanoid', configuration={})
+    value = BuiltinRuntime(profile, binding)
+    value.stop = StopFlag()
+    state = {'running': '', 'held': False, 'stop_confirmed': True}
+    calls = []
+
+    def invoke(name, **kwargs):
+        calls.append(('invoke', name))
+        return {'ok': True, 'data': {'stop_confirmed': True}}
+
+    def setpoint(*, execution_id='', seq=0, ttl_ms=0.0, target=None, latest_frame_seq=None):
+        calls.append(('setpoint', seq, dict(target or {})))
+        state['running'] = 'stream_velocity'
+        return {'ok': True, 'execution_id': execution_id, 'seq': seq}
+
+    def preempt(*, mode='early_stop', reason='preempt'):
+        calls.append(('preempt', mode))
+        state['running'] = ''
+        state['stop_confirmed'] = True
+        return {'ok': True, 'mode': mode, 'held': False, 'stop_confirmed': True,
+                'stop_evidence': {'stop_confirmed': True}}
+
+    value._impl = SimpleNamespace(
+        policy=SimpleNamespace(dir=str(tmp_path)),
+        runner=SimpleNamespace(_control=threading.local(), running=''),
+        hold=lambda reason: {'ok': True, 'held': True, 'stop_confirmed': True},
+        status=lambda: {'held': state['held'], 'stop_evidence': {'stop_confirmed': state['stop_confirmed']}},
+        execution_status=lambda: {'running': bool(state['running']), 'execution': state['running']},
+        release=lambda: {'ok': True},
+        tools=lambda: [{'name': n, 'kind': 'skill'} for n in ('move_forward', 'turn_left', 'turn_right', 'stream_velocity')],
+        invoke=invoke,
+        setpoint=setpoint,
+        preempt=preempt,
+    )
+
+    # First discrete move_forward -> stream_velocity via setpoint -> early_stop -> turn_left.
+    assert value.invoke('move_forward', meters=1.0)['ok'] is True
+    assert value.setpoint(execution_id='e1', seq=1, ttl_ms=400.0, target={'vx': 0.5, 'vy': 0.0, 'wz': 0.0})['ok'] is True
+    # Subsequent stream packets do not re-check standing handover while active.
+    state['stop_confirmed'] = False
+    assert value.setpoint(execution_id='e1', seq=2, ttl_ms=400.0, target={'vx': 0.7, 'vy': 0.0, 'wz': 0.0})['ok'] is True
+    # Unpreempted switch to turn_left is refused while stream is running / unstopped.
+    assert not value.invoke('turn_left', degrees=45)['ok']
+    # Soft preempt early_stop preserves held=False and unlocks turn_left transition.
+    pre = value.preempt(mode='early_stop', reason='test')
+    assert pre['ok'] is True and pre['held'] is False and pre['stop_confirmed'] is True
+    assert value.invoke('turn_left', degrees=45)['ok'] is True
+    # Unlisted transition turn_left -> move_forward is refused.
+    assert not value.invoke('move_forward', meters=1.0)['ok']
+    # Transition back to stream_velocity is allowed, unless policy.onnx changed.
+    (tmp_path / 'policy.onnx').write_text('tampered')
+    assert not value.setpoint(execution_id='e2', seq=1, ttl_ms=400.0, target={'vx': 0.4})['ok']
+
