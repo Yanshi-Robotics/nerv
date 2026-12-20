@@ -331,7 +331,7 @@ class Ros2Runtime:
         self.binding = binding
         self.name = str(profile.id)
         self.family = str(profile.family)
-        self.version = "1.2.1"
+        self.version = "1.2.3"
 
         raw_cfg = dict(getattr(binding, "configuration", None) or {})
         self.settings: dict[str, Any] = {**DEFAULT_SETTINGS, **raw_cfg}

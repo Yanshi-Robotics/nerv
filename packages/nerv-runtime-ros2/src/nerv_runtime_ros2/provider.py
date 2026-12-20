@@ -20,7 +20,7 @@ from nerv_runtime_sdk.contracts import (
 )
 
 PROVIDER_ID = "ros2"
-PROVIDER_VERSION = "1.2.1"
+PROVIDER_VERSION = "1.2.3"
 
 CONFIGURATION_SCHEMA = {
     "type": "object",
