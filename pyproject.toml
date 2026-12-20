@@ -8,7 +8,8 @@ dynamic = ["version"]
 description = "NERV — a nervous system for robots: couples a brain to a body in a world, with tools within reach."
 readme = "README.md"
 requires-python = ">=3.11"
-license = "MIT"
+license = "LicenseRef-MITNC-1.0"
+license-files = ["LICENSE"]
 authors = [{ name = "Jeff Liu" }]
 keywords = ["robotics", "llm", "mcp", "mujoco", "lerobot", "embodied-ai"]
 dependencies = [

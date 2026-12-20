@@ -6,7 +6,7 @@
 
 **NERV is a model-agnostic, AI-native robot platform for external Agents, connecting local execution to real devices and simulated worlds.** Bring any Agent or multi-robot swarm orchestrator you already use; NERV provides observations, bounded skills, policy execution, operator controls, supervision receipts, instant E-STOP, Workspace MCP automation, and an auditable record of every run.
 
-**Brain Core ships inside NERV and contains no AI Agent, model provider, or conversation loop.** External Agents (such as Gemini / Antigravity, Codex, Claude Code, custom Python MCP clients, or independent companion swarm hosts like `nerv-harness`) own interpretation, planning, model calls, and context. Brain Core manages persistent World, Robot, and Brain identities, single-use `~35s` observation receipts, authority, and tasks; modular Capability Runtimes (`sim-mujoco`, `driver-ros2`, `driver-lerobot`, `driver-lerobot-smolvla`) own drivers, ACT/gait inference, control loops, and local stopping.
+**Brain Core ships inside NERV and contains no AI Agent, model provider, or conversation loop.** External Agents (such as Gemini / Antigravity, Codex, custom Python MCP clients, or independent companion swarm hosts like `nerv-harness`) own interpretation, planning, model calls, and context. Brain Core manages persistent World, Robot, and Brain identities, single-use `~35s` observation receipts, authority, and tasks; modular Capability Runtimes (`sim-mujoco`, `driver-ros2`, `driver-lerobot`, `driver-lerobot-smolvla`) own drivers, ACT/gait inference, control loops, and local stopping.
 
 ### What is in NERV 1.0.0
 
@@ -128,7 +128,7 @@ Manual takeover revokes external motion control and waits for stopping to be con
 | Kite 1 Quadcopter (`drone-kite1`) | 3D CAD showroom model with rotor animation, Downward ToF & Optical Flow sensor declarations, `city-sandbox` dual-helipad airspace (`sim-mujoco` + `driver-ros2`) | Simulation path only; real flight controller integration remains unverified |
 | Unitree G1 Sim | Managed `apt` & `house` World Packs v2, manual stride/turn teleop, and published Hugging Face ONNX gait/turn policy (`sim-mujoco`, 13 SHA-256 locked files preserved) | 0.9.1 Candidate 25 passed 3 paired `apt` rendezvous rounds on Linux CPU; 1.0.0 verified GPU HD/1080p/2K viewport and manual cross-skill teleop; physical G1 remains outside scope |
 | Unitree Go2 Sim | Adapter and 3D showroom profile | Motion blocked by missing complete deployment contract; no public motion claim |
-| External MCP Orchestrators | Stdio MCP (`nerv mcp --workspace` and `nerv mcp`) for Gemini (Antigravity), Codex, Claude Code, Python MCP SDK, and `nerv-harness` | Client/version-specific end-to-end acceptance varies per client; physical hardware requires operator approval |
+| External MCP Orchestrators | Stdio MCP (`nerv mcp --workspace` and `nerv mcp`) for Gemini (Antigravity), Codex, Python MCP SDK, and `nerv-harness` | Client/version-specific end-to-end acceptance varies per client; physical hardware requires operator approval |
 
 Standard SO-101 setup checks the computer, installs `driver-lerobot`, identifies a follower, checks existing motor/calibration prerequisites, confirms cameras, and saves configuration. Motor setup and new calibration remain external; connecting may energize motors—follow the [SO-101 guide](guides/standard-so101.md).
 

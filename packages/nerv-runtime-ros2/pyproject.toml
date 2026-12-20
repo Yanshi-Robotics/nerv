@@ -8,7 +8,7 @@ version = "1.0.0"
 description = "Pure-Python ROS 2 Jazzy runtime provider (Protocol 3.1) for NERV"
 readme = "README.md"
 requires-python = ">=3.11"
-license = "MIT"
+license = "LicenseRef-MITNC-1.0"
 dependencies = [
   "nerv-runtime-sdk==1.0.0",
   "filelock>=3.16",
