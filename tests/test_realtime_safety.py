@@ -2171,4 +2171,299 @@ def test_body_node_setpoint_concurrent_calls_preserve_monotonic_order_and_preemp
         node_hf.close_timers()
 
 
+def _make_invoke_race_fixture(*, require_control: bool = False):
+    cancel_calls: list[str] = []
+    preempt_calls: list[tuple[str, str]] = []
+    hold_calls: list[str] = []
+    sp_entered = threading.Event()
+    sp_release = threading.Event()
+    inv_entered = threading.Event()
+    inv_cancelled = threading.Event()
+
+    def _setpoint(*, execution_id, seq, ttl_ms, target, latest_frame_seq=None):
+        sp_entered.set()
+        assert sp_release.wait(timeout=3.0)
+        return {"ok": True, "execution_id": execution_id, "seq": seq}
+
+    def _invoke(name, *, _progress=None, **kw):
+        inv_entered.set()
+        if inv_cancelled.wait(timeout=0.12):
+            return {
+                "ok": False,
+                "execution_state": "stopped",
+                "reason": "stopped",
+                "stop_confirmed": False,
+            }
+        return {"ok": True, "execution_state": "completed", "action": name}
+
+    def _preempt(*, mode="early_stop", reason="preempt"):
+        preempt_calls.append((mode, reason))
+        return {"ok": True, "stop_confirmed": True, "stop_evidence": {"stop_confirmed": True}}
+
+    def _cancel(reason="cancelled"):
+        cancel_calls.append(reason)
+        if inv_entered.is_set():
+            inv_cancelled.set()
+        return {"ok": True, "stop_confirmed": True}
+
+    def _hold(reason="operator"):
+        hold_calls.append(reason)
+        impl.held = True
+        return {"ok": True, "held": True, "stop_confirmed": True, "stop_evidence": {"stop_confirmed": True}}
+
+    def _release():
+        impl.held = False
+        return {"ok": True, "held": False}
+
+    impl = SimpleNamespace(
+        name="fixture-sp-race",
+        family="mobile_base",
+        version="1.2.3",
+        held=False,
+        actions=lambda: [
+            {"name": "stream_velocity", "kind": "primitive", "description": "s", "parameters": {}},
+            {"name": "drive_velocity", "kind": "primitive", "description": "d", "parameters": {}},
+        ],
+        observe=lambda: ({}, []),
+        invoke=_invoke,
+        setpoint=_setpoint,
+        preempt=_preempt,
+        status=lambda: {"held": impl.held, "stop_evidence": {"stop_confirmed": True}},
+        stream_jpeg=lambda: None,
+        sensor_names=lambda: [],
+        config_options=lambda: [],
+        set_option=lambda k, v: {"ok": True},
+        hold=_hold,
+        cancel_current=_cancel,
+        release=_release,
+        execution_status=lambda: {"running": False},
+        close=lambda: None,
+    )
+    node = BodyNode(impl, guidance="test", stop=StopFlag(), armed=True, require_control=require_control)
+    return node, impl, {
+        "cancel_calls": cancel_calls,
+        "preempt_calls": preempt_calls,
+        "hold_calls": hold_calls,
+        "sp_entered": sp_entered,
+        "sp_release": sp_release,
+        "inv_entered": inv_entered,
+        "inv_cancelled": inv_cancelled,
+    }
+
+
+def test_body_node_setpoint_wedged_post_recovery_does_not_cancel_new_invoke():
+    # Subtest A: preempt escalation -> hold() -> release() -> re-arm -> new invoke("drive_velocity").
+    node_a, _impl_a, ev_a = _make_invoke_race_fixture(require_control=False)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            sp_fut = pool.submit(
+                node_a.setpoint,
+                execution_id="exec-a",
+                seq=1,
+                ttl_ms=500.0,
+                target={"vx": 0.2},
+            )
+            assert ev_a["sp_entered"].wait(timeout=2.0)
+
+            pre_code, pre_res = node_a.preempt(mode="early_stop", reason="wedged", timeout_s=0.05)
+            assert pre_code == 200 and pre_res["escalated_to_hold"] is True
+            assert "preempt_escalation" in ev_a["hold_calls"]
+
+            assert node_a.release()["ok"] is True
+            assert node_a.set_config("armed", "true")["armed"] is True
+            ev_a["cancel_calls"].clear()
+
+            inv_fut = pool.submit(node_a.invoke, "drive_velocity", vx=0.1)
+            assert ev_a["inv_entered"].wait(timeout=2.0)
+            ev_a["sp_release"].set()
+
+            sp_code, _sp_res = sp_fut.result(timeout=2.0)
+            inv_res = inv_fut.result(timeout=2.0)
+
+        assert sp_code == 409
+        assert "setpoint_fenced" not in ev_a["cancel_calls"]
+        assert inv_res["ok"] is True
+        assert inv_res["execution_state"] == "completed"
+    finally:
+        ev_a["sp_release"].set()
+        node_a.close_timers()
+
+    # Subtest B: disarm -> re-arm -> new invoke("drive_velocity") mid-flight.
+    node_b, _impl_b, ev_b = _make_invoke_race_fixture(require_control=False)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            sp_fut = pool.submit(
+                node_b.setpoint,
+                execution_id="exec-b",
+                seq=1,
+                ttl_ms=500.0,
+                target={"vx": 0.2},
+            )
+            assert ev_b["sp_entered"].wait(timeout=2.0)
+
+            assert node_b.set_config("armed", "false")["armed"] is False
+            assert ev_b["cancel_calls"] == ["disarmed"]
+            assert node_b.set_config("armed", "true")["armed"] is True
+            ev_b["cancel_calls"].clear()
+
+            inv_fut = pool.submit(node_b.invoke, "drive_velocity", vx=0.1)
+            assert ev_b["inv_entered"].wait(timeout=2.0)
+            ev_b["sp_release"].set()
+
+            sp_code, _sp_res = sp_fut.result(timeout=2.0)
+            inv_res = inv_fut.result(timeout=2.0)
+
+        assert sp_code == 409
+        assert "setpoint_fenced" not in ev_b["cancel_calls"]
+        assert inv_res["ok"] is True
+        assert inv_res["execution_state"] == "completed"
+    finally:
+        ev_b["sp_release"].set()
+        node_b.close_timers()
+
+    # Subtest C: require_control=False -> /control/claim -> new invoke("drive_velocity") mid-flight.
+    node_c, _impl_c, ev_c = _make_invoke_race_fixture(require_control=False)
+    app_c = build_app(node_c, [])
+    try:
+        with TestClient(app_c) as client, ThreadPoolExecutor(max_workers=2) as pool:
+            sp_fut = pool.submit(
+                node_c.setpoint,
+                execution_id="exec-c",
+                seq=1,
+                ttl_ms=500.0,
+                target={"vx": 0.2},
+            )
+            assert ev_c["sp_entered"].wait(timeout=2.0)
+
+            claim = client.post(
+                "/control/claim",
+                json={
+                    "token": "tok-c",
+                    "owner": "agent-c",
+                    "generation": 1,
+                    "allowed_actions": ["stream_velocity", "drive_velocity"],
+                    "max_runtime_s": 10.0,
+                    "action_budget": 5,
+                },
+            ).json()
+            assert claim["ok"] is True
+
+            inv_fut = pool.submit(node_c.invoke, "drive_velocity", vx=0.1)
+            assert ev_c["inv_entered"].wait(timeout=2.0)
+            ev_c["sp_release"].set()
+
+            sp_code, _sp_res = sp_fut.result(timeout=2.0)
+            inv_res = inv_fut.result(timeout=2.0)
+
+        assert sp_code == 409
+        assert "setpoint_fenced" not in ev_c["cancel_calls"]
+        assert inv_res["ok"] is True
+        assert inv_res["execution_state"] == "completed"
+    finally:
+        ev_c["sp_release"].set()
+        node_c.close_timers()
+
+
+def test_body_node_setpoint_budget_exhausted_or_disallowed_does_not_cancel_concurrent_invoke():
+    # Subtest A: require_control=True, action_budget=1; concurrent invoke() consumes last budget.
+    node_a, _impl_a, ev_a = _make_invoke_race_fixture(require_control=True)
+    app_a = build_app(node_a, [])
+    try:
+        with TestClient(app_a) as client:
+            claim = client.post(
+                "/control/claim",
+                json={
+                    "token": "tok-budget",
+                    "owner": "agent-budget",
+                    "generation": 1,
+                    "allowed_actions": ["stream_velocity", "drive_velocity"],
+                    "max_runtime_s": 10.0,
+                    "action_budget": 1,
+                },
+            ).json()
+            assert claim["ok"] is True
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                sp_fut = pool.submit(
+                    node_a.setpoint,
+                    token="tok-budget",
+                    generation=1,
+                    execution_id="exec-budget",
+                    seq=1,
+                    ttl_ms=500.0,
+                    target={"vx": 0.2},
+                    action="stream_velocity",
+                )
+                assert ev_a["sp_entered"].wait(timeout=2.0)
+
+                inv_fut = pool.submit(node_a.invoke, "drive_velocity", _nerv_control="tok-budget", vx=0.1)
+                assert ev_a["inv_entered"].wait(timeout=2.0)
+                ev_a["sp_release"].set()
+
+                sp_code, sp_res = sp_fut.result(timeout=2.0)
+                inv_res = inv_fut.result(timeout=2.0)
+
+            assert sp_code == 409
+            assert sp_res["ok"] is False
+            assert sp_res["message"] == "control action budget exhausted"
+            assert "setpoint_fenced" not in ev_a["cancel_calls"]
+            assert ev_a["preempt_calls"] == []
+            assert inv_res["ok"] is True
+            assert inv_res["execution_state"] == "completed"
+    finally:
+        ev_a["sp_release"].set()
+        node_a.close_timers()
+
+    # Subtest B: action disallowed mid-flight returns 409 without calling cancel_current("setpoint_fenced").
+    node_b, _impl_b, ev_b = _make_invoke_race_fixture(require_control=True)
+    app_b = build_app(node_b, [])
+    try:
+        with TestClient(app_b) as client:
+            claim = client.post(
+                "/control/claim",
+                json={
+                    "token": "tok-scheme",
+                    "owner": "agent-scheme",
+                    "generation": 1,
+                    "allowed_actions": ["stream_velocity", "drive_velocity"],
+                    "max_runtime_s": 10.0,
+                    "action_budget": 4,
+                },
+            ).json()
+            assert claim["ok"] is True
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                sp_fut = pool.submit(
+                    node_b.setpoint,
+                    token="tok-scheme",
+                    generation=1,
+                    execution_id="exec-scheme",
+                    seq=1,
+                    ttl_ms=500.0,
+                    target={"vx": 0.2},
+                    action="stream_velocity",
+                )
+                assert ev_b["sp_entered"].wait(timeout=2.0)
+
+                inv_fut = pool.submit(node_b.invoke, "drive_velocity", _nerv_control="tok-scheme", vx=0.1)
+                assert ev_b["inv_entered"].wait(timeout=2.0)
+                with node_b._control_lock:
+                    node_b._allowed_actions = frozenset(["drive_velocity"])
+                ev_b["sp_release"].set()
+
+                sp_code, sp_res = sp_fut.result(timeout=2.0)
+                inv_res = inv_fut.result(timeout=2.0)
+
+            assert sp_code == 409
+            assert sp_res["ok"] is False
+            assert sp_res["message"] == "action not permitted by active control scheme"
+            assert "setpoint_fenced" not in ev_b["cancel_calls"]
+            assert ev_b["preempt_calls"] == []
+            assert inv_res["ok"] is True
+            assert inv_res["execution_state"] == "completed"
+    finally:
+        ev_b["sp_release"].set()
+        node_b.close_timers()
+
+
 

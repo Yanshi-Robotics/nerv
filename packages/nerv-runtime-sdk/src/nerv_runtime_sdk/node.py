@@ -96,8 +96,11 @@ class BodyNode:
         self._setpoint_completed_seq = 0
         self._cancel_epoch = 0
         self._preempt_epoch = 0
+        self._hold_epoch = 0
+        self._arm_epoch = 0
         self._setpoint_commit_gen = 0
         self._preempting = 0
+        self._setpoint_fencing = 0
         self._control_token = None
         self._control_owner = None
         self._control_generation = 0
@@ -181,12 +184,15 @@ class BodyNode:
                 with self._control_lock:
                     self.invalidate_control()
                     self.armed = False
+                    self._arm_epoch += 1
                     self.stop.request()
                 if hasattr(self.impl, "cancel_current"):
                     self.impl.cancel_current("disarmed")
             else:
                 with self._control_lock:
+                    self._drain_setpoint_fencing_locked(min(1.0, self.stop_join_timeout_s))
                     self.armed = True
+                    self._arm_epoch += 1
             return {"ok": True, "message": f"body {'armed' if self.armed else 'disarmed'}",
                     "armed": self.armed}
         return self.impl.set_option(key, value)
@@ -239,6 +245,16 @@ class BodyNode:
         self._control_expiry_timer = None
         if timer is not None:
             timer.cancel()
+
+    def _drain_setpoint_fencing_locked(self, timeout_s: float = 1.0) -> None:
+        if self._setpoint_fencing <= 0:
+            return
+        deadline = time.monotonic() + max(0.05, float(timeout_s))
+        while self._setpoint_fencing > 0:
+            rem = deadline - time.monotonic()
+            if rem <= 0.0:
+                break
+            self._setpoint_idle.wait(timeout=rem)
 
     def setpoint_active(self) -> bool:
         with self._control_lock:
@@ -317,6 +333,7 @@ class BodyNode:
         with self._control_lock:
             self.invalidate_control()
             self.armed = False
+            self._hold_epoch += 1
             self.stop.request()
         return self.impl.hold(reason or "operator")
 
@@ -324,7 +341,9 @@ class BodyNode:
         result = self.impl.release()
         if result.get("ok"):
             with self._control_lock:
+                self._drain_setpoint_fencing_locked(min(1.0, self.stop_join_timeout_s))
                 self.armed = False
+                self._hold_epoch += 1
         return result
 
     def preempt(
@@ -593,12 +612,16 @@ class BodyNode:
                 expected_gen = self._control_generation
                 entry_cancel_epoch = self._cancel_epoch
                 entry_preempt_epoch = self._preempt_epoch
+                entry_hold_epoch = self._hold_epoch
+                entry_arm_epoch = self._arm_epoch
                 entry_commit_gen = self._setpoint_commit_gen
                 setpoint_impl = self._protocol_impl("setpoint")
                 preempt_impl = self._protocol_impl("preempt")
                 self._setpoint_call_seq += 1
                 call_id = self._setpoint_call_seq
 
+            will_fence_preempt = False
+            will_fence_cancel = False
             try:
                 if setpoint_impl is not None:
                     try:
@@ -628,11 +651,13 @@ class BodyNode:
                                 not token
                                 or token != self._control_token
                                 or time.monotonic() >= self._control_deadline
-                                or self._action_budget <= 0
-                                or not self._allowed_actions
-                                or (action is not None and action not in self._allowed_actions)
                             )
                         )
+                    )
+                    budget_exhausted = self.require_control and self._action_budget <= 0
+                    action_disallowed = self.require_control and (
+                        not self._allowed_actions
+                        or (action is not None and action not in self._allowed_actions)
                     )
                     preempted = self._preempting > 0 or self._preempt_epoch != entry_preempt_epoch
                     cross_exec_conflict = (
@@ -642,7 +667,14 @@ class BodyNode:
                     )
                     stale_seq = seq <= self._setpoint_seq.get(exec_id, -1)
 
-                    if not cancelled and not preempted and not cross_exec_conflict and not stale_seq:
+                    if (
+                        not cancelled
+                        and not budget_exhausted
+                        and not action_disallowed
+                        and not preempted
+                        and not cross_exec_conflict
+                        and not stale_seq
+                    ):
                         self._cancel_setpoint_timer_locked()
                         self._setpoint_commit_gen += 1
                         self._setpoint_seq[exec_id] = seq
@@ -666,7 +698,21 @@ class BodyNode:
                             "control_generation": expected_gen,
                         }
 
-                if preempted and not cancelled:
+                    if preempted and not cancelled:
+                        will_fence_preempt = True
+                        self._setpoint_fencing += 1
+                    elif cancelled:
+                        if (
+                            not held_now
+                            and self._hold_epoch == entry_hold_epoch
+                            and self._arm_epoch == entry_arm_epoch
+                            and self._control_generation == expected_gen
+                            and hasattr(self.impl, "cancel_current")
+                        ):
+                            will_fence_cancel = True
+                            self._setpoint_fencing += 1
+
+                if will_fence_preempt:
                     if preempt_impl is not None:
                         try:
                             fence_res = preempt_impl.preempt(mode="early_stop", reason="setpoint_fenced") or {}
@@ -688,16 +734,24 @@ class BodyNode:
                     return 409, {"ok": False, "message": "Setpoint rejected while stopping/preempting"}
 
                 if cancelled:
-                    if not held_now and hasattr(self.impl, "cancel_current"):
+                    if will_fence_cancel:
                         try:
                             self.impl.cancel_current("setpoint_fenced")
                         except Exception:
                             pass
                     return 409, {"ok": False, "held": held_now, "message": "Setpoint rejected while stopping/preempting"}
 
+                if budget_exhausted:
+                    return 409, {"ok": False, "message": "control action budget exhausted"}
+
+                if action_disallowed:
+                    return 409, {"ok": False, "message": "action not permitted by active control scheme"}
+
                 return 409, {"ok": False, "message": "stale or superseded setpoint"}
             finally:
                 with self._control_lock:
+                    if will_fence_preempt or will_fence_cancel:
+                        self._setpoint_fencing = max(0, self._setpoint_fencing - 1)
                     self._setpoint_completed_seq = call_id
                     self._setpoint_idle.notify_all()
 
@@ -860,6 +914,7 @@ def build_app(node: BodyNode, cors_origins: list[str]) -> FastAPI:
         if node.execution_status().get("running"):
             return {"ok": False, "message": "Confirm the old execution stopped before claiming control"}
         with node._control_lock:
+            node._drain_setpoint_fencing_locked(min(1.0, node.stop_join_timeout_s))
             if node._stopping or node._preempting > 0 or node.setpoint_active():
                 return {"ok": False, "message": "Wait for stop confirmation"}
             if not owner or not isinstance(generation, int) or generation <= node._control_generation:
@@ -931,6 +986,7 @@ def build_app(node: BodyNode, cors_origins: list[str]) -> FastAPI:
         with node._control_lock:
             node.invalidate_control()
             node.armed = False
+            node._arm_epoch += 1
             node.prepare_state = "unprepared"
             node.manifest_revision += 1
         impl.close()
@@ -941,6 +997,7 @@ def build_app(node: BodyNode, cors_origins: list[str]) -> FastAPI:
         with node._control_lock:
             node.invalidate_control()
             node.armed = False
+            node._arm_epoch += 1
         if not hasattr(impl, "torque_off"):
             return {"ok": False, "message": "Runtime does not offer torque release"}
         return impl.torque_off()
