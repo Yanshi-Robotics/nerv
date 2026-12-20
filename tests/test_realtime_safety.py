@@ -2466,4 +2466,267 @@ def test_body_node_setpoint_budget_exhausted_or_disallowed_does_not_cancel_concu
         node_b.close_timers()
 
 
+def test_body_node_setpoint_wedged_post_cancel_or_deadman_does_not_cancel_new_invoke():
+    # Subtest A: cancel() -> new invoke("drive_velocity") under require_control=False.
+    node_a, _impl_a, ev_a = _make_invoke_race_fixture(require_control=False)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            sp_fut = pool.submit(
+                node_a.setpoint,
+                execution_id="exec-cancel-inv",
+                seq=1,
+                ttl_ms=500.0,
+                target={"vx": 0.2},
+            )
+            assert ev_a["sp_entered"].wait(timeout=2.0)
+
+            cancel_res = node_a.cancel("operator_stop")
+            assert cancel_res["ok"] is True
+            ev_a["cancel_calls"].clear()
+
+            inv_fut = pool.submit(node_a.invoke, "drive_velocity", vx=0.1)
+            assert ev_a["inv_entered"].wait(timeout=2.0)
+            ev_a["sp_release"].set()
+
+            sp_code, _sp_res = sp_fut.result(timeout=2.0)
+            inv_res = inv_fut.result(timeout=2.0)
+
+        assert sp_code == 409
+        assert "setpoint_fenced" not in ev_a["cancel_calls"]
+        assert inv_res["ok"] is True
+        assert inv_res["execution_state"] == "completed"
+    finally:
+        ev_a["sp_release"].set()
+        node_a.close_timers()
+
+    # Subtest B: deadman_ttl_expired -> new invoke("drive_velocity") under require_control=False.
+    node_b, impl_b, ev_b = _make_invoke_race_fixture(require_control=False)
+    orig_sp_b = impl_b.setpoint
+
+    def _sp_seq2_blocks(*, execution_id, seq, ttl_ms, target, latest_frame_seq=None):
+        if seq == 1:
+            return {"ok": True, "execution_id": execution_id, "seq": seq}
+        return orig_sp_b(
+            execution_id=execution_id,
+            seq=seq,
+            ttl_ms=ttl_ms,
+            target=target,
+            latest_frame_seq=latest_frame_seq,
+        )
+
+    impl_b.setpoint = _sp_seq2_blocks
+    try:
+        assert node_b.setpoint(execution_id="exec-dm-inv", seq=1, ttl_ms=60.0, target={"vx": 0.1})[0] == 200
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            sp_fut = pool.submit(
+                node_b.setpoint,
+                execution_id="exec-dm-inv",
+                seq=2,
+                ttl_ms=500.0,
+                target={"vx": 0.2},
+            )
+            assert ev_b["sp_entered"].wait(timeout=2.0)
+
+            deadline = time.monotonic() + 2.0
+            while ("deadman_ttl_expired" not in ev_b["cancel_calls"] or node_b._stopping) and time.monotonic() < deadline:
+                time.sleep(0.01)
+            assert "deadman_ttl_expired" in ev_b["cancel_calls"]
+            assert node_b._stopping is False
+            ev_b["cancel_calls"].clear()
+
+            inv_fut = pool.submit(node_b.invoke, "drive_velocity", vx=0.1)
+            assert ev_b["inv_entered"].wait(timeout=2.0)
+            ev_b["sp_release"].set()
+
+            sp_code, _sp_res = sp_fut.result(timeout=2.0)
+            inv_res = inv_fut.result(timeout=2.0)
+
+        assert sp_code == 409
+        assert "setpoint_fenced" not in ev_b["cancel_calls"]
+        assert inv_res["ok"] is True
+        assert inv_res["execution_state"] == "completed"
+    finally:
+        ev_b["sp_release"].set()
+        node_b.close_timers()
+
+
+def test_body_node_release_drains_will_fence_preempt_and_prevents_stale_rehold():
+    from nerv_runtime_sdk.control import DispatchAuthority
+
+    # Subtest A: preempt() escalates to hold() while Phase 3 will_fence_preempt is in-flight;
+    # node.release() must drain Phase 3 before releasing and never be re-latched by stale hold().
+    dispatch_a = DispatchAuthority()
+    dispatch_a.enable(True)
+    hold_calls_a: list[str] = []
+    sp_entered_a = threading.Event()
+    sp_release_a = threading.Event()
+    pre_entered_a = threading.Event()
+    pre_release_a = threading.Event()
+    fence_entered_a = threading.Event()
+    fence_release_a = threading.Event()
+
+    def _sp_a(*, execution_id, seq, ttl_ms, target, latest_frame_seq=None):
+        sp_entered_a.set()
+        assert sp_release_a.wait(timeout=3.0)
+        return {"ok": True, "execution_id": execution_id, "seq": seq}
+
+    def _preempt_a(*, mode="early_stop", reason="preempt"):
+        if reason == "setpoint_fenced":
+            fence_entered_a.set()
+            assert fence_release_a.wait(timeout=3.0)
+            return {"ok": False, "held": dispatch_a.held, "message": "Runtime is held"}
+        pre_entered_a.set()
+        assert pre_release_a.wait(timeout=3.0)
+        return {"ok": False, "safety_breach": True, "message": "breach"}
+
+    def _hold_a(reason="operator"):
+        hold_calls_a.append(reason)
+        dispatch_a.revoke(hold=True)
+        return {"ok": True, "held": True, "stop_confirmed": True, "stop_evidence": {"stop_confirmed": True}}
+
+    def _release_a():
+        dispatch_a.release()
+        return {"ok": True, "held": False, "message": "Hold released"}
+
+    def _set_armed_a(enabled: bool):
+        dispatch_a.enable(enabled)
+
+    class _ReleaseFenceImpl:
+        name = "fixture-release-fence"
+        family = "mobile_base"
+        version = "1.2.3"
+
+        @property
+        def held(self):
+            return dispatch_a.held
+
+        def actions(self):
+            return [{"name": "stream_velocity", "kind": "primitive", "description": "s", "parameters": {}}]
+
+        def observe(self):
+            return {}, []
+
+        def invoke(self, name, *, _progress=None, **kw):
+            return {"ok": True}
+
+        setpoint = staticmethod(_sp_a)
+        preempt = staticmethod(_preempt_a)
+
+        def status(self):
+            return {"held": dispatch_a.held, "stop_evidence": {"stop_confirmed": True}}
+
+        def stream_jpeg(self):
+            return None
+
+        def sensor_names(self):
+            return []
+
+        def config_options(self):
+            return []
+
+        def set_option(self, k, v):
+            return {"ok": True}
+
+        set_armed = staticmethod(_set_armed_a)
+        hold = staticmethod(_hold_a)
+
+        def cancel_current(self, reason="cancelled"):
+            return {"ok": True, "stop_confirmed": True}
+
+        release = staticmethod(_release_a)
+
+        def execution_status(self):
+            return {"running": False}
+
+        def close(self):
+            return None
+
+    impl_a = _ReleaseFenceImpl()
+    node_a = BodyNode(impl_a, guidance="test", stop=StopFlag(), armed=True, require_control=False)
+    try:
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            sp_fut = pool.submit(
+                node_a.setpoint,
+                execution_id="exec-rel",
+                seq=1,
+                ttl_ms=500.0,
+                target={"vx": 0.2},
+            )
+            assert sp_entered_a.wait(timeout=2.0)
+
+            pre_fut = pool.submit(node_a.preempt, mode="early_stop", reason="op_preempt", timeout_s=1.0)
+            assert pre_entered_a.wait(timeout=2.0)
+
+            # Release Phase 2 setpoint so it enters Phase 3 will_fence_preempt before hold() runs.
+            sp_release_a.set()
+            assert fence_entered_a.wait(timeout=2.0)
+
+            # Now let preempt() escalate to hold() while will_fence_preempt is in-flight.
+            pre_release_a.set()
+            pre_code, pre_res = pre_fut.result(timeout=2.0)
+            assert pre_code == 200 and pre_res["escalated_to_hold"] is True
+            assert impl_a.held is True
+
+            # Call node.release() while will_fence_preempt is about to return ok=False, held=True.
+            rel_fut = pool.submit(node_a.release)
+            time.sleep(0.05)
+            fence_release_a.set()
+
+            rel_res = rel_fut.result(timeout=2.0)
+            sp_code, _sp_res = sp_fut.result(timeout=2.0)
+
+        assert sp_code == 409
+        assert rel_res["ok"] is True
+        assert rel_res["held"] is False
+        assert impl_a.held is False
+        arm_res = node_a.set_config("armed", "true")
+        assert arm_res["ok"] is True and arm_res["armed"] is True
+        assert hold_calls_a == ["preempt_escalation"]
+    finally:
+        sp_release_a.set()
+        pre_release_a.set()
+        fence_release_a.set()
+        node_a.close_timers()
+
+    # Subtest B: legitimate will_fence_preempt safety breach without prior hold() still escalates.
+    node_b, impl_b, ev_b = _make_invoke_race_fixture(require_control=False)
+    pre_entered_b = threading.Event()
+    pre_release_b = threading.Event()
+
+    def _preempt_b(*, mode="early_stop", reason="preempt"):
+        ev_b["preempt_calls"].append((mode, reason))
+        if reason == "setpoint_fenced":
+            return {"ok": False, "safety_breach": True, "message": "fenced breach"}
+        pre_entered_b.set()
+        assert pre_release_b.wait(timeout=3.0)
+        return {"ok": True, "stop_confirmed": True, "stop_evidence": {"stop_confirmed": True}}
+
+    impl_b.preempt = _preempt_b
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            sp_fut = pool.submit(
+                node_b.setpoint,
+                execution_id="exec-breach",
+                seq=1,
+                ttl_ms=500.0,
+                target={"vx": 0.2},
+            )
+            assert ev_b["sp_entered"].wait(timeout=2.0)
+            pre_fut = pool.submit(node_b.preempt, mode="early_stop", reason="op_preempt", timeout_s=1.0)
+            assert pre_entered_b.wait(timeout=2.0)
+            ev_b["sp_release"].set()
+            sp_code, _sp_res = sp_fut.result(timeout=2.0)
+            pre_release_b.set()
+            pre_code, pre_res = pre_fut.result(timeout=2.0)
+        assert sp_code == 409
+        assert "preempt_escalation" in ev_b["hold_calls"]
+        assert impl_b.held is True
+        assert pre_code == 200 and pre_res["escalated_to_hold"] is True and pre_res["held"] is True
+    finally:
+        ev_b["sp_release"].set()
+        pre_release_b.set()
+        node_b.close_timers()
+
+
+
 

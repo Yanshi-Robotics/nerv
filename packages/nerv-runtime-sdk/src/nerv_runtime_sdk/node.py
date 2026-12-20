@@ -98,6 +98,7 @@ class BodyNode:
         self._preempt_epoch = 0
         self._hold_epoch = 0
         self._arm_epoch = 0
+        self._invoke_epoch = 0
         self._setpoint_commit_gen = 0
         self._preempting = 0
         self._setpoint_fencing = 0
@@ -201,6 +202,8 @@ class BodyNode:
         control = args.pop("_nerv_control", None)
         kind = self._kinds.get(name, "primitive")
         if kind in MUTATING_KINDS or kind == "control":
+            with self._control_lock:
+                self._drain_setpoint_fencing_locked(min(1.0, self.stop_join_timeout_s))
             with self.control_guard(control):
                 if self.require_control:
                     if name not in self._allowed_actions or self._action_budget <= 0:
@@ -224,6 +227,18 @@ class BodyNode:
                 data["hold_reason"] = reason
             return {"ok": False, "message": "The Runtime is held; explicit control recovery is required before motion.",
                     "data": data}
+        if kind in MUTATING_KINDS or kind == "control":
+            with self._control_lock:
+                self._drain_setpoint_fencing_locked(min(1.0, self.stop_join_timeout_s))
+                if kind in MUTATING_KINDS and not self.armed:
+                    return {"ok": False, "message": ("the body is not armed, so it will not move. "
+                                                     "The operator arms it on the body node's page "
+                                                     "or through NERV.")}
+                if self.require_control and (
+                    not control or control != self._control_token or time.monotonic() >= self._control_deadline
+                ):
+                    raise InterruptedError("stale or missing control request")
+                self._invoke_epoch += 1
         return self.impl.invoke(name, _progress=_progress, **args)
 
     @contextlib.contextmanager
@@ -338,10 +353,11 @@ class BodyNode:
         return self.impl.hold(reason or "operator")
 
     def release(self) -> dict:
+        with self._control_lock:
+            self._drain_setpoint_fencing_locked(min(1.0, self.stop_join_timeout_s))
         result = self.impl.release()
         if result.get("ok"):
             with self._control_lock:
-                self._drain_setpoint_fencing_locked(min(1.0, self.stop_join_timeout_s))
                 self.armed = False
                 self._hold_epoch += 1
         return result
@@ -614,6 +630,7 @@ class BodyNode:
                 entry_preempt_epoch = self._preempt_epoch
                 entry_hold_epoch = self._hold_epoch
                 entry_arm_epoch = self._arm_epoch
+                entry_invoke_epoch = self._invoke_epoch
                 entry_commit_gen = self._setpoint_commit_gen
                 setpoint_impl = self._protocol_impl("setpoint")
                 preempt_impl = self._protocol_impl("preempt")
@@ -706,6 +723,7 @@ class BodyNode:
                             not held_now
                             and self._hold_epoch == entry_hold_epoch
                             and self._arm_epoch == entry_arm_epoch
+                            and self._invoke_epoch == entry_invoke_epoch
                             and self._control_generation == expected_gen
                             and hasattr(self.impl, "cancel_current")
                         ):
@@ -714,10 +732,11 @@ class BodyNode:
 
                 if will_fence_preempt:
                     if preempt_impl is not None:
+                        escalate_needed = False
                         try:
                             fence_res = preempt_impl.preempt(mode="early_stop", reason="setpoint_fenced") or {}
                         except Exception:
-                            self.hold("preempt_escalation")
+                            escalate_needed = True
                         else:
                             if isinstance(fence_res, dict) and (
                                 fence_res.get("safety_breach") is True
@@ -725,6 +744,16 @@ class BodyNode:
                                 or fence_res.get("reason") in ("safety_breach", "fallen")
                                 or fence_res.get("ok") is False
                             ):
+                                escalate_needed = True
+                        if escalate_needed:
+                            held_before_escalate = bool(getattr(self.impl, "held", False))
+                            with self._control_lock:
+                                should_escalate = (
+                                    self._hold_epoch == entry_hold_epoch
+                                    and self._arm_epoch == entry_arm_epoch
+                                    and not held_before_escalate
+                                )
+                            if should_escalate:
                                 self.hold("preempt_escalation")
                     elif hasattr(self.impl, "cancel_current"):
                         try:
