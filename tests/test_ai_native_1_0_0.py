@@ -14,7 +14,7 @@ from nerv.platform.mcp_workspace import WORKSPACE_TOOLS, WorkspaceBridge
 
 
 def test_version_is_1_0_0():
-    assert __version__ == "1.2.1"
+    assert __version__ == "1.2.3"
 
 
 def test_policy_sources_honors_https_hf_endpoint_and_rejects_bad_urls(monkeypatch):
@@ -67,7 +67,7 @@ def test_ai_guide_endpoints_and_ui_focus_monotonic(tmp_path, monkeypatch):
     r_llms = client.get("/llms.txt")
     assert r_llms.status_code == 200
     assert "text/plain" in r_llms.headers.get("content-type", "")
-    assert "NERV 1.2.1" in r_llms.text
+    assert "NERV 1.2.3" in r_llms.text
     assert "nerv mcp --workspace" in r_llms.text
     assert "Authorization:" not in r_llms.text
     assert "task_update" not in r_llms.text
@@ -76,7 +76,7 @@ def test_ai_guide_endpoints_and_ui_focus_monotonic(tmp_path, monkeypatch):
     r_manifest = client.get("/api/ai/manifest")
     assert r_manifest.status_code == 200
     manifest = r_manifest.json()
-    assert manifest["version"] == "1.2.1"
+    assert manifest["version"] == "1.2.3"
     assert manifest["schema"] == 1
     assert manifest["disk_layout"]
     assert set(manifest["mcp"]["workspace"]["tools"]) == set(WORKSPACE_TOOLS.keys())
@@ -124,7 +124,7 @@ def test_workspace_mcp_bridge_lifecycle_hardware_safety_and_token_redaction(tmp_
         bridge = WorkspaceBridge(root=tmp_path, base_url="http://127.0.0.1:8170", transport=transport)
         try:
             st = await bridge.call("nerv_status")
-            assert st["status"]["version"] == "1.2.1"
+            assert st["status"]["version"] == "1.2.3"
 
             reg = await bridge.call("nerv_registry")
             assert reg["bodies"] and reg["worlds"]
@@ -199,7 +199,7 @@ def test_cli_1_0_0_subcommands_offline(tmp_path, capsys):
     assert rc == 0
     out = json.loads(capsys.readouterr().out)
     assert out["running"] is False
-    assert out["version"] == "1.2.1"
+    assert out["version"] == "1.2.3"
 
     # nerv policy list
     rc = cli.main(["policy", "list", "--home", str(tmp_path)])

@@ -429,9 +429,9 @@ def test_launcher_multiprocess_shared_world_and_ros2_runtime(tmp_path, monkeypat
     # Provide temporary dist-info for entry-point discovery and bin/nerv-world-ros2 shim on PATH
     # without installing into the author checkout or mutating the managed validation venv.
     meta_dir = tmp_path / "site_meta"
-    dist_info = meta_dir / "nerv_runtime_ros2-1.2.1.dist-info"
+    dist_info = meta_dir / "nerv_runtime_ros2-1.2.3.dist-info"
     dist_info.mkdir(parents=True)
-    (dist_info / "METADATA").write_text("Metadata-Version: 2.1\nName: nerv-runtime-ros2\nVersion: 1.2.1\n")
+    (dist_info / "METADATA").write_text("Metadata-Version: 2.1\nName: nerv-runtime-ros2\nVersion: 1.2.3\n")
     (dist_info / "entry_points.txt").write_text(
         "[nerv.runtime_providers]\nros2 = nerv_runtime_ros2:Ros2Provider\n"
     )
@@ -801,9 +801,9 @@ def test_live_brain_core_shared_world_and_single_world_end_to_end(tmp_path, monk
     monkeypatch.setattr(paths, "node_coordination_dir", lambda: str(tmp_path / "coord"))
 
     meta_dir = tmp_path / "site_meta"
-    dist_info = meta_dir / "nerv_runtime_ros2-1.2.1.dist-info"
+    dist_info = meta_dir / "nerv_runtime_ros2-1.2.3.dist-info"
     dist_info.mkdir(parents=True)
-    (dist_info / "METADATA").write_text("Metadata-Version: 2.1\nName: nerv-runtime-ros2\nVersion: 1.2.1\n")
+    (dist_info / "METADATA").write_text("Metadata-Version: 2.1\nName: nerv-runtime-ros2\nVersion: 1.2.3\n")
     (dist_info / "entry_points.txt").write_text("[nerv.runtime_providers]\nros2 = nerv_runtime_ros2:Ros2Provider\n")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()

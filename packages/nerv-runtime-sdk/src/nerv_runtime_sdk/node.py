@@ -90,6 +90,18 @@ class BodyNode:
         if type(stop_join_timeout_s) not in (int, float) or not math.isfinite(stop_join_timeout_s) or stop_join_timeout_s <= 0:
             raise ValueError("stop_join_timeout_s must be finite and positive")
         self._control_lock = threading.RLock()
+        self._setpoint_call_lock = threading.Lock()
+        self._setpoint_idle = threading.Condition(self._control_lock)
+        self._setpoint_call_seq = 0
+        self._setpoint_completed_seq = 0
+        self._cancel_epoch = 0
+        self._preempt_epoch = 0
+        self._hold_epoch = 0
+        self._arm_epoch = 0
+        self._invoke_epoch = 0
+        self._setpoint_commit_gen = 0
+        self._preempting = 0
+        self._setpoint_fencing = 0
         self._control_token = None
         self._control_owner = None
         self._control_generation = 0
@@ -170,11 +182,18 @@ class BodyNode:
             if hasattr(self.impl, "set_armed"):
                 self.impl.set_armed(enabled)
             if not enabled:
-                self.invalidate_control()
-                self.stop.request()
+                with self._control_lock:
+                    self.invalidate_control()
+                    self.armed = False
+                    self._arm_epoch += 1
+                    self.stop.request()
                 if hasattr(self.impl, "cancel_current"):
                     self.impl.cancel_current("disarmed")
-            self.armed = enabled
+            else:
+                with self._control_lock:
+                    self._drain_setpoint_fencing_locked(min(1.0, self.stop_join_timeout_s))
+                    self.armed = True
+                    self._arm_epoch += 1
             return {"ok": True, "message": f"body {'armed' if self.armed else 'disarmed'}",
                     "armed": self.armed}
         return self.impl.set_option(key, value)
@@ -183,6 +202,8 @@ class BodyNode:
         control = args.pop("_nerv_control", None)
         kind = self._kinds.get(name, "primitive")
         if kind in MUTATING_KINDS or kind == "control":
+            with self._control_lock:
+                self._drain_setpoint_fencing_locked(min(1.0, self.stop_join_timeout_s))
             with self.control_guard(control):
                 if self.require_control:
                     if name not in self._allowed_actions or self._action_budget <= 0:
@@ -206,6 +227,18 @@ class BodyNode:
                 data["hold_reason"] = reason
             return {"ok": False, "message": "The Runtime is held; explicit control recovery is required before motion.",
                     "data": data}
+        if kind in MUTATING_KINDS or kind == "control":
+            with self._control_lock:
+                self._drain_setpoint_fencing_locked(min(1.0, self.stop_join_timeout_s))
+                if kind in MUTATING_KINDS and not self.armed:
+                    return {"ok": False, "message": ("the body is not armed, so it will not move. "
+                                                     "The operator arms it on the body node's page "
+                                                     "or through NERV.")}
+                if self.require_control and (
+                    not control or control != self._control_token or time.monotonic() >= self._control_deadline
+                ):
+                    raise InterruptedError("stale or missing control request")
+                self._invoke_epoch += 1
         return self.impl.invoke(name, _progress=_progress, **args)
 
     @contextlib.contextmanager
@@ -228,6 +261,16 @@ class BodyNode:
         if timer is not None:
             timer.cancel()
 
+    def _drain_setpoint_fencing_locked(self, timeout_s: float = 1.0) -> None:
+        if self._setpoint_fencing <= 0:
+            return
+        deadline = time.monotonic() + max(0.05, float(timeout_s))
+        while self._setpoint_fencing > 0:
+            rem = deadline - time.monotonic()
+            if rem <= 0.0:
+                break
+            self._setpoint_idle.wait(timeout=rem)
+
     def setpoint_active(self) -> bool:
         with self._control_lock:
             return bool(self._setpoint_active and time.monotonic() < self._setpoint_deadline)
@@ -236,6 +279,7 @@ class BodyNode:
         with self._control_lock:
             self._cancel_setpoint_timer_locked()
             self._cancel_control_expiry_timer_locked()
+            self._cancel_epoch += 1
 
     def invalidate_control(self):
         with self._control_lock:
@@ -243,6 +287,7 @@ class BodyNode:
             self._cancel_control_expiry_timer_locked()
             self._setpoint_seq.clear()
             self._control_token = None
+            self._cancel_epoch += 1
 
     def cancel(self, reason="cancelled", expected=None):
         with self._control_lock:
@@ -300,15 +345,21 @@ class BodyNode:
         return dict(result)
 
     def hold(self, reason: str = "operator") -> dict:
-        self.invalidate_control()
-        self.armed = False
-        self.stop.request()
+        with self._control_lock:
+            self.invalidate_control()
+            self.armed = False
+            self._hold_epoch += 1
+            self.stop.request()
         return self.impl.hold(reason or "operator")
 
     def release(self) -> dict:
+        with self._control_lock:
+            self._drain_setpoint_fencing_locked(min(1.0, self.stop_join_timeout_s))
         result = self.impl.release()
         if result.get("ok"):
-            self.armed = False
+            with self._control_lock:
+                self.armed = False
+                self._hold_epoch += 1
         return result
 
     def preempt(
@@ -332,6 +383,12 @@ class BodyNode:
                 return 409, {"ok": False, "message": "stale control generation"}
             gen = self._control_generation
             self._cancel_setpoint_timer_locked()
+            self._preempt_epoch += 1
+            self._preempting += 1
+            wait_for_call_seq = self._setpoint_call_seq
+            preempt_impl = self._protocol_impl("preempt")
+
+        try:
             if getattr(self.impl, "held", False):
                 st = self.impl.status() if hasattr(self.impl, "status") else {}
                 return 409, {
@@ -343,67 +400,39 @@ class BodyNode:
                     "stop_evidence": (st or {}).get("stop_evidence") or {"stop_confirmed": False},
                     "message": "Runtime is held",
                 }
-            preempt_impl = self._protocol_impl("preempt")
             was_running = bool(self.execution_status().get("running"))
             if was_running and preempt_impl is None:
-                self.stop.request()
+                with self._control_lock:
+                    if not self._stopping:
+                        self.stop.request()
 
-        res: dict = {}
-        preempt_error: Exception | None = None
-        try:
-            if preempt_impl is not None:
-                res = preempt_impl.preempt(mode=mode, reason=reason) or {}
-            elif was_running and hasattr(self.impl, "cancel_current"):
-                res = self.impl.cancel_current(reason) or {}
-            else:
-                res = {"ok": True, "message": f"Preempted ({mode})"}
-        except Exception as exc:
-            preempt_error = exc
+            res: dict = {}
+            preempt_error: Exception | None = None
+            try:
+                if preempt_impl is not None:
+                    res = preempt_impl.preempt(mode=mode, reason=reason) or {}
+                elif was_running and hasattr(self.impl, "cancel_current"):
+                    res = self.impl.cancel_current(reason) or {}
+                else:
+                    res = {"ok": True, "message": f"Preempted ({mode})"}
+            except Exception as exc:
+                preempt_error = exc
 
-        if not isinstance(res, dict):
-            res = {"ok": False, "message": "Invalid preempt result"}
+            if not isinstance(res, dict):
+                res = {"ok": False, "message": "Invalid preempt result"}
 
-        breach = (
-            preempt_error is not None
-            or res.get("safety_breach") is True
-            or res.get("fallen") is True
-            or res.get("reason") in ("safety_breach", "fallen")
-            or res.get("ok") is False
-        )
-        if breach:
-            hold_res = self.hold("preempt_escalation")
-            hold_ev = (
-                (hold_res.get("stop_evidence") if isinstance(hold_res, dict) else None)
-                or (self.impl.status() or {}).get("stop_evidence")
-                or {"stop_confirmed": bool(isinstance(hold_res, dict) and hold_res.get("stop_confirmed"))}
+            breach = (
+                preempt_error is not None
+                or res.get("safety_breach") is True
+                or res.get("fallen") is True
+                or res.get("reason") in ("safety_breach", "fallen")
+                or res.get("ok") is False
             )
-            return 200, {
-                "ok": False,
-                "escalated_to_hold": True,
-                "held": True,
-                "mode": mode,
-                "control_generation": gen,
-                "stop_confirmed": bool(hold_ev.get("stop_confirmed")),
-                "stop_evidence": hold_ev,
-                "message": "Preempt failed or breached safety boundary; escalated to hold",
-            }
-
-        deadline = time.monotonic() + max(0.05, float(timeout_s))
-        stop_confirmed = False
-        evidence = None
-        exec_running = False
-        while True:
-            exec_st = self.execution_status()
-            impl_st = (self.impl.status() or {}) if hasattr(self.impl, "status") else {}
-            exec_running = bool(exec_st.get("running"))
-            evidence = res.get("stop_evidence") or impl_st.get("stop_evidence")
-            stop_confirmed = bool(res.get("stop_confirmed")) or (
-                isinstance(evidence, dict) and evidence.get("stop_confirmed") is True
-            )
-            if impl_st.get("fallen") is True or impl_st.get("safety_breach") is True:
+            if breach:
                 hold_res = self.hold("preempt_escalation")
                 hold_ev = (
                     (hold_res.get("stop_evidence") if isinstance(hold_res, dict) else None)
+                    or (self.impl.status() or {}).get("stop_evidence")
                     or {"stop_confirmed": bool(isinstance(hold_res, dict) and hold_res.get("stop_confirmed"))}
                 )
                 return 200, {
@@ -414,47 +443,120 @@ class BodyNode:
                     "control_generation": gen,
                     "stop_confirmed": bool(hold_ev.get("stop_confirmed")),
                     "stop_evidence": hold_ev,
-                    "message": "Preempt detected safety breach; escalated to hold",
+                    "message": "Preempt failed or breached safety boundary; escalated to hold",
                 }
-            if not exec_running and (stop_confirmed or evidence is None):
-                break
-            if time.monotonic() >= deadline:
-                break
-            time.sleep(0.01)
 
-        if exec_running or (isinstance(evidence, dict) and evidence.get("stop_confirmed") is False and not stop_confirmed):
-            hold_res = self.hold("preempt_escalation")
-            hold_ev = (
-                (hold_res.get("stop_evidence") if isinstance(hold_res, dict) else None)
-                or (self.impl.status() or {}).get("stop_evidence")
-                or {"stop_confirmed": bool(isinstance(hold_res, dict) and hold_res.get("stop_confirmed"))}
-            )
+            deadline = time.monotonic() + max(0.05, float(timeout_s))
+            stop_confirmed = False
+            evidence = None
+            exec_running = False
+            while True:
+                exec_st = self.execution_status()
+                impl_st = (self.impl.status() or {}) if hasattr(self.impl, "status") else {}
+                exec_running = bool(exec_st.get("running"))
+                evidence = res.get("stop_evidence") or impl_st.get("stop_evidence")
+                stop_confirmed = bool(res.get("stop_confirmed")) or (
+                    isinstance(evidence, dict) and evidence.get("stop_confirmed") is True
+                )
+                if impl_st.get("fallen") is True or impl_st.get("safety_breach") is True:
+                    hold_res = self.hold("preempt_escalation")
+                    hold_ev = (
+                        (hold_res.get("stop_evidence") if isinstance(hold_res, dict) else None)
+                        or {"stop_confirmed": bool(isinstance(hold_res, dict) and hold_res.get("stop_confirmed"))}
+                    )
+                    return 200, {
+                        "ok": False,
+                        "escalated_to_hold": True,
+                        "held": True,
+                        "mode": mode,
+                        "control_generation": gen,
+                        "stop_confirmed": bool(hold_ev.get("stop_confirmed")),
+                        "stop_evidence": hold_ev,
+                        "message": "Preempt detected safety breach; escalated to hold",
+                    }
+                if not exec_running and (stop_confirmed or evidence is None):
+                    break
+                if time.monotonic() >= deadline:
+                    break
+                time.sleep(0.01)
+
+            with self._control_lock:
+                while self._setpoint_completed_seq < wait_for_call_seq:
+                    rem = deadline - time.monotonic()
+                    if rem <= 0.0:
+                        break
+                    self._setpoint_idle.wait(timeout=rem)
+                still_in_flight = self._setpoint_completed_seq < wait_for_call_seq
+
+            if wait_for_call_seq > 0 and not still_in_flight:
+                exec_st = self.execution_status()
+                impl_st = (self.impl.status() or {}) if hasattr(self.impl, "status") else {}
+                exec_running = bool(exec_st.get("running"))
+                evidence = res.get("stop_evidence") or impl_st.get("stop_evidence") or evidence
+                stop_confirmed = bool(res.get("stop_confirmed")) or (
+                    isinstance(evidence, dict) and evidence.get("stop_confirmed") is True
+                )
+                if (
+                    getattr(self.impl, "held", False)
+                    or impl_st.get("fallen") is True
+                    or impl_st.get("safety_breach") is True
+                ):
+                    hold_res = self.hold("preempt_escalation") if not getattr(self.impl, "held", False) else impl_st
+                    hold_ev = (
+                        (hold_res.get("stop_evidence") if isinstance(hold_res, dict) else None)
+                        or {"stop_confirmed": bool(isinstance(hold_res, dict) and hold_res.get("stop_confirmed"))}
+                    )
+                    return 200, {
+                        "ok": False,
+                        "escalated_to_hold": True,
+                        "held": True,
+                        "mode": mode,
+                        "control_generation": gen,
+                        "stop_confirmed": bool(hold_ev.get("stop_confirmed")),
+                        "stop_evidence": hold_ev,
+                        "message": "Preempt detected safety breach; escalated to hold",
+                    }
+
+            if (
+                still_in_flight
+                or exec_running
+                or (isinstance(evidence, dict) and evidence.get("stop_confirmed") is False and not stop_confirmed)
+            ):
+                hold_res = self.hold("preempt_escalation")
+                hold_ev = (
+                    (hold_res.get("stop_evidence") if isinstance(hold_res, dict) else None)
+                    or (self.impl.status() or {}).get("stop_evidence")
+                    or {"stop_confirmed": bool(isinstance(hold_res, dict) and hold_res.get("stop_confirmed"))}
+                )
+                return 200, {
+                    "ok": False,
+                    "escalated_to_hold": True,
+                    "held": True,
+                    "mode": mode,
+                    "control_generation": gen,
+                    "stop_confirmed": bool(hold_ev.get("stop_confirmed")),
+                    "stop_evidence": hold_ev,
+                    "message": "Preempt timed out waiting for stop confirmation; escalated to hold",
+                }
+
+            if was_running and preempt_impl is None:
+                with self._control_lock:
+                    if not self._stopping and not getattr(self.impl, "held", False) and self._control_token is not None:
+                        self.stop.clear()
+
             return 200, {
-                "ok": False,
-                "escalated_to_hold": True,
-                "held": True,
+                "ok": True,
+                "escalated_to_hold": False,
+                "held": bool(getattr(self.impl, "held", False)),
                 "mode": mode,
                 "control_generation": gen,
-                "stop_confirmed": bool(hold_ev.get("stop_confirmed")),
-                "stop_evidence": hold_ev,
-                "message": "Preempt timed out waiting for stop confirmation; escalated to hold",
+                "stop_confirmed": stop_confirmed or (evidence is None),
+                "stop_evidence": evidence or {"stop_confirmed": True},
+                "message": str(res.get("message") or f"Preempted ({mode})"),
             }
-
-        if was_running and preempt_impl is None:
+        finally:
             with self._control_lock:
-                if not self._stopping and not getattr(self.impl, "held", False) and self._control_token is not None:
-                    self.stop.clear()
-
-        return 200, {
-            "ok": True,
-            "escalated_to_hold": False,
-            "held": bool(getattr(self.impl, "held", False)),
-            "mode": mode,
-            "control_generation": gen,
-            "stop_confirmed": stop_confirmed or (evidence is None),
-            "stop_evidence": evidence or {"stop_confirmed": True},
-            "message": str(res.get("message") or f"Preempted ({mode})"),
-        }
+                self._preempting = max(0, self._preempting - 1)
 
     def _on_setpoint_deadman_expired(
         self, expected_token: str | None, expected_gen: int, exec_id: str, seq: int
@@ -470,6 +572,7 @@ class BodyNode:
                 return
             self._setpoint_active = False
             self._setpoint_timer = None
+            self._cancel_epoch += 1
         self.cancel("deadman_ttl_expired", expected=expected_token if self.require_control else None)
 
     def setpoint(
@@ -491,77 +594,195 @@ class BodyNode:
         if not isinstance(target, dict):
             return 400, {"ok": False, "message": "target must be an object"}
         exec_id = str(execution_id or "default")
+        ttl_s = float(ttl_ms) / 1000.0
 
-        with self._control_lock:
-            if self.require_control:
-                if not token or token != self._control_token or time.monotonic() >= self._control_deadline:
-                    return 401, {"ok": False, "message": "stale or missing control token"}
-                if type(generation) is not int or generation != self._control_generation:
-                    return 409, {"ok": False, "message": "stale control generation"}
-                if self._action_budget <= 0 or not self._allowed_actions:
-                    return 409, {"ok": False, "message": "action budget exhausted"}
-                if action is not None and action not in self._allowed_actions:
-                    return 403, {"ok": False, "message": "action outside control scheme"}
-            elif generation is not None and (type(generation) is not int or generation != self._control_generation):
-                return 409, {"ok": False, "message": "stale control generation"}
-
-            if not self.armed:
-                return 403, {"ok": False, "message": "the body is not armed"}
+        with self._setpoint_call_lock:
             if getattr(self.impl, "held", False):
                 return 409, {"ok": False, "held": True, "message": "the runtime is held"}
 
-            last_seq = self._setpoint_seq.get(exec_id, -1)
-            if seq <= last_seq:
-                return 409, {"ok": False, "message": "stale setpoint seq", "seq": last_seq}
+            with self._control_lock:
+                if self._stopping:
+                    return 409, {"ok": False, "message": "Setpoint rejected while stopping/preempting"}
+                if self._preempting > 0:
+                    return 409, {"ok": False, "message": "Setpoint rejected while stopping/preempting"}
+                if self.require_control:
+                    if not token or token != self._control_token or time.monotonic() >= self._control_deadline:
+                        return 401, {"ok": False, "message": "stale or missing control token"}
+                    if type(generation) is not int or generation != self._control_generation:
+                        return 409, {"ok": False, "message": "stale control generation"}
+                    if self._action_budget <= 0 or not self._allowed_actions:
+                        return 409, {"ok": False, "message": "action budget exhausted"}
+                    if action is not None and action not in self._allowed_actions:
+                        return 403, {"ok": False, "message": "action outside control scheme"}
+                elif generation is not None and (type(generation) is not int or generation != self._control_generation):
+                    return 409, {"ok": False, "message": "stale control generation"}
 
-            if self._setpoint_timer is not None:
-                self._setpoint_timer.cancel()
-                self._setpoint_timer = None
+                if not self.armed:
+                    return 403, {"ok": False, "message": "the body is not armed"}
 
-            self._setpoint_seq[exec_id] = seq
-            self._setpoint_exec_id = exec_id
-            self._setpoint_active = True
-            self._setpoint_last_target = dict(target)
-            self._setpoint_deadline = time.monotonic() + (float(ttl_ms) / 1000.0)
-            expected_token = self._control_token
-            expected_gen = self._control_generation
-            timer = threading.Timer(
-                float(ttl_ms) / 1000.0,
-                self._on_setpoint_deadman_expired,
-                args=(expected_token, expected_gen, exec_id, seq),
-            )
-            timer.daemon = True
-            self._setpoint_timer = timer
-            timer.start()
+                last_seq = self._setpoint_seq.get(exec_id, -1)
+                if seq <= last_seq:
+                    return 409, {"ok": False, "message": "stale setpoint seq", "seq": last_seq}
 
-        setpoint_impl = self._protocol_impl("setpoint")
-        if setpoint_impl is not None:
+                expected_token = self._control_token
+                expected_gen = self._control_generation
+                entry_cancel_epoch = self._cancel_epoch
+                entry_preempt_epoch = self._preempt_epoch
+                entry_hold_epoch = self._hold_epoch
+                entry_arm_epoch = self._arm_epoch
+                entry_invoke_epoch = self._invoke_epoch
+                entry_commit_gen = self._setpoint_commit_gen
+                setpoint_impl = self._protocol_impl("setpoint")
+                preempt_impl = self._protocol_impl("preempt")
+                self._setpoint_call_seq += 1
+                call_id = self._setpoint_call_seq
+
+            will_fence_preempt = False
+            will_fence_cancel = False
             try:
-                res = setpoint_impl.setpoint(
-                    execution_id=exec_id,
-                    seq=seq,
-                    ttl_ms=float(ttl_ms),
-                    target=dict(target),
-                    latest_frame_seq=latest_frame_seq,
-                )
-            except Exception as exc:
-                with self._control_lock:
-                    if self._setpoint_seq.get(exec_id) == seq:
-                        self._cancel_setpoint_timer_locked()
-                return 409, {"ok": False, "message": str(exc)}
-            if isinstance(res, dict) and res.get("ok") is False:
-                with self._control_lock:
-                    if self._setpoint_seq.get(exec_id) == seq:
-                        self._cancel_setpoint_timer_locked()
-                return 409, res
+                if setpoint_impl is not None:
+                    try:
+                        res = setpoint_impl.setpoint(
+                            execution_id=exec_id,
+                            seq=seq,
+                            ttl_ms=float(ttl_ms),
+                            target=dict(target),
+                            latest_frame_seq=latest_frame_seq,
+                        )
+                    except Exception as exc:
+                        return 409, {"ok": False, "message": str(exc)}
+                    if isinstance(res, dict) and res.get("ok") is False:
+                        return 409, res
 
-        return 200, {
-            "ok": True,
-            "execution_id": exec_id,
-            "seq": seq,
-            "ttl_ms": float(ttl_ms),
-            "control_generation": expected_gen,
-        }
+                held_now = bool(getattr(self.impl, "held", False))
+                with self._control_lock:
+                    cancelled = (
+                        self._stopping
+                        or self._cancel_epoch != entry_cancel_epoch
+                        or not self.armed
+                        or held_now
+                        or self._control_generation != expected_gen
+                        or (
+                            self.require_control
+                            and (
+                                not token
+                                or token != self._control_token
+                                or time.monotonic() >= self._control_deadline
+                            )
+                        )
+                    )
+                    budget_exhausted = self.require_control and self._action_budget <= 0
+                    action_disallowed = self.require_control and (
+                        not self._allowed_actions
+                        or (action is not None and action not in self._allowed_actions)
+                    )
+                    preempted = self._preempting > 0 or self._preempt_epoch != entry_preempt_epoch
+                    cross_exec_conflict = (
+                        self._setpoint_commit_gen != entry_commit_gen
+                        and self._setpoint_active
+                        and self._setpoint_exec_id != exec_id
+                    )
+                    stale_seq = seq <= self._setpoint_seq.get(exec_id, -1)
+
+                    if (
+                        not cancelled
+                        and not budget_exhausted
+                        and not action_disallowed
+                        and not preempted
+                        and not cross_exec_conflict
+                        and not stale_seq
+                    ):
+                        self._cancel_setpoint_timer_locked()
+                        self._setpoint_commit_gen += 1
+                        self._setpoint_seq[exec_id] = seq
+                        self._setpoint_exec_id = exec_id
+                        self._setpoint_active = True
+                        self._setpoint_last_target = dict(target)
+                        self._setpoint_deadline = time.monotonic() + ttl_s
+                        timer = threading.Timer(
+                            ttl_s,
+                            self._on_setpoint_deadman_expired,
+                            args=(expected_token, expected_gen, exec_id, seq),
+                        )
+                        timer.daemon = True
+                        self._setpoint_timer = timer
+                        timer.start()
+                        return 200, {
+                            "ok": True,
+                            "execution_id": exec_id,
+                            "seq": seq,
+                            "ttl_ms": float(ttl_ms),
+                            "control_generation": expected_gen,
+                        }
+
+                    if preempted and not cancelled:
+                        will_fence_preempt = True
+                        self._setpoint_fencing += 1
+                    elif cancelled:
+                        if (
+                            not held_now
+                            and self._hold_epoch == entry_hold_epoch
+                            and self._arm_epoch == entry_arm_epoch
+                            and self._invoke_epoch == entry_invoke_epoch
+                            and self._control_generation == expected_gen
+                            and hasattr(self.impl, "cancel_current")
+                        ):
+                            will_fence_cancel = True
+                            self._setpoint_fencing += 1
+
+                if will_fence_preempt:
+                    if preempt_impl is not None:
+                        escalate_needed = False
+                        try:
+                            fence_res = preempt_impl.preempt(mode="early_stop", reason="setpoint_fenced") or {}
+                        except Exception:
+                            escalate_needed = True
+                        else:
+                            if isinstance(fence_res, dict) and (
+                                fence_res.get("safety_breach") is True
+                                or fence_res.get("fallen") is True
+                                or fence_res.get("reason") in ("safety_breach", "fallen")
+                                or fence_res.get("ok") is False
+                            ):
+                                escalate_needed = True
+                        if escalate_needed:
+                            held_before_escalate = bool(getattr(self.impl, "held", False))
+                            with self._control_lock:
+                                should_escalate = (
+                                    self._hold_epoch == entry_hold_epoch
+                                    and self._arm_epoch == entry_arm_epoch
+                                    and not held_before_escalate
+                                )
+                            if should_escalate:
+                                self.hold("preempt_escalation")
+                    elif hasattr(self.impl, "cancel_current"):
+                        try:
+                            self.impl.cancel_current("setpoint_fenced")
+                        except Exception:
+                            pass
+                    return 409, {"ok": False, "message": "Setpoint rejected while stopping/preempting"}
+
+                if cancelled:
+                    if will_fence_cancel:
+                        try:
+                            self.impl.cancel_current("setpoint_fenced")
+                        except Exception:
+                            pass
+                    return 409, {"ok": False, "held": held_now, "message": "Setpoint rejected while stopping/preempting"}
+
+                if budget_exhausted:
+                    return 409, {"ok": False, "message": "control action budget exhausted"}
+
+                if action_disallowed:
+                    return 409, {"ok": False, "message": "action not permitted by active control scheme"}
+
+                return 409, {"ok": False, "message": "stale or superseded setpoint"}
+            finally:
+                with self._control_lock:
+                    if will_fence_preempt or will_fence_cancel:
+                        self._setpoint_fencing = max(0, self._setpoint_fencing - 1)
+                    self._setpoint_completed_seq = call_id
+                    self._setpoint_idle.notify_all()
 
 
 def build_app(node: BodyNode, cors_origins: list[str]) -> FastAPI:
@@ -719,15 +940,16 @@ def build_app(node: BodyNode, cors_origins: list[str]) -> FastAPI:
                 or not isinstance(duration, (int, float)) or not math.isfinite(duration) or duration <= 0
                 or not isinstance(budget, int) or isinstance(budget, bool) or budget <= 0):
             return {"ok": False, "message": "A bounded action grant is required"}
+        if node.execution_status().get("running"):
+            return {"ok": False, "message": "Confirm the old execution stopped before claiming control"}
         with node._control_lock:
-            if node._stopping:
+            node._drain_setpoint_fencing_locked(min(1.0, node.stop_join_timeout_s))
+            if node._stopping or node._preempting > 0 or node.setpoint_active():
                 return {"ok": False, "message": "Wait for stop confirmation"}
             if not owner or not isinstance(generation, int) or generation <= node._control_generation:
                 return {"ok": False, "message": "stale control generation"}
             if node._control_owner is not None and node._control_owner != owner:
                 return {"ok": False, "message": "runtime belongs to another controller; restart the worker for a new instance"}
-            if node.execution_status().get("running"):
-                return {"ok": False, "message": "Confirm the old execution stopped before claiming control"}
             node._control_owner, node._control_generation = owner, generation
             node._control_token = token
             node._allowed_actions = frozenset(allowed)
@@ -736,6 +958,7 @@ def build_app(node: BodyNode, cors_origins: list[str]) -> FastAPI:
             node._cancel_setpoint_timer_locked()
             node._cancel_control_expiry_timer_locked()
             node._setpoint_seq.clear()
+            node._cancel_epoch += 1
             timer = threading.Timer(
                 duration,
                 node.cancel,
@@ -789,17 +1012,21 @@ def build_app(node: BodyNode, cors_origins: list[str]) -> FastAPI:
 
     @app.post("/device/close")
     def close_device():
-        node.invalidate_control()
-        node.armed = False
-        node.prepare_state = "unprepared"
-        node.manifest_revision += 1
+        with node._control_lock:
+            node.invalidate_control()
+            node.armed = False
+            node._arm_epoch += 1
+            node.prepare_state = "unprepared"
+            node.manifest_revision += 1
         impl.close()
         return {"ok": True, "prepared": False}
 
     @app.post("/device/torque-off")
     def torque_off():
-        node.invalidate_control()
-        node.armed = False
+        with node._control_lock:
+            node.invalidate_control()
+            node.armed = False
+            node._arm_epoch += 1
         if not hasattr(impl, "torque_off"):
             return {"ok": False, "message": "Runtime does not offer torque release"}
         return impl.torque_off()
