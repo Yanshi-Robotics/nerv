@@ -1,0 +1,131 @@
+{
+  "schema_version": 2,
+  "embodiment_id": "rainbow-rby1",
+  "fk_samples": 512,
+  "workspace_bounds_m": {
+    "ee_z_min_m": 0.0534,
+    "ee_z_max_m": 2.0585,
+    "ee_z_min_with_wbc_squat_m": 0.0534,
+    "ee_forward_z_min_m": 0.0653,
+    "ee_forward_z_max_m": 2.0585,
+    "ee_r_max_m": 1.6107
+  },
+  "doorway_clearance": {
+    "base_width_m": 0.6,
+    "effective_swept_width_m": 0.6,
+    "stowed_arm_max_width_m": 0.58,
+    "standard_door_0p80m_margin_per_side_mm": 100.0,
+    "bathroom_door_0p72m_margin_per_side_mm": 60.0,
+    "clears_0p80m_standard_door": true,
+    "clears_0p72m_bathroom_door": true
+  },
+  "normal_apt_summary": {
+    "standing_pass_count": 10,
+    "wbc_squat_pass_count": 0,
+    "total_capable_count": 10,
+    "total_tasks": 10,
+    "coverage_label": "10/10"
+  },
+  "normal_apt_tasks": {
+    "T01_cold_drink_delivery": {
+      "name": "Cold Drink Delivery",
+      "status": "pass",
+      "required_z_range_m": [
+        0.45,
+        1.15
+      ],
+      "requires_0p72m_door": false,
+      "reason": "Standing/lift FK Z [0.053, 2.059] m covers [0.45, 1.15] m"
+    },
+    "T02_grocery_restock": {
+      "name": "Grocery Restocking",
+      "status": "pass",
+      "required_z_range_m": [
+        0.75,
+        1.15
+      ],
+      "requires_0p72m_door": false,
+      "reason": "Standing/lift FK Z [0.053, 2.059] m covers [0.75, 1.15] m"
+    },
+    "T03_vegetable_slicing": {
+      "name": "Vegetable Slicing Prep",
+      "status": "pass",
+      "required_z_range_m": [
+        0.85,
+        0.9
+      ],
+      "requires_0p72m_door": false,
+      "reason": "Standing/lift FK Z [0.053, 2.059] m covers [0.85, 0.90] m"
+    },
+    "T04_bread_breakfast_plate": {
+      "name": "Bread Slicing & Breakfast Plating",
+      "status": "pass",
+      "required_z_range_m": [
+        0.75,
+        0.88
+      ],
+      "requires_0p72m_door": false,
+      "reason": "Standing/lift FK Z [0.053, 2.059] m covers [0.75, 0.88] m"
+    },
+    "T05_dining_cleanup_trash": {
+      "name": "Dining Cleanup & Trash Sort",
+      "status": "pass",
+      "required_z_range_m": [
+        0.66,
+        0.85
+      ],
+      "requires_0p72m_door": false,
+      "reason": "Standing/lift FK Z [0.053, 2.059] m covers [0.66, 0.85] m"
+    },
+    "T06_gather_dirty_clothes": {
+      "name": "Gather Dirty Clothes to Hamper",
+      "status": "pass",
+      "required_z_range_m": [
+        0.42,
+        0.58
+      ],
+      "requires_0p72m_door": false,
+      "reason": "Standing/lift FK Z [0.053, 2.059] m covers [0.42, 0.58] m"
+    },
+    "T07_load_washing_machine": {
+      "name": "Load Front-Load Washer & Start",
+      "status": "pass",
+      "required_z_range_m": [
+        0.45,
+        0.8
+      ],
+      "requires_0p72m_door": false,
+      "reason": "Standing/lift FK Z [0.053, 2.059] m covers [0.45, 0.80] m"
+    },
+    "T08_washer_to_dryer": {
+      "name": "Washer-to-Dryer Laundry Transfer",
+      "status": "pass",
+      "required_z_range_m": [
+        0.45,
+        0.55
+      ],
+      "requires_0p72m_door": false,
+      "reason": "Standing/lift FK Z [0.053, 2.059] m covers [0.45, 0.55] m"
+    },
+    "T09_cat_wand_play": {
+      "name": "Closed-Loop Cat Wand Play",
+      "status": "pass",
+      "required_z_range_m": [
+        0.45,
+        0.95
+      ],
+      "requires_0p72m_door": false,
+      "reason": "Standing/lift FK Z [0.053, 2.059] m covers [0.45, 0.95] m"
+    },
+    "T10_toilet_scrub": {
+      "name": "Bathroom Toilet Lid & Bowl Scrubbing",
+      "status": "pass",
+      "required_z_range_m": [
+        0.38,
+        0.8
+      ],
+      "requires_0p72m_door": true,
+      "reason": "Standing/lift FK Z [0.053, 2.059] m covers [0.38, 0.80] m"
+    }
+  }
+}

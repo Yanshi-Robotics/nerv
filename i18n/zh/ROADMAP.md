@@ -28,11 +28,11 @@ NERV 是模型无关、AI 原生的机器人运行基础，面向外部 Agent �
 
 ## 真实与仿真迁移
 
-状态：探索中。
+状态：2.0.0 开源框架基础能力已落地（`packages/nerv-runtime-sdk`、`packages/nerv-runtime-kernel`、`packages/nerv-embodiment-compiler`）；真机迁移验收仍须操作者单独授权。
 
-长期方向包括 Real2Sim、Sim2Real 和多阶段迁移。Project、不可变资产／策略修订，以及独立环境绑定，为可追溯比较提供基础。预留的项目类型目前不运行迁移流程。
+NERV 2.0.0 已交付 Protocol 3.3 契约与许可证防火墙（`packages/nerv-runtime-sdk`）、零 ROS Ring-0 内核（`packages/nerv-runtime-kernel`）以及单源 `EmbodimentSpecV2` 本体编译框架（`packages/nerv-embodiment-compiler`）。详见[NERV 2.0.0 架构概览](nerv-2.0-rua-os.md)与[新机型接入指南](embodiment-onboarding-v2.md)。
 
-下一步选择一个机器人与任务，定义标定和观测对应关系，建立评价标准。完成需要可复现变换、部署契约检查，以及分别记录的仿真与真机结果。场景能加载或动作维度相同，不证明迁移成功。
+下一步是持续接入官方开源 URDF/MJCF 示范机型、发布供格式检阅的评估示例包，并按机型独立完成真机验收；仿真通过不等于真机验收通过。
 
 ## 插件管理
 

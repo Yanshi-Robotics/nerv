@@ -1,0 +1,260 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mujoco model="pal_tiago_pro">
+  <compiler angle="radian" autolimits="true" />
+  <default>
+    <default class="pal_tiago_pro">
+      <site group="5" size="0.012" rgba="0.95 0.25 0.20 0.85" />
+      <default class="pal_tiago_pro_visual">
+        <geom group="2" contype="0" conaffinity="0" density="0" />
+      </default>
+      <default class="pal_tiago_pro_collision">
+        <geom group="3" rgba="0.25 0.55 0.85 0.45" solref="0.01 1" condim="3" />
+      </default>
+    </default>
+  </default>
+  <asset>
+    <mesh name="tiago_pro_base_shell" file="meshes/tiago_pro_base_shell.obj" />
+    <mesh name="tiago_pro_torso_lift_column" file="meshes/tiago_pro_torso_lift_column.obj" />
+    <material name="pal_tiago_pro_body_mat" rgba="0.92 0.93 0.95 1" specular="0.45" shininess="0.35" />
+    <material name="pal_tiago_pro_accent_mat" rgba="0.12 0.42 0.68 1" specular="0.60" shininess="0.50" />
+    <material name="pal_tiago_pro_dark_mat" rgba="0.14 0.16 0.19 1" specular="0.35" shininess="0.25" />
+  </asset>
+  <worldbody>
+    <body name="base_link" pos="0 0 0" childclass="pal_tiago_pro">
+      <freejoint name="pal_tiago_pro_root_freejoint" />
+      <inertial pos="0 0 0.14" mass="38" diaginertia="1.03993 1.17167 1.71507" />
+      <geom name="base_link_vis_mesh_tiago_pro_base_shell" class="pal_tiago_pro_visual" type="mesh" mesh="tiago_pro_base_shell" material="pal_tiago_pro_body_mat" />
+      <geom name="base_link_vis_bumper" class="pal_tiago_pro_visual" type="box" pos="0 0 0.0898" size="0.27 0.25 0.0392" material="pal_tiago_pro_accent_mat" />
+      <geom name="base_link_col_chassis" class="pal_tiago_pro_collision" type="box" pos="0 0 0.185" size="0.2646 0.245 0.1344" friction="0.8 0.005 0.0005" />
+      <geom name="base_link_caster_vis_0" class="pal_tiago_pro_visual" type="sphere" pos="0.19 0.16 0.032" size="0.032" material="pal_tiago_pro_dark_mat" />
+      <geom name="base_link_caster_col_0" class="pal_tiago_pro_collision" type="sphere" pos="0.19 0.16 0.032" size="0.032" friction="0.02 0.001 0.0005" condim="3" solref="0.01 1" />
+      <geom name="base_link_caster_vis_1" class="pal_tiago_pro_visual" type="sphere" pos="0.19 -0.16 0.032" size="0.032" material="pal_tiago_pro_dark_mat" />
+      <geom name="base_link_caster_col_1" class="pal_tiago_pro_collision" type="sphere" pos="0.19 -0.16 0.032" size="0.032" friction="0.02 0.001 0.0005" condim="3" solref="0.01 1" />
+      <geom name="base_link_caster_vis_2" class="pal_tiago_pro_visual" type="sphere" pos="-0.19 0.16 0.032" size="0.032" material="pal_tiago_pro_dark_mat" />
+      <geom name="base_link_caster_col_2" class="pal_tiago_pro_collision" type="sphere" pos="-0.19 0.16 0.032" size="0.032" friction="0.02 0.001 0.0005" condim="3" solref="0.01 1" />
+      <geom name="base_link_caster_vis_3" class="pal_tiago_pro_visual" type="sphere" pos="-0.19 -0.16 0.032" size="0.032" material="pal_tiago_pro_dark_mat" />
+      <geom name="base_link_caster_col_3" class="pal_tiago_pro_collision" type="sphere" pos="-0.19 -0.16 0.032" size="0.032" friction="0.02 0.001 0.0005" condim="3" solref="0.01 1" />
+      <site name="baseframe" pos="0 0 0" group="5" quat="1 0 0 0" />
+      <site name="imu_site" pos="0 0 0.14" group="5" quat="1 0 0 0" />
+      <site name="lidar_3d_site" pos="0.22 0 0.3" group="5" quat="1 0 0 0" />
+      <body name="base_left_wheel_link" pos="0 0.202 0.0985">
+        <joint name="base_left_wheel" type="hinge" axis="0 1 0" damping="0.5" armature="0.02" frictionloss="0.05" limited="false" />
+        <inertial pos="0 0 0" mass="1.6" diaginertia="0.00413903 0.0077618 0.00413903" />
+        <geom name="base_left_wheel_link_vis_tire" class="pal_tiago_pro_visual" type="cylinder" quat="0.707107 0.707107 0 0" size="0.0985 0.022" material="pal_tiago_pro_dark_mat" />
+        <geom name="base_left_wheel_link_vis_hub" class="pal_tiago_pro_visual" type="cylinder" quat="0.707107 0.707107 0 0" size="0.05713 0.0231" material="pal_tiago_pro_accent_mat" />
+        <geom name="base_left_wheel_link_col_tire" class="pal_tiago_pro_collision" type="cylinder" quat="0.707107 0.707107 0 0" size="0.0985 0.022" friction="0.95 0.005 0.0005" condim="3" priority="1" solref="0.01 1" />
+      </body>
+      <body name="base_right_wheel_link" pos="0 -0.202 0.0985">
+        <joint name="base_right_wheel" type="hinge" axis="0 1 0" damping="0.5" armature="0.02" frictionloss="0.05" limited="false" />
+        <inertial pos="0 0 0" mass="1.6" diaginertia="0.00413903 0.0077618 0.00413903" />
+        <geom name="base_right_wheel_link_vis_tire" class="pal_tiago_pro_visual" type="cylinder" quat="0.707107 0.707107 0 0" size="0.0985 0.022" material="pal_tiago_pro_dark_mat" />
+        <geom name="base_right_wheel_link_vis_hub" class="pal_tiago_pro_visual" type="cylinder" quat="0.707107 0.707107 0 0" size="0.05713 0.0231" material="pal_tiago_pro_accent_mat" />
+        <geom name="base_right_wheel_link_col_tire" class="pal_tiago_pro_collision" type="cylinder" quat="0.707107 0.707107 0 0" size="0.0985 0.022" friction="0.95 0.005 0.0005" condim="3" priority="1" solref="0.01 1" />
+      </body>
+      <body name="torso_lift_link" pos="-0.04 0 0.34">
+        <joint name="torso_lift_z" type="slide" axis="0 0 1" damping="40" armature="0.25" frictionloss="480" limited="true" range="0 0.35" solreffriction="0.004 1" />
+        <inertial pos="0 0 0.22" mass="12.5" diaginertia="0.283333 0.261667 0.141667" />
+        <geom name="torso_lift_link_vis_body" class="pal_tiago_pro_visual" type="box" pos="0 0 0.22" size="0.12 0.14 0.22" rgba="0.89 0.91 0.93 1" />
+        <geom name="torso_lift_link_col_body" class="pal_tiago_pro_collision" type="box" pos="0 0 0.22" size="0.12 0.14 0.22" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+        <geom name="torso_lift_link_vis_mesh_tiago_pro_torso_lift_column" class="pal_tiago_pro_visual" type="mesh" mesh="tiago_pro_torso_lift_column" material="pal_tiago_pro_body_mat" />
+        <body name="head_pan_link" pos="0.02 0 0.46">
+          <joint name="head_pan" type="hinge" axis="0 0 1" damping="0.5" armature="0.005" frictionloss="0.05" limited="true" range="-1.3 1.3" />
+          <inertial pos="0 0 0.04" mass="0.4" diaginertia="0.000415833 0.000415833 0.000405" />
+          <geom name="head_pan_link_vis_body" class="pal_tiago_pro_visual" type="cylinder" pos="0 0 0.04" size="0.045 0.04" rgba="0.24 0.27 0.31 1" />
+          <geom name="head_pan_link_col_body" class="pal_tiago_pro_collision" type="cylinder" pos="0 0 0.04" size="0.045 0.04" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+          <body name="head_tilt_link" pos="0 0 0.08">
+            <joint name="head_tilt" type="hinge" axis="0 1 0" damping="0.5" armature="0.005" frictionloss="0.05" limited="true" range="-0.9 0.7" />
+            <inertial pos="0 0 0.075" mass="1.6" diaginertia="0.00945333 0.00732 0.0107733" />
+            <geom name="head_tilt_link_vis_body" class="pal_tiago_pro_visual" type="box" pos="0 0 0.075" size="0.09 0.11 0.075" rgba="0.88 0.9 0.92 1" />
+            <geom name="head_tilt_link_col_body" class="pal_tiago_pro_collision" type="box" pos="0 0 0.075" size="0.09 0.11 0.075" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+            <camera name="head_rgbd" pos="0.1 0 0.08" quat="0.5 0.5 -0.5 -0.5" fovy="60" />
+          </body>
+        </body>
+        <body name="left_arm_1_link" pos="0.04 0.19 0.36">
+          <joint name="left_arm_1" type="hinge" axis="0 1 0" damping="2" armature="0.02" frictionloss="0.2" limited="true" range="-2.6 2.6" />
+          <inertial pos="0 0 -0.04" mass="1.4" diaginertia="0.00136407 0.00136407 0.0012348" />
+          <geom name="left_arm_1_link_vis_seg" class="pal_tiago_pro_visual" type="capsule" fromto="0 0 0 0 0 -0.08" size="0.042" rgba="0.88 0.9 0.92 1" />
+          <geom name="left_arm_1_link_vis_joint_hub" class="pal_tiago_pro_visual" type="sphere" pos="0 0 0" size="0.04956" material="pal_tiago_pro_accent_mat" />
+          <geom name="left_arm_1_link_col_seg" class="pal_tiago_pro_collision" type="capsule" fromto="0 0 0 0 0 -0.08" size="0.04032" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+          <body name="left_arm_2_link" pos="0 0 -0.08">
+            <joint name="left_arm_2" type="hinge" axis="1 0 0" damping="2" armature="0.02" frictionloss="0.2" limited="true" range="-0.35 2.2" />
+            <inertial pos="0 0 -0.08" mass="1.5" diaginertia="0.0037415 0.0037415 0.001083" />
+            <geom name="left_arm_2_link_vis_seg" class="pal_tiago_pro_visual" type="capsule" fromto="0 0 0 0 0 -0.16" size="0.038" rgba="0.88 0.9 0.92 1" />
+            <geom name="left_arm_2_link_vis_joint_hub" class="pal_tiago_pro_visual" type="sphere" pos="0 0 0" size="0.04484" material="pal_tiago_pro_accent_mat" />
+            <geom name="left_arm_2_link_col_seg" class="pal_tiago_pro_collision" type="capsule" fromto="0 0 0 0 0 -0.16" size="0.03648" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+            <body name="left_arm_3_link" pos="0 0 -0.16">
+              <joint name="left_arm_3" type="hinge" axis="0 0 1" damping="1.5" armature="0.015" frictionloss="0.15" limited="true" range="-2.8 2.8" />
+              <inertial pos="0 0 -0.08" mass="1.2" diaginertia="0.0029275 0.0029275 0.000735" />
+              <geom name="left_arm_3_link_vis_seg" class="pal_tiago_pro_visual" type="capsule" fromto="0 0 0 0 0 -0.16" size="0.035" rgba="0.22 0.26 0.31 1" />
+              <geom name="left_arm_3_link_vis_joint_hub" class="pal_tiago_pro_visual" type="sphere" pos="0 0 0" size="0.0413" material="pal_tiago_pro_accent_mat" />
+              <geom name="left_arm_3_link_col_seg" class="pal_tiago_pro_collision" type="capsule" fromto="0 0 0 0 0 -0.16" size="0.0336" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+              <body name="left_arm_4_link" pos="0 0 -0.16">
+                <joint name="left_arm_4" type="hinge" axis="0 1 0" damping="1.5" armature="0.015" frictionloss="0.15" limited="true" range="-2.35 0.35" />
+                <inertial pos="0 0 -0.08" mass="1.1" diaginertia="0.00264614 0.00264614 0.00059895" />
+                <geom name="left_arm_4_link_vis_seg" class="pal_tiago_pro_visual" type="capsule" fromto="0 0 0 0 0 -0.16" size="0.033" rgba="0.88 0.9 0.92 1" />
+                <geom name="left_arm_4_link_vis_joint_hub" class="pal_tiago_pro_visual" type="sphere" pos="0 0 0" size="0.03894" material="pal_tiago_pro_accent_mat" />
+                <geom name="left_arm_4_link_col_seg" class="pal_tiago_pro_collision" type="capsule" fromto="0 0 0 0 0 -0.16" size="0.03168" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                <body name="left_arm_5_link" pos="0 0 -0.16">
+                  <joint name="left_arm_5" type="hinge" axis="0 0 1" damping="1" armature="0.01" frictionloss="0.1" limited="true" range="-2.8 2.8" />
+                  <inertial pos="0 0 -0.07" mass="0.85" diaginertia="0.00157958 0.00157958 0.0003825" />
+                  <geom name="left_arm_5_link_vis_seg" class="pal_tiago_pro_visual" type="capsule" fromto="0 0 0 0 0 -0.14" size="0.03" rgba="0.88 0.9 0.92 1" />
+                  <geom name="left_arm_5_link_vis_joint_hub" class="pal_tiago_pro_visual" type="sphere" pos="0 0 0" size="0.0354" material="pal_tiago_pro_accent_mat" />
+                  <geom name="left_arm_5_link_col_seg" class="pal_tiago_pro_collision" type="capsule" fromto="0 0 0 0 0 -0.14" size="0.0288" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                  <body name="left_arm_6_link" pos="0 0 -0.14">
+                    <joint name="left_arm_6" type="hinge" axis="0 1 0" damping="0.8" armature="0.01" frictionloss="0.1" limited="true" range="-1.75 1.75" />
+                    <inertial pos="0 0 -0.04" mass="0.65" diaginertia="0.000474067 0.000474067 0.0002548" />
+                    <geom name="left_arm_6_link_vis_seg" class="pal_tiago_pro_visual" type="capsule" fromto="0 0 0 0 0 -0.08" size="0.028" rgba="0.22 0.26 0.31 1" />
+                    <geom name="left_arm_6_link_vis_joint_hub" class="pal_tiago_pro_visual" type="sphere" pos="0 0 0" size="0.03304" material="pal_tiago_pro_accent_mat" />
+                    <geom name="left_arm_6_link_col_seg" class="pal_tiago_pro_collision" type="capsule" fromto="0 0 0 0 0 -0.08" size="0.02688" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                    <body name="left_arm_7_link" pos="0 0 -0.08">
+                      <joint name="left_arm_7" type="hinge" axis="0 0 1" damping="0.6" armature="0.008" frictionloss="0.08" limited="true" range="-2.8 2.8" />
+                      <inertial pos="0 0 -0.03" mass="0.45" diaginertia="0.00021105 0.00021105 0.0001521" />
+                      <geom name="left_arm_7_link_vis_seg" class="pal_tiago_pro_visual" type="capsule" fromto="0 0 0 0 0 -0.06" size="0.026" rgba="0.22 0.26 0.31 1" />
+                      <geom name="left_arm_7_link_vis_joint_hub" class="pal_tiago_pro_visual" type="sphere" pos="0 0 0" size="0.03068" material="pal_tiago_pro_accent_mat" />
+                      <geom name="left_arm_7_link_col_seg" class="pal_tiago_pro_collision" type="capsule" fromto="0 0 0 0 0 -0.06" size="0.02496" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                      <site name="left_gripperframe" pos="0 0 -0.1" group="5" quat="1 0 0 0" />
+                      <camera name="left_wrist_rgbd" pos="0.04 0 -0.02" quat="1 0 0 0" fovy="65" />
+                      <body name="left_gripper_finger_link" pos="0 0.02 -0.06">
+                        <joint name="left_gripper_finger" type="slide" axis="0 1 0" damping="2" armature="0.005" frictionloss="0.1" limited="true" range="0 0.044" />
+                        <inertial pos="0 0 -0.0425" mass="0.18" diaginertia="0.000115635 0.000115635 1.452e-05" />
+                        <geom name="left_gripper_finger_link_vis_seg" class="pal_tiago_pro_visual" type="capsule" fromto="0 0 0 0 0 -0.085" size="0.011" rgba="0.16 0.18 0.21 1" />
+                        <geom name="left_gripper_finger_link_vis_joint_hub" class="pal_tiago_pro_visual" type="sphere" pos="0 0 0" size="0.01298" material="pal_tiago_pro_accent_mat" />
+                        <geom name="left_gripper_finger_link_col_seg" class="pal_tiago_pro_collision" type="capsule" fromto="0 0 0 0 0 -0.085" size="0.01056" friction="1.15 0.008 0.0005" condim="6" solref="0.01 1" priority="1" />
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+        <body name="right_arm_1_link" pos="0.04 -0.19 0.36">
+          <joint name="right_arm_1" type="hinge" axis="0 1 0" damping="2" armature="0.02" frictionloss="0.2" limited="true" range="-2.6 2.6" />
+          <inertial pos="0 0 -0.04" mass="1.4" diaginertia="0.00136407 0.00136407 0.0012348" />
+          <geom name="right_arm_1_link_vis_seg" class="pal_tiago_pro_visual" type="capsule" fromto="0 0 0 0 0 -0.08" size="0.042" rgba="0.88 0.9 0.92 1" />
+          <geom name="right_arm_1_link_vis_joint_hub" class="pal_tiago_pro_visual" type="sphere" pos="0 0 0" size="0.04956" material="pal_tiago_pro_accent_mat" />
+          <geom name="right_arm_1_link_col_seg" class="pal_tiago_pro_collision" type="capsule" fromto="0 0 0 0 0 -0.08" size="0.04032" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+          <body name="right_arm_2_link" pos="0 0 -0.08">
+            <joint name="right_arm_2" type="hinge" axis="1 0 0" damping="2" armature="0.02" frictionloss="0.2" limited="true" range="-2.2 0.35" />
+            <inertial pos="0 0 -0.08" mass="1.5" diaginertia="0.0037415 0.0037415 0.001083" />
+            <geom name="right_arm_2_link_vis_seg" class="pal_tiago_pro_visual" type="capsule" fromto="0 0 0 0 0 -0.16" size="0.038" rgba="0.88 0.9 0.92 1" />
+            <geom name="right_arm_2_link_vis_joint_hub" class="pal_tiago_pro_visual" type="sphere" pos="0 0 0" size="0.04484" material="pal_tiago_pro_accent_mat" />
+            <geom name="right_arm_2_link_col_seg" class="pal_tiago_pro_collision" type="capsule" fromto="0 0 0 0 0 -0.16" size="0.03648" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+            <body name="right_arm_3_link" pos="0 0 -0.16">
+              <joint name="right_arm_3" type="hinge" axis="0 0 1" damping="1.5" armature="0.015" frictionloss="0.15" limited="true" range="-2.8 2.8" />
+              <inertial pos="0 0 -0.08" mass="1.2" diaginertia="0.0029275 0.0029275 0.000735" />
+              <geom name="right_arm_3_link_vis_seg" class="pal_tiago_pro_visual" type="capsule" fromto="0 0 0 0 0 -0.16" size="0.035" rgba="0.22 0.26 0.31 1" />
+              <geom name="right_arm_3_link_vis_joint_hub" class="pal_tiago_pro_visual" type="sphere" pos="0 0 0" size="0.0413" material="pal_tiago_pro_accent_mat" />
+              <geom name="right_arm_3_link_col_seg" class="pal_tiago_pro_collision" type="capsule" fromto="0 0 0 0 0 -0.16" size="0.0336" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+              <body name="right_arm_4_link" pos="0 0 -0.16">
+                <joint name="right_arm_4" type="hinge" axis="0 1 0" damping="1.5" armature="0.015" frictionloss="0.15" limited="true" range="-2.35 0.35" />
+                <inertial pos="0 0 -0.08" mass="1.1" diaginertia="0.00264614 0.00264614 0.00059895" />
+                <geom name="right_arm_4_link_vis_seg" class="pal_tiago_pro_visual" type="capsule" fromto="0 0 0 0 0 -0.16" size="0.033" rgba="0.88 0.9 0.92 1" />
+                <geom name="right_arm_4_link_vis_joint_hub" class="pal_tiago_pro_visual" type="sphere" pos="0 0 0" size="0.03894" material="pal_tiago_pro_accent_mat" />
+                <geom name="right_arm_4_link_col_seg" class="pal_tiago_pro_collision" type="capsule" fromto="0 0 0 0 0 -0.16" size="0.03168" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                <body name="right_arm_5_link" pos="0 0 -0.16">
+                  <joint name="right_arm_5" type="hinge" axis="0 0 1" damping="1" armature="0.01" frictionloss="0.1" limited="true" range="-2.8 2.8" />
+                  <inertial pos="0 0 -0.07" mass="0.85" diaginertia="0.00157958 0.00157958 0.0003825" />
+                  <geom name="right_arm_5_link_vis_seg" class="pal_tiago_pro_visual" type="capsule" fromto="0 0 0 0 0 -0.14" size="0.03" rgba="0.88 0.9 0.92 1" />
+                  <geom name="right_arm_5_link_vis_joint_hub" class="pal_tiago_pro_visual" type="sphere" pos="0 0 0" size="0.0354" material="pal_tiago_pro_accent_mat" />
+                  <geom name="right_arm_5_link_col_seg" class="pal_tiago_pro_collision" type="capsule" fromto="0 0 0 0 0 -0.14" size="0.0288" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                  <body name="right_arm_6_link" pos="0 0 -0.14">
+                    <joint name="right_arm_6" type="hinge" axis="0 1 0" damping="0.8" armature="0.01" frictionloss="0.1" limited="true" range="-1.75 1.75" />
+                    <inertial pos="0 0 -0.04" mass="0.65" diaginertia="0.000474067 0.000474067 0.0002548" />
+                    <geom name="right_arm_6_link_vis_seg" class="pal_tiago_pro_visual" type="capsule" fromto="0 0 0 0 0 -0.08" size="0.028" rgba="0.22 0.26 0.31 1" />
+                    <geom name="right_arm_6_link_vis_joint_hub" class="pal_tiago_pro_visual" type="sphere" pos="0 0 0" size="0.03304" material="pal_tiago_pro_accent_mat" />
+                    <geom name="right_arm_6_link_col_seg" class="pal_tiago_pro_collision" type="capsule" fromto="0 0 0 0 0 -0.08" size="0.02688" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                    <body name="right_arm_7_link" pos="0 0 -0.08">
+                      <joint name="right_arm_7" type="hinge" axis="0 0 1" damping="0.6" armature="0.008" frictionloss="0.08" limited="true" range="-2.8 2.8" />
+                      <inertial pos="0 0 -0.03" mass="0.45" diaginertia="0.00021105 0.00021105 0.0001521" />
+                      <geom name="right_arm_7_link_vis_seg" class="pal_tiago_pro_visual" type="capsule" fromto="0 0 0 0 0 -0.06" size="0.026" rgba="0.22 0.26 0.31 1" />
+                      <geom name="right_arm_7_link_vis_joint_hub" class="pal_tiago_pro_visual" type="sphere" pos="0 0 0" size="0.03068" material="pal_tiago_pro_accent_mat" />
+                      <geom name="right_arm_7_link_col_seg" class="pal_tiago_pro_collision" type="capsule" fromto="0 0 0 0 0 -0.06" size="0.02496" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                      <site name="right_gripperframe" pos="0 0 -0.1" group="5" quat="1 0 0 0" />
+                      <camera name="right_wrist_rgbd" pos="0.04 0 -0.02" quat="1 0 0 0" fovy="65" />
+                      <body name="right_gripper_finger_link" pos="0 -0.02 -0.06">
+                        <joint name="right_gripper_finger" type="slide" axis="0 -1 0" damping="2" armature="0.005" frictionloss="0.1" limited="true" range="0 0.044" />
+                        <inertial pos="0 0 -0.0425" mass="0.18" diaginertia="0.000115635 0.000115635 1.452e-05" />
+                        <geom name="right_gripper_finger_link_vis_seg" class="pal_tiago_pro_visual" type="capsule" fromto="0 0 0 0 0 -0.085" size="0.011" rgba="0.16 0.18 0.21 1" />
+                        <geom name="right_gripper_finger_link_vis_joint_hub" class="pal_tiago_pro_visual" type="sphere" pos="0 0 0" size="0.01298" material="pal_tiago_pro_accent_mat" />
+                        <geom name="right_gripper_finger_link_col_seg" class="pal_tiago_pro_collision" type="capsule" fromto="0 0 0 0 0 -0.085" size="0.01056" friction="1.15 0.008 0.0005" condim="6" solref="0.01 1" priority="1" />
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <contact>
+    <exclude body1="base_left_wheel_link" body2="base_link" />
+    <exclude body1="base_left_wheel_link" body2="torso_lift_link" />
+    <exclude body1="base_link" body2="base_right_wheel_link" />
+    <exclude body1="base_link" body2="left_arm_1_link" />
+    <exclude body1="base_link" body2="right_arm_1_link" />
+    <exclude body1="base_link" body2="torso_lift_link" />
+    <exclude body1="base_right_wheel_link" body2="torso_lift_link" />
+    <exclude body1="head_pan_link" body2="head_tilt_link" />
+    <exclude body1="head_pan_link" body2="torso_lift_link" />
+    <exclude body1="left_arm_1_link" body2="left_arm_2_link" />
+    <exclude body1="left_arm_1_link" body2="left_arm_3_link" />
+    <exclude body1="left_arm_1_link" body2="torso_lift_link" />
+    <exclude body1="left_arm_2_link" body2="left_arm_3_link" />
+    <exclude body1="left_arm_2_link" body2="left_arm_4_link" />
+    <exclude body1="left_arm_2_link" body2="torso_lift_link" />
+    <exclude body1="left_arm_3_link" body2="left_arm_4_link" />
+    <exclude body1="left_arm_3_link" body2="left_arm_5_link" />
+    <exclude body1="left_arm_4_link" body2="left_arm_5_link" />
+    <exclude body1="left_arm_4_link" body2="left_arm_6_link" />
+    <exclude body1="left_arm_5_link" body2="left_arm_6_link" />
+    <exclude body1="left_arm_5_link" body2="left_arm_7_link" />
+    <exclude body1="left_arm_6_link" body2="left_arm_7_link" />
+    <exclude body1="left_arm_6_link" body2="left_gripper_finger_link" />
+    <exclude body1="left_arm_7_link" body2="left_gripper_finger_link" />
+    <exclude body1="right_arm_1_link" body2="right_arm_2_link" />
+    <exclude body1="right_arm_1_link" body2="right_arm_3_link" />
+    <exclude body1="right_arm_1_link" body2="torso_lift_link" />
+    <exclude body1="right_arm_2_link" body2="right_arm_3_link" />
+    <exclude body1="right_arm_2_link" body2="right_arm_4_link" />
+    <exclude body1="right_arm_2_link" body2="torso_lift_link" />
+    <exclude body1="right_arm_3_link" body2="right_arm_4_link" />
+    <exclude body1="right_arm_3_link" body2="right_arm_5_link" />
+    <exclude body1="right_arm_4_link" body2="right_arm_5_link" />
+    <exclude body1="right_arm_4_link" body2="right_arm_6_link" />
+    <exclude body1="right_arm_5_link" body2="right_arm_6_link" />
+    <exclude body1="right_arm_5_link" body2="right_arm_7_link" />
+    <exclude body1="right_arm_6_link" body2="right_arm_7_link" />
+    <exclude body1="right_arm_6_link" body2="right_gripper_finger_link" />
+    <exclude body1="right_arm_7_link" body2="right_gripper_finger_link" />
+  </contact>
+  <actuator>
+    <velocity name="act_base_left_wheel" joint="base_left_wheel" kv="12" ctrlrange="-12 12" forcerange="-45 45" />
+    <velocity name="act_base_right_wheel" joint="base_right_wheel" kv="12" ctrlrange="-12 12" forcerange="-45 45" />
+    <position name="act_torso_lift_z" joint="torso_lift_z" kp="2400" kv="120" ctrlrange="0 0.35" forcerange="-600 600" />
+    <position name="act_left_arm_1" joint="left_arm_1" kp="180" kv="14" ctrlrange="-2.6 2.6" forcerange="-45 45" />
+    <position name="act_left_arm_2" joint="left_arm_2" kp="180" kv="14" ctrlrange="-0.35 2.2" forcerange="-45 45" />
+    <position name="act_left_arm_3" joint="left_arm_3" kp="140" kv="10" ctrlrange="-2.8 2.8" forcerange="-30 30" />
+    <position name="act_left_arm_4" joint="left_arm_4" kp="140" kv="10" ctrlrange="-2.35 0.35" forcerange="-30 30" />
+    <position name="act_left_arm_5" joint="left_arm_5" kp="100" kv="8" ctrlrange="-2.8 2.8" forcerange="-18 18" />
+    <position name="act_left_arm_6" joint="left_arm_6" kp="90" kv="6" ctrlrange="-1.75 1.75" forcerange="-15 15" />
+    <position name="act_left_arm_7" joint="left_arm_7" kp="80" kv="5" ctrlrange="-2.8 2.8" forcerange="-12 12" />
+    <position name="act_left_gripper_finger" joint="left_gripper_finger" kp="200" kv="10" ctrlrange="0 0.044" forcerange="-60 60" />
+    <position name="act_right_arm_1" joint="right_arm_1" kp="180" kv="14" ctrlrange="-2.6 2.6" forcerange="-45 45" />
+    <position name="act_right_arm_2" joint="right_arm_2" kp="180" kv="14" ctrlrange="-2.2 0.35" forcerange="-45 45" />
+    <position name="act_right_arm_3" joint="right_arm_3" kp="140" kv="10" ctrlrange="-2.8 2.8" forcerange="-30 30" />
+    <position name="act_right_arm_4" joint="right_arm_4" kp="140" kv="10" ctrlrange="-2.35 0.35" forcerange="-30 30" />
+    <position name="act_right_arm_5" joint="right_arm_5" kp="100" kv="8" ctrlrange="-2.8 2.8" forcerange="-18 18" />
+    <position name="act_right_arm_6" joint="right_arm_6" kp="90" kv="6" ctrlrange="-1.75 1.75" forcerange="-15 15" />
+    <position name="act_right_arm_7" joint="right_arm_7" kp="80" kv="5" ctrlrange="-2.8 2.8" forcerange="-12 12" />
+    <position name="act_right_gripper_finger" joint="right_gripper_finger" kp="200" kv="10" ctrlrange="0 0.044" forcerange="-60 60" />
+    <position name="act_head_pan" joint="head_pan" kp="45" kv="4" ctrlrange="-1.3 1.3" forcerange="-8 8" />
+    <position name="act_head_tilt" joint="head_tilt" kp="45" kv="4" ctrlrange="-0.9 0.7" forcerange="-8 8" />
+  </actuator>
+  <sensor>
+    <gyro name="pal_tiago_pro_imu_gyro" site="imu_site" />
+    <accelerometer name="pal_tiago_pro_imu_acc" site="imu_site" />
+  </sensor>
+</mujoco>

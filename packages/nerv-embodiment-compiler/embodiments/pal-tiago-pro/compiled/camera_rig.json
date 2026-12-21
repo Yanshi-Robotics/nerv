@@ -1,0 +1,332 @@
+{
+  "schema_version": 2,
+  "embodiment_id": "pal-tiago-pro",
+  "base_frame": "base_link",
+  "native_sim_optical_frame": "opengl_rub",
+  "export_optical_frame": "opencv_rdf",
+  "T_opencv_rdf_from_opengl_rub": [
+    [
+      1.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      -1.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0,
+      -1.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "cameras": [
+    {
+      "sensor_id": "camera:head",
+      "stream_key": "head_rgbd",
+      "mjcf_camera": "head_rgbd",
+      "parent_link": "head_tilt_link",
+      "is_articulated_mount": true,
+      "optical_frame": "opencv_rdf",
+      "native_sim_optical_frame": "opengl_rub",
+      "resolution_px": [
+        640,
+        480
+      ],
+      "fps": 30,
+      "fovy_deg": 60.0,
+      "intrinsics_px": {
+        "fx": 415.6922,
+        "fy": 415.6922,
+        "cx": 319.5,
+        "cy": 239.5
+      },
+      "T_parent_from_camera_rub": {
+        "pos_m": [
+          0.1,
+          0.0,
+          0.08
+        ],
+        "quat_wxyz": [
+          0.5,
+          0.5,
+          -0.5,
+          -0.5
+        ],
+        "matrix_4x4": [
+          [
+            0.0,
+            0.0,
+            -1.0,
+            0.1
+          ],
+          [
+            -1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            0.08
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ]
+      },
+      "T_parent_from_camera_rdf": {
+        "matrix_4x4": [
+          [
+            0.0,
+            0.0,
+            1.0,
+            0.1
+          ],
+          [
+            -1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            -1.0,
+            0.0,
+            0.08
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ]
+      },
+      "has_hardware_depth": true,
+      "sensor_bundle_has_depth": true,
+      "depth_range_m": [
+        0.25,
+        6.0
+      ],
+      "mcap_topics": [
+        "/sensor/camera/head_rgbd/video",
+        "/sensor/camera/head_rgbd/depth",
+        "/sensor/camera/head_rgbd/info"
+      ]
+    },
+    {
+      "sensor_id": "camera:wrist_left",
+      "stream_key": "left_wrist_rgbd",
+      "mjcf_camera": "left_wrist_rgbd",
+      "parent_link": "left_arm_7_link",
+      "is_articulated_mount": true,
+      "optical_frame": "opencv_rdf",
+      "native_sim_optical_frame": "opengl_rub",
+      "resolution_px": [
+        640,
+        480
+      ],
+      "fps": 30,
+      "fovy_deg": 65.0,
+      "intrinsics_px": {
+        "fx": 376.7245,
+        "fy": 376.7245,
+        "cx": 319.5,
+        "cy": 239.5
+      },
+      "T_parent_from_camera_rub": {
+        "pos_m": [
+          0.04,
+          0.0,
+          -0.02
+        ],
+        "quat_wxyz": [
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "matrix_4x4": [
+          [
+            1.0,
+            0.0,
+            0.0,
+            0.04
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0,
+            -0.02
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ]
+      },
+      "T_parent_from_camera_rdf": {
+        "matrix_4x4": [
+          [
+            1.0,
+            0.0,
+            0.0,
+            0.04
+          ],
+          [
+            0.0,
+            -1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            -1.0,
+            -0.02
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ]
+      },
+      "has_hardware_depth": true,
+      "sensor_bundle_has_depth": true,
+      "depth_range_m": [
+        0.1,
+        3.0
+      ],
+      "mcap_topics": [
+        "/sensor/camera/left_wrist_rgbd/video",
+        "/sensor/camera/left_wrist_rgbd/depth",
+        "/sensor/camera/left_wrist_rgbd/info"
+      ]
+    },
+    {
+      "sensor_id": "camera:wrist_right",
+      "stream_key": "right_wrist_rgbd",
+      "mjcf_camera": "right_wrist_rgbd",
+      "parent_link": "right_arm_7_link",
+      "is_articulated_mount": true,
+      "optical_frame": "opencv_rdf",
+      "native_sim_optical_frame": "opengl_rub",
+      "resolution_px": [
+        640,
+        480
+      ],
+      "fps": 30,
+      "fovy_deg": 65.0,
+      "intrinsics_px": {
+        "fx": 376.7245,
+        "fy": 376.7245,
+        "cx": 319.5,
+        "cy": 239.5
+      },
+      "T_parent_from_camera_rub": {
+        "pos_m": [
+          0.04,
+          0.0,
+          -0.02
+        ],
+        "quat_wxyz": [
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "matrix_4x4": [
+          [
+            1.0,
+            0.0,
+            0.0,
+            0.04
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0,
+            -0.02
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ]
+      },
+      "T_parent_from_camera_rdf": {
+        "matrix_4x4": [
+          [
+            1.0,
+            0.0,
+            0.0,
+            0.04
+          ],
+          [
+            0.0,
+            -1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            -1.0,
+            -0.02
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ]
+      },
+      "has_hardware_depth": true,
+      "sensor_bundle_has_depth": true,
+      "depth_range_m": [
+        0.1,
+        3.0
+      ],
+      "mcap_topics": [
+        "/sensor/camera/right_wrist_rgbd/video",
+        "/sensor/camera/right_wrist_rgbd/depth",
+        "/sensor/camera/right_wrist_rgbd/info"
+      ]
+    }
+  ]
+}

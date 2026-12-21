@@ -1,0 +1,7 @@
+BSD 3-Clause License
+
+SPDX-License-Identifier: BSD-3-Clause
+
+Commercial-clean embodiment specification aligned with Unitree G1 29-DoF
+BSD-3-Clause kinematic descriptions (unitreerobotics/unitree_ros and
+google-deepmind/mujoco_menagerie).

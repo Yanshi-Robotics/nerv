@@ -1,0 +1,113 @@
+{
+  "schema_version": 2,
+  "embodiment_id": "humanoid-unitree-g1-wbc",
+  "spdx_license": "BSD-3-Clause",
+  "license_tier": "commercial_clean",
+  "target_pool": "commercial_clean",
+  "firewall_audit": {
+    "ok": true,
+    "target_pool": "commercial_clean",
+    "checked_count": 8,
+    "verified_hashes": 8,
+    "violations": []
+  },
+  "source_yaml_sha256": "cb35afc661b1d0c5c0260a53525d2f60209d8ebd98d555ec2e5a0dc061c67c1c",
+  "license_file_sha256": "341c20448c202b98b006be1a8ddc7af8b042c63f314735fdc4850620f468a707",
+  "upstream_sources": [
+    {
+      "name": "google-deepmind/mujoco_menagerie/unitree_g1",
+      "repo": "https://github.com/google-deepmind/mujoco_menagerie",
+      "commit": "canonical-tier0-v2",
+      "spdx_license": "BSD-3-Clause"
+    },
+    {
+      "name": "unitreerobotics/unitree_ros",
+      "repo": "https://github.com/unitreerobotics/unitree_ros",
+      "commit": "canonical-tier0-v2",
+      "spdx_license": "BSD-3-Clause"
+    }
+  ],
+  "per_mesh_licenses": [],
+  "records": [
+    {
+      "asset_id": "humanoid-unitree-g1-wbc:model.xml",
+      "layer": "robot",
+      "source": "google-deepmind/mujoco_menagerie/unitree_g1",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "cefa7550c3a77e42ece8372ccc90f367b338e52dc93353b2f0d28249fef16c1a",
+      "file_path": "model.xml",
+      "upstream_url": "https://github.com/google-deepmind/mujoco_menagerie",
+      "notes": ""
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-wbc:model.urdf",
+      "layer": "robot",
+      "source": "google-deepmind/mujoco_menagerie/unitree_g1",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "69f27099c6c71d9c8d375ce5a799d460b4407d46d50e2712a8c0753bcaa0c181",
+      "file_path": "model.urdf",
+      "upstream_url": "https://github.com/google-deepmind/mujoco_menagerie",
+      "notes": ""
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-wbc:model.usd",
+      "layer": "robot",
+      "source": "google-deepmind/mujoco_menagerie/unitree_g1",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "d2dd9c1b01d2686d85cab22b8e108a011480ae761d97191a6bf66dc38d9a0be6",
+      "file_path": "model.usd",
+      "upstream_url": "https://github.com/google-deepmind/mujoco_menagerie",
+      "notes": ""
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-wbc:model.srdf",
+      "layer": "robot",
+      "source": "google-deepmind/mujoco_menagerie/unitree_g1",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "6c35480fbcbdc368206241104d86e351135c1fbef7328cbb97722c698f1e1261",
+      "file_path": "model.srdf",
+      "upstream_url": "https://github.com/google-deepmind/mujoco_menagerie",
+      "notes": ""
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-wbc:joint_map.json",
+      "layer": "robot",
+      "source": "google-deepmind/mujoco_menagerie/unitree_g1",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "c0078e290e5c9ef32b895d963ec320cbce3d8fae989c267394b2de9eb57bcf88",
+      "file_path": "joint_map.json",
+      "upstream_url": "https://github.com/google-deepmind/mujoco_menagerie",
+      "notes": ""
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-wbc:camera_rig.json",
+      "layer": "robot",
+      "source": "google-deepmind/mujoco_menagerie/unitree_g1",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "1386715196b108dc5eafad8cbf3e10c91c43f6699a52ef71dd77c69ba2c4883e",
+      "file_path": "camera_rig.json",
+      "upstream_url": "https://github.com/google-deepmind/mujoco_menagerie",
+      "notes": ""
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-wbc:dof_partitions.json",
+      "layer": "robot",
+      "source": "google-deepmind/mujoco_menagerie/unitree_g1",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "3cbef3e4cd7da0dd0021203ffdb9c871a9dd9c08afc1514f6f4692327915991a",
+      "file_path": "dof_partitions.json",
+      "upstream_url": "https://github.com/google-deepmind/mujoco_menagerie",
+      "notes": ""
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-wbc:reachability_profile.json",
+      "layer": "robot",
+      "source": "google-deepmind/mujoco_menagerie/unitree_g1",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "53350cc0fe788ec9c926a5a98a688dc929dbd8b82ea9b9006bec81ed65468a7c",
+      "file_path": "reachability_profile.json",
+      "upstream_url": "https://github.com/google-deepmind/mujoco_menagerie",
+      "notes": ""
+    }
+  ]
+}

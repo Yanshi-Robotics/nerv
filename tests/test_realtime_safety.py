@@ -811,7 +811,9 @@ def test_continuous_setpoint_deadman_ttl_triggers_stop_within_one_cycle():
 def test_protocol_32_and_31_backward_compatibility():
     from nerv_runtime_sdk.contracts import PROTOCOL_MAJOR, PROTOCOL_MINOR, RuntimeManifest
 
-    assert (PROTOCOL_MAJOR, PROTOCOL_MINOR) == (3, 2)
+    assert (PROTOCOL_MAJOR, PROTOCOL_MINOR) == (3, 3)
+    m32 = RuntimeManifest(id="legacy-32", version="1.2.3", protocol_major=3, protocol_minor=2)
+    m32.check_protocol()
     m31 = RuntimeManifest(id="legacy-31", version="1.0.0", protocol_major=3, protocol_minor=1)
     m31.check_protocol()
 

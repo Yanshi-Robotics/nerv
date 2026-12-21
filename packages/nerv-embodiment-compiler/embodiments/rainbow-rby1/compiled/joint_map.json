@@ -1,0 +1,1335 @@
+{
+  "schema_version": 2,
+  "embodiment_id": "rainbow-rby1",
+  "canonical_order": [
+    "base_left_wheel",
+    "base_right_wheel",
+    "torso_0",
+    "torso_1",
+    "torso_2",
+    "torso_3",
+    "torso_4",
+    "torso_5",
+    "left_arm_0",
+    "left_arm_1",
+    "left_arm_2",
+    "left_arm_3",
+    "left_arm_4",
+    "left_arm_5",
+    "left_arm_6",
+    "left_gripper_finger",
+    "right_arm_0",
+    "right_arm_1",
+    "right_arm_2",
+    "right_arm_3",
+    "right_arm_4",
+    "right_arm_5",
+    "right_arm_6",
+    "right_gripper_finger",
+    "head_0",
+    "head_1"
+  ],
+  "joint_count": 26,
+  "joints": {
+    "base_left_wheel": {
+      "canonical_index": 0,
+      "dof_group": "base",
+      "joint_type": "continuous",
+      "axis_local": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "limits_si": [
+        -1000.0,
+        1000.0
+      ],
+      "velocity_limit_si": 12.0,
+      "torque_limit_si": 60.0,
+      "default_pos_si": 0.0,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "base_left_wheel",
+          "actuator_name": "act_base_left_wheel",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "velocity_wheel",
+          "kp": 0.0,
+          "kd": 14.0,
+          "tau_max": 60.0,
+          "armature": 0.025,
+          "frictionloss": 0.05
+        },
+        "maniskill3_sapien": {
+          "joint_name": "base_left_wheel",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 0.0,
+          "kd": 14.0,
+          "tau_max": 60.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "base_left_wheel",
+          "prim_path": "/rainbow_rby1/Joints/base_left_wheel",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 0.0,
+          "kd": 14.0,
+          "tau_max": 60.0
+        }
+      }
+    },
+    "base_right_wheel": {
+      "canonical_index": 1,
+      "dof_group": "base",
+      "joint_type": "continuous",
+      "axis_local": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "limits_si": [
+        -1000.0,
+        1000.0
+      ],
+      "velocity_limit_si": 12.0,
+      "torque_limit_si": 60.0,
+      "default_pos_si": 0.0,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "base_right_wheel",
+          "actuator_name": "act_base_right_wheel",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "velocity_wheel",
+          "kp": 0.0,
+          "kd": 14.0,
+          "tau_max": 60.0,
+          "armature": 0.025,
+          "frictionloss": 0.05
+        },
+        "maniskill3_sapien": {
+          "joint_name": "base_right_wheel",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 0.0,
+          "kd": 14.0,
+          "tau_max": 60.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "base_right_wheel",
+          "prim_path": "/rainbow_rby1/Joints/base_right_wheel",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 0.0,
+          "kd": 14.0,
+          "tau_max": 60.0
+        }
+      }
+    },
+    "torso_0": {
+      "canonical_index": 2,
+      "dof_group": "torso",
+      "joint_type": "revolute",
+      "axis_local": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "limits_si": [
+        -1.2,
+        1.2
+      ],
+      "velocity_limit_si": 1.5,
+      "torque_limit_si": 180.0,
+      "default_pos_si": 0.0,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "torso_0",
+          "actuator_name": "act_torso_0",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 450.0,
+          "kd": 32.0,
+          "tau_max": 180.0,
+          "armature": 0.05,
+          "frictionloss": 0.5
+        },
+        "maniskill3_sapien": {
+          "joint_name": "torso_0",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 450.0,
+          "kd": 32.0,
+          "tau_max": 180.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "torso_0",
+          "prim_path": "/rainbow_rby1/Joints/torso_0",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 450.0,
+          "kd": 32.0,
+          "tau_max": 180.0
+        }
+      }
+    },
+    "torso_1": {
+      "canonical_index": 3,
+      "dof_group": "torso",
+      "joint_type": "revolute",
+      "axis_local": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "limits_si": [
+        -0.25,
+        1.1
+      ],
+      "velocity_limit_si": 1.5,
+      "torque_limit_si": 260.0,
+      "default_pos_si": 0.35,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "torso_1",
+          "actuator_name": "act_torso_1",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 600.0,
+          "kd": 42.0,
+          "tau_max": 260.0,
+          "armature": 0.06,
+          "frictionloss": 0.8
+        },
+        "maniskill3_sapien": {
+          "joint_name": "torso_1",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 600.0,
+          "kd": 42.0,
+          "tau_max": 260.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "torso_1",
+          "prim_path": "/rainbow_rby1/Joints/torso_1",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 600.0,
+          "kd": 42.0,
+          "tau_max": 260.0
+        }
+      }
+    },
+    "torso_2": {
+      "canonical_index": 4,
+      "dof_group": "torso",
+      "joint_type": "revolute",
+      "axis_local": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "limits_si": [
+        -2.1,
+        0.1
+      ],
+      "velocity_limit_si": 1.5,
+      "torque_limit_si": 260.0,
+      "default_pos_si": -0.7,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "torso_2",
+          "actuator_name": "act_torso_2",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 600.0,
+          "kd": 42.0,
+          "tau_max": 260.0,
+          "armature": 0.06,
+          "frictionloss": 0.8
+        },
+        "maniskill3_sapien": {
+          "joint_name": "torso_2",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 600.0,
+          "kd": 42.0,
+          "tau_max": 260.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "torso_2",
+          "prim_path": "/rainbow_rby1/Joints/torso_2",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 600.0,
+          "kd": 42.0,
+          "tau_max": 260.0
+        }
+      }
+    },
+    "torso_3": {
+      "canonical_index": 5,
+      "dof_group": "torso",
+      "joint_type": "revolute",
+      "axis_local": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "limits_si": [
+        -0.2,
+        1.4
+      ],
+      "velocity_limit_si": 1.8,
+      "torque_limit_si": 200.0,
+      "default_pos_si": 0.35,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "torso_3",
+          "actuator_name": "act_torso_3",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 500.0,
+          "kd": 36.0,
+          "tau_max": 200.0,
+          "armature": 0.05,
+          "frictionloss": 0.6
+        },
+        "maniskill3_sapien": {
+          "joint_name": "torso_3",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 500.0,
+          "kd": 36.0,
+          "tau_max": 200.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "torso_3",
+          "prim_path": "/rainbow_rby1/Joints/torso_3",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 500.0,
+          "kd": 36.0,
+          "tau_max": 200.0
+        }
+      }
+    },
+    "torso_4": {
+      "canonical_index": 6,
+      "dof_group": "torso",
+      "joint_type": "revolute",
+      "axis_local": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "limits_si": [
+        -0.45,
+        0.45
+      ],
+      "velocity_limit_si": 1.8,
+      "torque_limit_si": 140.0,
+      "default_pos_si": 0.0,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "torso_4",
+          "actuator_name": "act_torso_4",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 380.0,
+          "kd": 28.0,
+          "tau_max": 140.0,
+          "armature": 0.04,
+          "frictionloss": 0.4
+        },
+        "maniskill3_sapien": {
+          "joint_name": "torso_4",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 380.0,
+          "kd": 28.0,
+          "tau_max": 140.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "torso_4",
+          "prim_path": "/rainbow_rby1/Joints/torso_4",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 380.0,
+          "kd": 28.0,
+          "tau_max": 140.0
+        }
+      }
+    },
+    "torso_5": {
+      "canonical_index": 7,
+      "dof_group": "torso",
+      "joint_type": "revolute",
+      "axis_local": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "limits_si": [
+        -1.2,
+        1.2
+      ],
+      "velocity_limit_si": 2.0,
+      "torque_limit_si": 140.0,
+      "default_pos_si": 0.0,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "torso_5",
+          "actuator_name": "act_torso_5",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 380.0,
+          "kd": 26.0,
+          "tau_max": 140.0,
+          "armature": 0.04,
+          "frictionloss": 0.4
+        },
+        "maniskill3_sapien": {
+          "joint_name": "torso_5",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 380.0,
+          "kd": 26.0,
+          "tau_max": 140.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "torso_5",
+          "prim_path": "/rainbow_rby1/Joints/torso_5",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 380.0,
+          "kd": 26.0,
+          "tau_max": 140.0
+        }
+      }
+    },
+    "left_arm_0": {
+      "canonical_index": 8,
+      "dof_group": "left_arm",
+      "joint_type": "revolute",
+      "axis_local": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "limits_si": [
+        -2.6,
+        2.6
+      ],
+      "velocity_limit_si": 2.5,
+      "torque_limit_si": 48.0,
+      "default_pos_si": 0.25,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "left_arm_0",
+          "actuator_name": "act_left_arm_0",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 180.0,
+          "kd": 14.0,
+          "tau_max": 48.0,
+          "armature": 0.02,
+          "frictionloss": 0.2
+        },
+        "maniskill3_sapien": {
+          "joint_name": "left_arm_0",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 180.0,
+          "kd": 14.0,
+          "tau_max": 48.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "left_arm_0",
+          "prim_path": "/rainbow_rby1/Joints/left_arm_0",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 180.0,
+          "kd": 14.0,
+          "tau_max": 48.0
+        }
+      }
+    },
+    "left_arm_1": {
+      "canonical_index": 9,
+      "dof_group": "left_arm",
+      "joint_type": "revolute",
+      "axis_local": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "limits_si": [
+        -0.3,
+        2.2
+      ],
+      "velocity_limit_si": 2.5,
+      "torque_limit_si": 48.0,
+      "default_pos_si": 0.12,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "left_arm_1",
+          "actuator_name": "act_left_arm_1",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 180.0,
+          "kd": 14.0,
+          "tau_max": 48.0,
+          "armature": 0.02,
+          "frictionloss": 0.2
+        },
+        "maniskill3_sapien": {
+          "joint_name": "left_arm_1",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 180.0,
+          "kd": 14.0,
+          "tau_max": 48.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "left_arm_1",
+          "prim_path": "/rainbow_rby1/Joints/left_arm_1",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 180.0,
+          "kd": 14.0,
+          "tau_max": 48.0
+        }
+      }
+    },
+    "left_arm_2": {
+      "canonical_index": 10,
+      "dof_group": "left_arm",
+      "joint_type": "revolute",
+      "axis_local": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "limits_si": [
+        -2.8,
+        2.8
+      ],
+      "velocity_limit_si": 2.8,
+      "torque_limit_si": 32.0,
+      "default_pos_si": 0.0,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "left_arm_2",
+          "actuator_name": "act_left_arm_2",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 140.0,
+          "kd": 10.0,
+          "tau_max": 32.0,
+          "armature": 0.015,
+          "frictionloss": 0.15
+        },
+        "maniskill3_sapien": {
+          "joint_name": "left_arm_2",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 140.0,
+          "kd": 10.0,
+          "tau_max": 32.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "left_arm_2",
+          "prim_path": "/rainbow_rby1/Joints/left_arm_2",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 140.0,
+          "kd": 10.0,
+          "tau_max": 32.0
+        }
+      }
+    },
+    "left_arm_3": {
+      "canonical_index": 11,
+      "dof_group": "left_arm",
+      "joint_type": "revolute",
+      "axis_local": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "limits_si": [
+        -2.35,
+        0.3
+      ],
+      "velocity_limit_si": 2.8,
+      "torque_limit_si": 32.0,
+      "default_pos_si": -1.0,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "left_arm_3",
+          "actuator_name": "act_left_arm_3",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 140.0,
+          "kd": 10.0,
+          "tau_max": 32.0,
+          "armature": 0.015,
+          "frictionloss": 0.15
+        },
+        "maniskill3_sapien": {
+          "joint_name": "left_arm_3",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 140.0,
+          "kd": 10.0,
+          "tau_max": 32.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "left_arm_3",
+          "prim_path": "/rainbow_rby1/Joints/left_arm_3",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 140.0,
+          "kd": 10.0,
+          "tau_max": 32.0
+        }
+      }
+    },
+    "left_arm_4": {
+      "canonical_index": 12,
+      "dof_group": "left_arm",
+      "joint_type": "revolute",
+      "axis_local": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "limits_si": [
+        -2.8,
+        2.8
+      ],
+      "velocity_limit_si": 3.2,
+      "torque_limit_si": 18.0,
+      "default_pos_si": 0.0,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "left_arm_4",
+          "actuator_name": "act_left_arm_4",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 100.0,
+          "kd": 8.0,
+          "tau_max": 18.0,
+          "armature": 0.01,
+          "frictionloss": 0.1
+        },
+        "maniskill3_sapien": {
+          "joint_name": "left_arm_4",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 100.0,
+          "kd": 8.0,
+          "tau_max": 18.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "left_arm_4",
+          "prim_path": "/rainbow_rby1/Joints/left_arm_4",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 100.0,
+          "kd": 8.0,
+          "tau_max": 18.0
+        }
+      }
+    },
+    "left_arm_5": {
+      "canonical_index": 13,
+      "dof_group": "left_arm",
+      "joint_type": "revolute",
+      "axis_local": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "limits_si": [
+        -1.75,
+        1.75
+      ],
+      "velocity_limit_si": 3.2,
+      "torque_limit_si": 15.0,
+      "default_pos_si": 0.0,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "left_arm_5",
+          "actuator_name": "act_left_arm_5",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 90.0,
+          "kd": 6.0,
+          "tau_max": 15.0,
+          "armature": 0.01,
+          "frictionloss": 0.1
+        },
+        "maniskill3_sapien": {
+          "joint_name": "left_arm_5",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 90.0,
+          "kd": 6.0,
+          "tau_max": 15.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "left_arm_5",
+          "prim_path": "/rainbow_rby1/Joints/left_arm_5",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 90.0,
+          "kd": 6.0,
+          "tau_max": 15.0
+        }
+      }
+    },
+    "left_arm_6": {
+      "canonical_index": 14,
+      "dof_group": "left_arm",
+      "joint_type": "revolute",
+      "axis_local": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "limits_si": [
+        -2.8,
+        2.8
+      ],
+      "velocity_limit_si": 3.5,
+      "torque_limit_si": 12.0,
+      "default_pos_si": 0.0,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "left_arm_6",
+          "actuator_name": "act_left_arm_6",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 80.0,
+          "kd": 5.0,
+          "tau_max": 12.0,
+          "armature": 0.008,
+          "frictionloss": 0.08
+        },
+        "maniskill3_sapien": {
+          "joint_name": "left_arm_6",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 80.0,
+          "kd": 5.0,
+          "tau_max": 12.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "left_arm_6",
+          "prim_path": "/rainbow_rby1/Joints/left_arm_6",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 80.0,
+          "kd": 5.0,
+          "tau_max": 12.0
+        }
+      }
+    },
+    "left_gripper_finger": {
+      "canonical_index": 15,
+      "dof_group": "left_gripper",
+      "joint_type": "prismatic",
+      "axis_local": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "limits_si": [
+        0.0,
+        0.045
+      ],
+      "velocity_limit_si": 0.25,
+      "torque_limit_si": 60.0,
+      "default_pos_si": 0.02,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "left_gripper_finger",
+          "actuator_name": "act_left_gripper_finger",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 200.0,
+          "kd": 10.0,
+          "tau_max": 60.0,
+          "armature": 0.005,
+          "frictionloss": 0.1
+        },
+        "maniskill3_sapien": {
+          "joint_name": "left_gripper_finger",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 200.0,
+          "kd": 10.0,
+          "tau_max": 60.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "left_gripper_finger",
+          "prim_path": "/rainbow_rby1/Joints/left_gripper_finger",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 200.0,
+          "kd": 10.0,
+          "tau_max": 60.0
+        }
+      }
+    },
+    "right_arm_0": {
+      "canonical_index": 16,
+      "dof_group": "right_arm",
+      "joint_type": "revolute",
+      "axis_local": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "limits_si": [
+        -2.6,
+        2.6
+      ],
+      "velocity_limit_si": 2.5,
+      "torque_limit_si": 48.0,
+      "default_pos_si": 0.25,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "right_arm_0",
+          "actuator_name": "act_right_arm_0",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 180.0,
+          "kd": 14.0,
+          "tau_max": 48.0,
+          "armature": 0.02,
+          "frictionloss": 0.2
+        },
+        "maniskill3_sapien": {
+          "joint_name": "right_arm_0",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 180.0,
+          "kd": 14.0,
+          "tau_max": 48.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "right_arm_0",
+          "prim_path": "/rainbow_rby1/Joints/right_arm_0",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 180.0,
+          "kd": 14.0,
+          "tau_max": 48.0
+        }
+      }
+    },
+    "right_arm_1": {
+      "canonical_index": 17,
+      "dof_group": "right_arm",
+      "joint_type": "revolute",
+      "axis_local": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "limits_si": [
+        -2.2,
+        0.3
+      ],
+      "velocity_limit_si": 2.5,
+      "torque_limit_si": 48.0,
+      "default_pos_si": -0.12,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "right_arm_1",
+          "actuator_name": "act_right_arm_1",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 180.0,
+          "kd": 14.0,
+          "tau_max": 48.0,
+          "armature": 0.02,
+          "frictionloss": 0.2
+        },
+        "maniskill3_sapien": {
+          "joint_name": "right_arm_1",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 180.0,
+          "kd": 14.0,
+          "tau_max": 48.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "right_arm_1",
+          "prim_path": "/rainbow_rby1/Joints/right_arm_1",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 180.0,
+          "kd": 14.0,
+          "tau_max": 48.0
+        }
+      }
+    },
+    "right_arm_2": {
+      "canonical_index": 18,
+      "dof_group": "right_arm",
+      "joint_type": "revolute",
+      "axis_local": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "limits_si": [
+        -2.8,
+        2.8
+      ],
+      "velocity_limit_si": 2.8,
+      "torque_limit_si": 32.0,
+      "default_pos_si": 0.0,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "right_arm_2",
+          "actuator_name": "act_right_arm_2",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 140.0,
+          "kd": 10.0,
+          "tau_max": 32.0,
+          "armature": 0.015,
+          "frictionloss": 0.15
+        },
+        "maniskill3_sapien": {
+          "joint_name": "right_arm_2",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 140.0,
+          "kd": 10.0,
+          "tau_max": 32.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "right_arm_2",
+          "prim_path": "/rainbow_rby1/Joints/right_arm_2",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 140.0,
+          "kd": 10.0,
+          "tau_max": 32.0
+        }
+      }
+    },
+    "right_arm_3": {
+      "canonical_index": 19,
+      "dof_group": "right_arm",
+      "joint_type": "revolute",
+      "axis_local": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "limits_si": [
+        -2.35,
+        0.3
+      ],
+      "velocity_limit_si": 2.8,
+      "torque_limit_si": 32.0,
+      "default_pos_si": -1.0,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "right_arm_3",
+          "actuator_name": "act_right_arm_3",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 140.0,
+          "kd": 10.0,
+          "tau_max": 32.0,
+          "armature": 0.015,
+          "frictionloss": 0.15
+        },
+        "maniskill3_sapien": {
+          "joint_name": "right_arm_3",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 140.0,
+          "kd": 10.0,
+          "tau_max": 32.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "right_arm_3",
+          "prim_path": "/rainbow_rby1/Joints/right_arm_3",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 140.0,
+          "kd": 10.0,
+          "tau_max": 32.0
+        }
+      }
+    },
+    "right_arm_4": {
+      "canonical_index": 20,
+      "dof_group": "right_arm",
+      "joint_type": "revolute",
+      "axis_local": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "limits_si": [
+        -2.8,
+        2.8
+      ],
+      "velocity_limit_si": 3.2,
+      "torque_limit_si": 18.0,
+      "default_pos_si": 0.0,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "right_arm_4",
+          "actuator_name": "act_right_arm_4",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 100.0,
+          "kd": 8.0,
+          "tau_max": 18.0,
+          "armature": 0.01,
+          "frictionloss": 0.1
+        },
+        "maniskill3_sapien": {
+          "joint_name": "right_arm_4",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 100.0,
+          "kd": 8.0,
+          "tau_max": 18.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "right_arm_4",
+          "prim_path": "/rainbow_rby1/Joints/right_arm_4",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 100.0,
+          "kd": 8.0,
+          "tau_max": 18.0
+        }
+      }
+    },
+    "right_arm_5": {
+      "canonical_index": 21,
+      "dof_group": "right_arm",
+      "joint_type": "revolute",
+      "axis_local": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "limits_si": [
+        -1.75,
+        1.75
+      ],
+      "velocity_limit_si": 3.2,
+      "torque_limit_si": 15.0,
+      "default_pos_si": 0.0,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "right_arm_5",
+          "actuator_name": "act_right_arm_5",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 90.0,
+          "kd": 6.0,
+          "tau_max": 15.0,
+          "armature": 0.01,
+          "frictionloss": 0.1
+        },
+        "maniskill3_sapien": {
+          "joint_name": "right_arm_5",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 90.0,
+          "kd": 6.0,
+          "tau_max": 15.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "right_arm_5",
+          "prim_path": "/rainbow_rby1/Joints/right_arm_5",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 90.0,
+          "kd": 6.0,
+          "tau_max": 15.0
+        }
+      }
+    },
+    "right_arm_6": {
+      "canonical_index": 22,
+      "dof_group": "right_arm",
+      "joint_type": "revolute",
+      "axis_local": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "limits_si": [
+        -2.8,
+        2.8
+      ],
+      "velocity_limit_si": 3.5,
+      "torque_limit_si": 12.0,
+      "default_pos_si": 0.0,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "right_arm_6",
+          "actuator_name": "act_right_arm_6",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 80.0,
+          "kd": 5.0,
+          "tau_max": 12.0,
+          "armature": 0.008,
+          "frictionloss": 0.08
+        },
+        "maniskill3_sapien": {
+          "joint_name": "right_arm_6",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 80.0,
+          "kd": 5.0,
+          "tau_max": 12.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "right_arm_6",
+          "prim_path": "/rainbow_rby1/Joints/right_arm_6",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 80.0,
+          "kd": 5.0,
+          "tau_max": 12.0
+        }
+      }
+    },
+    "right_gripper_finger": {
+      "canonical_index": 23,
+      "dof_group": "right_gripper",
+      "joint_type": "prismatic",
+      "axis_local": [
+        0.0,
+        -1.0,
+        0.0
+      ],
+      "limits_si": [
+        0.0,
+        0.045
+      ],
+      "velocity_limit_si": 0.25,
+      "torque_limit_si": 60.0,
+      "default_pos_si": 0.02,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "right_gripper_finger",
+          "actuator_name": "act_right_gripper_finger",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 200.0,
+          "kd": 10.0,
+          "tau_max": 60.0,
+          "armature": 0.005,
+          "frictionloss": 0.1
+        },
+        "maniskill3_sapien": {
+          "joint_name": "right_gripper_finger",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 200.0,
+          "kd": 10.0,
+          "tau_max": 60.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "right_gripper_finger",
+          "prim_path": "/rainbow_rby1/Joints/right_gripper_finger",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 200.0,
+          "kd": 10.0,
+          "tau_max": 60.0
+        }
+      }
+    },
+    "head_0": {
+      "canonical_index": 24,
+      "dof_group": "head",
+      "joint_type": "revolute",
+      "axis_local": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "limits_si": [
+        -1.2,
+        1.2
+      ],
+      "velocity_limit_si": 2.0,
+      "torque_limit_si": 8.0,
+      "default_pos_si": 0.0,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "head_0",
+          "actuator_name": "act_head_0",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 45.0,
+          "kd": 4.0,
+          "tau_max": 8.0,
+          "armature": 0.005,
+          "frictionloss": 0.05
+        },
+        "maniskill3_sapien": {
+          "joint_name": "head_0",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 45.0,
+          "kd": 4.0,
+          "tau_max": 8.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "head_0",
+          "prim_path": "/rainbow_rby1/Joints/head_0",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 45.0,
+          "kd": 4.0,
+          "tau_max": 8.0
+        }
+      }
+    },
+    "head_1": {
+      "canonical_index": 25,
+      "dof_group": "head",
+      "joint_type": "revolute",
+      "axis_local": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "limits_si": [
+        -0.85,
+        0.85
+      ],
+      "velocity_limit_si": 2.0,
+      "torque_limit_si": 8.0,
+      "default_pos_si": 0.2,
+      "engines": {
+        "nerv_mujoco": {
+          "joint_name": "head_1",
+          "actuator_name": "act_head_1",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "position_actuator",
+          "kp": 45.0,
+          "kd": 4.0,
+          "tau_max": 8.0,
+          "armature": 0.005,
+          "frictionloss": 0.05
+        },
+        "maniskill3_sapien": {
+          "joint_name": "head_1",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "sapien_pd",
+          "kp": 45.0,
+          "kd": 4.0,
+          "tau_max": 8.0
+        },
+        "omnigibson_physx": {
+          "joint_name": "head_1",
+          "prim_path": "/rainbow_rby1/Joints/head_1",
+          "sign": 1,
+          "zero_offset_si": 0.0,
+          "drive_mode": "physx_drive",
+          "kp": 45.0,
+          "kd": 4.0,
+          "tau_max": 8.0
+        }
+      }
+    }
+  }
+}

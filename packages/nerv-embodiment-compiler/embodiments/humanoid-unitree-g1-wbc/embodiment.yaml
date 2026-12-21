@@ -1,0 +1,310 @@
+schema_version: 2
+embodiment_id: humanoid-unitree-g1-wbc
+family: bipedal_humanoid
+label: "Unitree G1 29-DoF Whole-Body Control (Unlocked v2 Kernel Profile)"
+label_zh: "宇树 G1 29 自由度全身控制版（NERV 2.0 内核槽位）"
+version: "2.0.0"
+tier: tier0
+tagline: "29-DoF bipedal humanoid with always-on legs_wbc DoF partition and +137 mm/side narrow doorway clearance"
+tagline_zh: "29 自由度双足人形与常驻 legs_wbc 平衡槽位，0.446 m 肩宽具备 +137 mm/侧 卫生间窄门余量"
+description: "Unlocked NERV 2.0.0 kernel profile for Unitree G1 29-DoF bipedal humanoid with parallel pinch grippers, always-on lower-body WBC partition (legs_wbc), 3-DoF waist, dual 7-DoF arms, head RGB-D camera, and 3D LiDAR. Completely decoupled from the locked v1.2.3 humanoid-unitree-g1 builtin profile."
+description_zh: "NERV 2.0.0 零 ROS 内核独立宇树 G1 29 自由度全身控制配置，配备常驻 legs_wbc 下肢平衡分组、3 自由度腰部、双 7 自由度臂、头部 RGB-D 与 3D 激光雷达，与已锁定的 v1.2.3 builtin G1 配置完全隔离。"
+
+conventions:
+  base_frame: pelvis
+  axes: FLU
+  quaternion_order: wxyz
+
+base:
+  module: base/unitree_g1_bipedal_legs_wbc
+  kinematic_class: bipedal_wbc
+  root_link_name: pelvis
+  floating_base: true
+  start_height_m: 0.793
+  length_m: 0.16
+  width_m: 0.24
+  height_m: 0.14
+  mass_kg: 4.5
+  com_z_m: -0.02
+  max_linear_x_m_s: 0.8
+  max_linear_y_m_s: 0.35
+  max_angular_z_rad_s: 1.0
+  visual_color_rgba: [0.22, 0.24, 0.28, 1.0]
+  accent_color_rgba: [0.76, 0.78, 0.82, 1.0]
+  legs:
+    - side: left
+      hip_mount_pos_m: [0.0, 0.085, -0.07]
+      foot_size_lwh_m: [0.20, 0.085, 0.032]
+      foot_mass_kg: 0.70
+      foot_friction: [0.95, 0.005, 0.0005]
+      joints:
+        - {name: left_hip_pitch_joint, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.085, -0.07], limits_si: [-2.53, 2.88], velocity_limit_si: 12.0, effort_limit_si: 88.0, default_pos_si: -0.10, damping: 4.0, armature: 0.02, frictionloss: 0.25, drive_mode: implicit, kp: 240.0, kd: 16.0, link_name: left_hip_pitch_link, link_length_m: 0.05, link_radius_m: 0.042, link_mass_kg: 1.35, link_dir: [0, 0, -1], color_rgba: [0.22, 0.24, 0.28, 1.0]}
+        - {name: left_hip_roll_joint, joint_type: hinge, axis: [1, 0, 0], pos_m: [0.0, 0.0, -0.05], limits_si: [-0.52, 2.96], velocity_limit_si: 12.0, effort_limit_si: 139.0, default_pos_si: 0.0, damping: 4.0, armature: 0.02, frictionloss: 0.25, drive_mode: implicit, kp: 240.0, kd: 16.0, link_name: left_hip_roll_link, link_length_m: 0.08, link_radius_m: 0.045, link_mass_kg: 1.52, link_dir: [0, 0, -1], color_rgba: [0.76, 0.78, 0.82, 1.0]}
+        - {name: left_hip_yaw_joint, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.0, 0.0, -0.08], limits_si: [-2.75, 2.75], velocity_limit_si: 12.0, effort_limit_si: 88.0, default_pos_si: 0.0, damping: 3.5, armature: 0.02, frictionloss: 0.2, drive_mode: implicit, kp: 200.0, kd: 14.0, link_name: left_hip_yaw_link, link_length_m: 0.24, link_radius_m: 0.044, link_mass_kg: 1.70, link_dir: [0, 0, -1], color_rgba: [0.76, 0.78, 0.82, 1.0]}
+        - {name: left_knee_joint, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.24], limits_si: [-0.08, 2.88], velocity_limit_si: 12.0, effort_limit_si: 139.0, default_pos_si: 0.20, damping: 4.5, armature: 0.02, frictionloss: 0.3, drive_mode: implicit, kp: 280.0, kd: 18.0, link_name: left_knee_link, link_length_m: 0.30, link_radius_m: 0.038, link_mass_kg: 1.93, link_dir: [0, 0, -1], color_rgba: [0.76, 0.78, 0.82, 1.0]}
+        - {name: left_ankle_pitch_joint, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.30], limits_si: [-0.87, 0.52], velocity_limit_si: 10.0, effort_limit_si: 50.0, default_pos_si: -0.10, damping: 2.5, armature: 0.015, frictionloss: 0.15, drive_mode: implicit, kp: 140.0, kd: 10.0, link_name: left_ankle_pitch_link, link_length_m: 0.02, link_radius_m: 0.028, link_mass_kg: 0.22, link_dir: [0, 0, -1], color_rgba: [0.22, 0.24, 0.28, 1.0]}
+        - {name: left_ankle_roll_joint, joint_type: hinge, axis: [1, 0, 0], pos_m: [0.0, 0.0, -0.02], limits_si: [-0.26, 0.26], velocity_limit_si: 10.0, effort_limit_si: 50.0, default_pos_si: 0.0, damping: 2.5, armature: 0.015, frictionloss: 0.15, drive_mode: implicit, kp: 140.0, kd: 10.0, link_name: left_ankle_roll_link, link_length_m: 0.032, link_radius_m: 0.04, link_mass_kg: 0.70, link_dir: [0, 0, -1], color_rgba: [0.20, 0.22, 0.25, 1.0]}
+    - side: right
+      hip_mount_pos_m: [0.0, -0.085, -0.07]
+      foot_size_lwh_m: [0.20, 0.085, 0.032]
+      foot_mass_kg: 0.70
+      foot_friction: [0.95, 0.005, 0.0005]
+      joints:
+        - {name: right_hip_pitch_joint, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, -0.085, -0.07], limits_si: [-2.53, 2.88], velocity_limit_si: 12.0, effort_limit_si: 88.0, default_pos_si: -0.10, damping: 4.0, armature: 0.02, frictionloss: 0.25, drive_mode: implicit, kp: 240.0, kd: 16.0, link_name: right_hip_pitch_link, link_length_m: 0.05, link_radius_m: 0.042, link_mass_kg: 1.35, link_dir: [0, 0, -1], color_rgba: [0.22, 0.24, 0.28, 1.0]}
+        - {name: right_hip_roll_joint, joint_type: hinge, axis: [1, 0, 0], pos_m: [0.0, 0.0, -0.05], limits_si: [-2.96, 0.52], velocity_limit_si: 12.0, effort_limit_si: 139.0, default_pos_si: 0.0, damping: 4.0, armature: 0.02, frictionloss: 0.25, drive_mode: implicit, kp: 240.0, kd: 16.0, link_name: right_hip_roll_link, link_length_m: 0.08, link_radius_m: 0.045, link_mass_kg: 1.52, link_dir: [0, 0, -1], color_rgba: [0.76, 0.78, 0.82, 1.0]}
+        - {name: right_hip_yaw_joint, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.0, 0.0, -0.08], limits_si: [-2.75, 2.75], velocity_limit_si: 12.0, effort_limit_si: 88.0, default_pos_si: 0.0, damping: 3.5, armature: 0.02, frictionloss: 0.2, drive_mode: implicit, kp: 200.0, kd: 14.0, link_name: right_hip_yaw_link, link_length_m: 0.24, link_radius_m: 0.044, link_mass_kg: 1.70, link_dir: [0, 0, -1], color_rgba: [0.76, 0.78, 0.82, 1.0]}
+        - {name: right_knee_joint, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.24], limits_si: [-0.08, 2.88], velocity_limit_si: 12.0, effort_limit_si: 139.0, default_pos_si: 0.20, damping: 4.5, armature: 0.02, frictionloss: 0.3, drive_mode: implicit, kp: 280.0, kd: 18.0, link_name: right_knee_link, link_length_m: 0.30, link_radius_m: 0.038, link_mass_kg: 1.93, link_dir: [0, 0, -1], color_rgba: [0.76, 0.78, 0.82, 1.0]}
+        - {name: right_ankle_pitch_joint, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.30], limits_si: [-0.87, 0.52], velocity_limit_si: 10.0, effort_limit_si: 50.0, default_pos_si: -0.10, damping: 2.5, armature: 0.015, frictionloss: 0.15, drive_mode: implicit, kp: 140.0, kd: 10.0, link_name: right_ankle_pitch_link, link_length_m: 0.02, link_radius_m: 0.028, link_mass_kg: 0.22, link_dir: [0, 0, -1], color_rgba: [0.22, 0.24, 0.28, 1.0]}
+        - {name: right_ankle_roll_joint, joint_type: hinge, axis: [1, 0, 0], pos_m: [0.0, 0.0, -0.02], limits_si: [-0.26, 0.26], velocity_limit_si: 10.0, effort_limit_si: 50.0, default_pos_si: 0.0, damping: 2.5, armature: 0.015, frictionloss: 0.15, drive_mode: implicit, kp: 140.0, kd: 10.0, link_name: right_ankle_roll_link, link_length_m: 0.032, link_radius_m: 0.04, link_mass_kg: 0.70, link_dir: [0, 0, -1], color_rgba: [0.20, 0.22, 0.25, 1.0]}
+
+torso:
+  module: torso/unitree_g1_3dof_waist
+  kind: humanoid_waist
+  mount_pos_m: [0.0, 0.0, 0.07]
+  dimensions_lwh_m: [0.18, 0.24, 0.28]
+  mass_kg: 7.5
+  max_payload_kg: 22.0
+  lift_stroke_m: 0.0
+  arm_mount_left_pos_m: [0.0, 0.175, 0.22]
+  arm_mount_right_pos_m: [0.0, -0.175, 0.22]
+  head_mount_pos_m: [0.0, 0.0, 0.30]
+  visual_color_rgba: [0.76, 0.78, 0.82, 1.0]
+  joints:
+    - {name: waist_yaw_joint, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.0, 0.0, 0.07], limits_si: [-2.61, 2.61], velocity_limit_si: 6.0, effort_limit_si: 88.0, default_pos_si: 0.0, damping: 3.0, armature: 0.02, frictionloss: 0.2, drive_mode: implicit, kp: 200.0, kd: 12.0, link_name: waist_yaw_link, link_length_m: 0.04, link_radius_m: 0.055, link_mass_kg: 0.8, link_dir: [0, 0, 1], color_rgba: [0.22, 0.24, 0.28, 1.0]}
+    - {name: waist_roll_joint, joint_type: hinge, axis: [1, 0, 0], pos_m: [0.0, 0.0, 0.04], limits_si: [-0.52, 0.52], velocity_limit_si: 6.0, effort_limit_si: 50.0, default_pos_si: 0.0, damping: 2.5, armature: 0.015, frictionloss: 0.15, drive_mode: implicit, kp: 180.0, kd: 10.0, link_name: waist_roll_link, link_length_m: 0.04, link_radius_m: 0.052, link_mass_kg: 0.8, link_dir: [0, 0, 1], color_rgba: [0.22, 0.24, 0.28, 1.0]}
+    - {name: waist_pitch_joint, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, 0.04], limits_si: [-0.52, 0.52], velocity_limit_si: 6.0, effort_limit_si: 50.0, default_pos_si: 0.0, damping: 2.5, armature: 0.015, frictionloss: 0.15, drive_mode: implicit, kp: 180.0, kd: 10.0, link_name: torso_link, link_length_m: 0.28, link_radius_m: 0.095, link_mass_kg: 7.5, link_dir: [0, 0, 1], color_rgba: [0.76, 0.78, 0.82, 1.0]}
+
+arms:
+  left:
+    module: arm/unitree_g1_7dof_left
+    side: left
+    prefix: left_
+    mount_flange: torso:arm_left
+    rated_payload_kg: 2.0
+    ee_site_name: left_gripperframe
+    ee_site_offset_m: [0.0, 0.0, -0.06]
+    joints:
+      - {name: left_shoulder_pitch_joint, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.175, 0.22], limits_si: [-2.96, 2.67], velocity_limit_si: 6.0, effort_limit_si: 25.0, default_pos_si: 0.15, damping: 1.2, armature: 0.01, frictionloss: 0.1, drive_mode: implicit, kp: 100.0, kd: 6.0, link_name: left_shoulder_pitch_link, link_length_m: 0.04, link_radius_m: 0.032, link_mass_kg: 0.71, link_dir: [0, 0, -1], color_rgba: [0.22, 0.24, 0.28, 1.0]}
+      - {name: left_shoulder_roll_joint, joint_type: hinge, axis: [1, 0, 0], pos_m: [0.0, 0.0, -0.04], limits_si: [-0.25, 2.25], velocity_limit_si: 6.0, effort_limit_si: 25.0, default_pos_si: 0.10, damping: 1.2, armature: 0.01, frictionloss: 0.1, drive_mode: implicit, kp: 100.0, kd: 6.0, link_name: left_shoulder_roll_link, link_length_m: 0.10, link_radius_m: 0.030, link_mass_kg: 0.64, link_dir: [0, 0, -1], color_rgba: [0.76, 0.78, 0.82, 1.0]}
+      - {name: left_shoulder_yaw_joint, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.0, 0.0, -0.10], limits_si: [-2.61, 2.61], velocity_limit_si: 6.0, effort_limit_si: 25.0, default_pos_si: 0.0, damping: 1.0, armature: 0.01, frictionloss: 0.08, drive_mode: implicit, kp: 90.0, kd: 5.0, link_name: left_shoulder_yaw_link, link_length_m: 0.10, link_radius_m: 0.028, link_mass_kg: 0.60, link_dir: [0, 0, -1], color_rgba: [0.76, 0.78, 0.82, 1.0]}
+      - {name: left_elbow_joint, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.10], limits_si: [-1.04, 2.09], velocity_limit_si: 6.0, effort_limit_si: 25.0, default_pos_si: -0.60, damping: 1.0, armature: 0.01, frictionloss: 0.08, drive_mode: implicit, kp: 90.0, kd: 5.0, link_name: left_elbow_link, link_length_m: 0.12, link_radius_m: 0.026, link_mass_kg: 0.60, link_dir: [0, 0, -1], color_rgba: [0.22, 0.24, 0.28, 1.0]}
+      - {name: left_wrist_roll_joint, joint_type: hinge, axis: [1, 0, 0], pos_m: [0.0, 0.0, -0.12], limits_si: [-1.97, 1.97], velocity_limit_si: 8.0, effort_limit_si: 10.0, default_pos_si: 0.0, damping: 0.5, armature: 0.006, frictionloss: 0.05, drive_mode: implicit, kp: 60.0, kd: 3.5, link_name: left_wrist_roll_link, link_length_m: 0.04, link_radius_m: 0.022, link_mass_kg: 0.25, link_dir: [0, 0, -1], color_rgba: [0.76, 0.78, 0.82, 1.0]}
+      - {name: left_wrist_pitch_joint, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.04], limits_si: [-1.61, 1.61], velocity_limit_si: 8.0, effort_limit_si: 5.0, default_pos_si: 0.0, damping: 0.4, armature: 0.005, frictionloss: 0.04, drive_mode: implicit, kp: 50.0, kd: 3.0, link_name: left_wrist_pitch_link, link_length_m: 0.03, link_radius_m: 0.020, link_mass_kg: 0.18, link_dir: [0, 0, -1], color_rgba: [0.22, 0.24, 0.28, 1.0]}
+      - {name: left_wrist_yaw_joint, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.0, 0.0, -0.03], limits_si: [-1.61, 1.61], velocity_limit_si: 8.0, effort_limit_si: 5.0, default_pos_si: 0.0, damping: 0.4, armature: 0.005, frictionloss: 0.04, drive_mode: implicit, kp: 50.0, kd: 3.0, link_name: left_wrist_yaw_link, link_length_m: 0.04, link_radius_m: 0.020, link_mass_kg: 0.22, link_dir: [0, 0, -1], color_rgba: [0.22, 0.24, 0.28, 1.0]}
+  right:
+    module: arm/unitree_g1_7dof_right
+    side: right
+    prefix: right_
+    mount_flange: torso:arm_right
+    rated_payload_kg: 2.0
+    ee_site_name: right_gripperframe
+    ee_site_offset_m: [0.0, 0.0, -0.06]
+    joints:
+      - {name: right_shoulder_pitch_joint, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, -0.175, 0.22], limits_si: [-2.96, 2.67], velocity_limit_si: 6.0, effort_limit_si: 25.0, default_pos_si: 0.15, damping: 1.2, armature: 0.01, frictionloss: 0.1, drive_mode: implicit, kp: 100.0, kd: 6.0, link_name: right_shoulder_pitch_link, link_length_m: 0.04, link_radius_m: 0.032, link_mass_kg: 0.71, link_dir: [0, 0, -1], color_rgba: [0.22, 0.24, 0.28, 1.0]}
+      - {name: right_shoulder_roll_joint, joint_type: hinge, axis: [1, 0, 0], pos_m: [0.0, 0.0, -0.04], limits_si: [-2.25, 0.25], velocity_limit_si: 6.0, effort_limit_si: 25.0, default_pos_si: -0.10, damping: 1.2, armature: 0.01, frictionloss: 0.1, drive_mode: implicit, kp: 100.0, kd: 6.0, link_name: right_shoulder_roll_link, link_length_m: 0.10, link_radius_m: 0.030, link_mass_kg: 0.64, link_dir: [0, 0, -1], color_rgba: [0.76, 0.78, 0.82, 1.0]}
+      - {name: right_shoulder_yaw_joint, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.0, 0.0, -0.10], limits_si: [-2.61, 2.61], velocity_limit_si: 6.0, effort_limit_si: 25.0, default_pos_si: 0.0, damping: 1.0, armature: 0.01, frictionloss: 0.08, drive_mode: implicit, kp: 90.0, kd: 5.0, link_name: right_shoulder_yaw_link, link_length_m: 0.10, link_radius_m: 0.028, link_mass_kg: 0.60, link_dir: [0, 0, -1], color_rgba: [0.76, 0.78, 0.82, 1.0]}
+      - {name: right_elbow_joint, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.10], limits_si: [-1.04, 2.09], velocity_limit_si: 6.0, effort_limit_si: 25.0, default_pos_si: -0.60, damping: 1.0, armature: 0.01, frictionloss: 0.08, drive_mode: implicit, kp: 90.0, kd: 5.0, link_name: right_elbow_link, link_length_m: 0.12, link_radius_m: 0.026, link_mass_kg: 0.60, link_dir: [0, 0, -1], color_rgba: [0.22, 0.24, 0.28, 1.0]}
+      - {name: right_wrist_roll_joint, joint_type: hinge, axis: [1, 0, 0], pos_m: [0.0, 0.0, -0.12], limits_si: [-1.97, 1.97], velocity_limit_si: 8.0, effort_limit_si: 10.0, default_pos_si: 0.0, damping: 0.5, armature: 0.006, frictionloss: 0.05, drive_mode: implicit, kp: 60.0, kd: 3.5, link_name: right_wrist_roll_link, link_length_m: 0.04, link_radius_m: 0.022, link_mass_kg: 0.25, link_dir: [0, 0, -1], color_rgba: [0.76, 0.78, 0.82, 1.0]}
+      - {name: right_wrist_pitch_joint, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.04], limits_si: [-1.61, 1.61], velocity_limit_si: 8.0, effort_limit_si: 5.0, default_pos_si: 0.0, damping: 0.4, armature: 0.005, frictionloss: 0.04, drive_mode: implicit, kp: 50.0, kd: 3.0, link_name: right_wrist_pitch_link, link_length_m: 0.03, link_radius_m: 0.020, link_mass_kg: 0.18, link_dir: [0, 0, -1], color_rgba: [0.22, 0.24, 0.28, 1.0]}
+      - {name: right_wrist_yaw_joint, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.0, 0.0, -0.03], limits_si: [-1.61, 1.61], velocity_limit_si: 8.0, effort_limit_si: 5.0, default_pos_si: 0.0, damping: 0.4, armature: 0.005, frictionloss: 0.04, drive_mode: implicit, kp: 50.0, kd: 3.0, link_name: right_wrist_yaw_link, link_length_m: 0.04, link_radius_m: 0.020, link_mass_kg: 0.22, link_dir: [0, 0, -1], color_rgba: [0.22, 0.24, 0.28, 1.0]}
+
+end_effectors:
+  left:
+    module: gripper/unitree_dex1_1
+    side: left
+    kind: parallel_gripper
+    prefix: left_
+    mount_flange: arms.left:tool_flange
+    closed_q_rad: 0.0
+    open_q_rad: 0.04
+    max_opening_m: 0.08
+    finger_length_m: 0.07
+    grip_friction: [1.15, 0.008, 0.0005]
+    condim: 6
+    joints:
+      - {name: left_gripper_jaw, joint_type: slide, axis: [0, 1, 0], pos_m: [0.0, 0.018, -0.04], limits_si: [0.0, 0.04], velocity_limit_si: 0.25, effort_limit_si: 40.0, default_pos_si: 0.02, damping: 1.5, armature: 0.004, frictionloss: 0.08, drive_mode: position_actuator, kp: 180.0, kd: 8.0, link_name: left_gripper_jaw_link, link_length_m: 0.07, link_radius_m: 0.010, link_mass_kg: 0.16, link_dir: [0, 0, -1]}
+  right:
+    module: gripper/unitree_dex1_1
+    side: right
+    kind: parallel_gripper
+    prefix: right_
+    mount_flange: arms.right:tool_flange
+    closed_q_rad: 0.0
+    open_q_rad: 0.04
+    max_opening_m: 0.08
+    finger_length_m: 0.07
+    grip_friction: [1.15, 0.008, 0.0005]
+    condim: 6
+    joints:
+      - {name: right_gripper_jaw, joint_type: slide, axis: [0, -1, 0], pos_m: [0.0, -0.018, -0.04], limits_si: [0.0, 0.04], velocity_limit_si: 0.25, effort_limit_si: 40.0, default_pos_si: 0.02, damping: 1.5, armature: 0.004, frictionloss: 0.08, drive_mode: position_actuator, kp: 180.0, kd: 8.0, link_name: right_gripper_jaw_link, link_length_m: 0.07, link_radius_m: 0.010, link_mass_kg: 0.16, link_dir: [0, 0, -1]}
+
+head_sensor_slot:
+  module: head/unitree_g1_rgbd_lidar_head
+  mount_flange: torso:head_mount
+  dimensions_lwh_m: [0.16, 0.16, 0.18]
+  mass_kg: 1.3
+  eye_height_z_m: 1.32
+  joints: []
+  lidar_3d:
+    sensor_id: lidar:points_3d
+    module: sensor/livox_mid360
+    parent_link: head_link
+    pos_m: [0.02, 0.0, 0.14]
+    range_m: [0.10, 40.0]
+    scan_hz: 10.0
+    channels: 32
+  imu:
+    sensor_id: imu:pelvis
+    parent_link: pelvis
+    pos_m: [0.045, 0.0, -0.02]
+    rate_hz: 500.0
+
+cameras:
+  - sensor_id: "camera:head"
+    stream_key: head_rgbd
+    mjcf_camera: head_rgbd
+    parent_link: head_link
+    is_articulated_mount: false
+    optical_frame: opencv_rdf
+    native_sim_optical_frame: opengl_rub
+    resolution_px: [640, 480]
+    fps: 30
+    fovy_deg: 64.0
+    pos_m: [0.08, 0.0, 0.08]
+    quat_wxyz: [0.5, 0.5, -0.5, -0.5]
+    has_hardware_depth: true
+    depth_range_m: [0.25, 6.0]
+
+dof_partitions:
+  schema_version: 2
+  embodiment_id: humanoid-unitree-g1-wbc
+  kinematic_class: bipedal_wbc
+  always_on_groups: [legs_wbc]
+  coupled_pairs:
+    - [left_arm, left_gripper, ee_tool_mount]
+    - [right_arm, right_gripper, ee_tool_mount]
+  groups:
+    legs_wbc:
+      joints:
+        - left_hip_pitch_joint
+        - left_hip_roll_joint
+        - left_hip_yaw_joint
+        - left_knee_joint
+        - left_ankle_pitch_joint
+        - left_ankle_roll_joint
+        - right_hip_pitch_joint
+        - right_hip_roll_joint
+        - right_hip_yaw_joint
+        - right_knee_joint
+        - right_ankle_pitch_joint
+        - right_ankle_roll_joint
+      control_modes: [base_twist_2d, joint_pos]
+      always_on: true
+    torso:
+      joints: [waist_yaw_joint, waist_roll_joint, waist_pitch_joint]
+      control_modes: [joint_pos]
+      always_on: false
+    left_arm:
+      joints:
+        - left_shoulder_pitch_joint
+        - left_shoulder_roll_joint
+        - left_shoulder_yaw_joint
+        - left_elbow_joint
+        - left_wrist_roll_joint
+        - left_wrist_pitch_joint
+        - left_wrist_yaw_joint
+      control_modes: [joint_pos, ee_pose_se3, ee_delta_se3]
+      ee_site: left_gripperframe
+    left_gripper:
+      joints: [left_gripper_jaw]
+      control_modes: [gripper_norm, joint_pos]
+      ee_site: left_gripperframe
+      closed_q_rad: 0.0
+      open_q_rad: 0.04
+    right_arm:
+      joints:
+        - right_shoulder_pitch_joint
+        - right_shoulder_roll_joint
+        - right_shoulder_yaw_joint
+        - right_elbow_joint
+        - right_wrist_roll_joint
+        - right_wrist_pitch_joint
+        - right_wrist_yaw_joint
+      control_modes: [joint_pos, ee_pose_se3, ee_delta_se3]
+      ee_site: right_gripperframe
+    right_gripper:
+      joints: [right_gripper_jaw]
+      control_modes: [gripper_norm, joint_pos]
+      ee_site: right_gripperframe
+      closed_q_rad: 0.0
+      open_q_rad: 0.04
+
+kinematics:
+  standing_height_m: 1.38
+  arm_reach_nominal_m: 0.48
+  workspace_samples: 512
+  supports_wbc_squat: true
+  squat_z_drop_m: 0.36
+  default_posture_rad:
+    left_hip_pitch_joint: -0.10
+    left_knee_joint: 0.20
+    left_ankle_pitch_joint: -0.10
+    right_hip_pitch_joint: -0.10
+    right_knee_joint: 0.20
+    right_ankle_pitch_joint: -0.10
+    left_shoulder_pitch_joint: 0.15
+    left_shoulder_roll_joint: 0.10
+    left_elbow_joint: -0.60
+    right_shoulder_pitch_joint: 0.15
+    right_shoulder_roll_joint: -0.10
+    right_elbow_joint: -0.60
+  stow_posture_rad:
+    left_hip_pitch_joint: -0.10
+    left_knee_joint: 0.20
+    left_ankle_pitch_joint: -0.10
+    right_hip_pitch_joint: -0.10
+    right_knee_joint: 0.20
+    right_ankle_pitch_joint: -0.10
+    waist_yaw_joint: 0.0
+    waist_roll_joint: 0.0
+    waist_pitch_joint: 0.0
+    left_shoulder_pitch_joint: 0.10
+    left_shoulder_roll_joint: 0.05
+    left_shoulder_yaw_joint: 0.0
+    left_elbow_joint: -0.55
+    left_wrist_roll_joint: 0.0
+    left_wrist_pitch_joint: 0.0
+    left_wrist_yaw_joint: 0.0
+    left_gripper_jaw: 0.0
+    right_shoulder_pitch_joint: 0.10
+    right_shoulder_roll_joint: -0.05
+    right_shoulder_yaw_joint: 0.0
+    right_elbow_joint: -0.55
+    right_wrist_roll_joint: 0.0
+    right_wrist_pitch_joint: 0.0
+    right_wrist_yaw_joint: 0.0
+    right_gripper_jaw: 0.0
+
+clearance_envelope:
+  nominal_lwh_m: [0.30, 0.446, 1.38]
+  swept_width_m: 0.446
+  stowed_arm_max_width_m: 0.446
+  inscribed_radius_m: 0.15
+  circumscribed_radius_m: 0.28
+  min_doorway_straight_m: 0.56
+  estimated_total_mass_kg: 35.0
+
+provenance:
+  spdx_license: BSD-3-Clause
+  license_tier: commercial_clean
+  license_file: LICENSE
+  physical_calibration_status: menagerie_g1_kinematics_aligned
+  upstream_sources:
+    - name: google-deepmind/mujoco_menagerie/unitree_g1
+      repo: https://github.com/google-deepmind/mujoco_menagerie
+      commit: canonical-tier0-v2
+      spdx_license: BSD-3-Clause
+    - name: unitreerobotics/unitree_ros
+      repo: https://github.com/unitreerobotics/unitree_ros
+      commit: canonical-tier0-v2
+      spdx_license: BSD-3-Clause

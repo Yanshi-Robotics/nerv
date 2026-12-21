@@ -1,0 +1,144 @@
+{
+  "schema_version": 2,
+  "embodiment_id": "pal-tiago-pro",
+  "kinematic_class": "diff_drive",
+  "always_on_groups": [],
+  "coupled_pairs": [
+    [
+      "left_arm",
+      "left_gripper",
+      "ee_tool_mount"
+    ],
+    [
+      "right_arm",
+      "right_gripper",
+      "ee_tool_mount"
+    ]
+  ],
+  "lock_order": [
+    "legs_wbc",
+    "base",
+    "torso",
+    "left_arm",
+    "left_gripper",
+    "right_arm",
+    "right_gripper",
+    "head",
+    "aux"
+  ],
+  "groups": {
+    "base": {
+      "joints": [
+        "base_left_wheel",
+        "base_right_wheel"
+      ],
+      "control_modes": [
+        "base_twist_2d",
+        "joint_vel"
+      ],
+      "always_on": false,
+      "non_holonomic": true,
+      "ee_site": null,
+      "closed_q_rad": null,
+      "open_q_rad": null
+    },
+    "torso": {
+      "joints": [
+        "torso_lift_z"
+      ],
+      "control_modes": [
+        "torso_z",
+        "joint_pos"
+      ],
+      "always_on": false,
+      "non_holonomic": false,
+      "ee_site": null,
+      "closed_q_rad": null,
+      "open_q_rad": null
+    },
+    "left_arm": {
+      "joints": [
+        "left_arm_1",
+        "left_arm_2",
+        "left_arm_3",
+        "left_arm_4",
+        "left_arm_5",
+        "left_arm_6",
+        "left_arm_7"
+      ],
+      "control_modes": [
+        "joint_pos",
+        "ee_pose_se3",
+        "ee_delta_se3"
+      ],
+      "always_on": false,
+      "non_holonomic": false,
+      "ee_site": "left_gripperframe",
+      "closed_q_rad": null,
+      "open_q_rad": null
+    },
+    "left_gripper": {
+      "joints": [
+        "left_gripper_finger"
+      ],
+      "control_modes": [
+        "gripper_norm",
+        "joint_pos"
+      ],
+      "always_on": false,
+      "non_holonomic": false,
+      "ee_site": "left_gripperframe",
+      "closed_q_rad": 0.0,
+      "open_q_rad": 0.044
+    },
+    "right_arm": {
+      "joints": [
+        "right_arm_1",
+        "right_arm_2",
+        "right_arm_3",
+        "right_arm_4",
+        "right_arm_5",
+        "right_arm_6",
+        "right_arm_7"
+      ],
+      "control_modes": [
+        "joint_pos",
+        "ee_pose_se3",
+        "ee_delta_se3"
+      ],
+      "always_on": false,
+      "non_holonomic": false,
+      "ee_site": "right_gripperframe",
+      "closed_q_rad": null,
+      "open_q_rad": null
+    },
+    "right_gripper": {
+      "joints": [
+        "right_gripper_finger"
+      ],
+      "control_modes": [
+        "gripper_norm",
+        "joint_pos"
+      ],
+      "always_on": false,
+      "non_holonomic": false,
+      "ee_site": "right_gripperframe",
+      "closed_q_rad": 0.0,
+      "open_q_rad": 0.044
+    },
+    "head": {
+      "joints": [
+        "head_pan",
+        "head_tilt"
+      ],
+      "control_modes": [
+        "joint_pos"
+      ],
+      "always_on": false,
+      "non_holonomic": false,
+      "ee_site": null,
+      "closed_q_rad": null,
+      "open_q_rad": null
+    }
+  }
+}

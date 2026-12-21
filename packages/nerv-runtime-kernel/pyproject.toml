@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nerv-runtime-kernel"
+version = "1.2.3"
+description = "Ring-0 Zero-ROS embodied kernel runtime (Protocol 3.3) for NERV"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+  "nerv-runtime-sdk==1.2.3",
+  "pydantic>=2.6",
+  "numpy>=1.26",
+]
+
+[project.entry-points."nerv.runtime_providers"]
+kernel = "nerv_runtime_kernel:KernelProvider"
+
+[tool.setuptools.packages.find]
+where = ["src"]

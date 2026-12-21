@@ -1,0 +1,208 @@
+{
+  "schema_version": 2,
+  "embodiment_id": "rainbow-rby1",
+  "spdx_license": "Apache-2.0",
+  "license_tier": "commercial_clean",
+  "target_pool": "commercial_clean",
+  "firewall_audit": {
+    "ok": true,
+    "target_pool": "commercial_clean",
+    "checked_count": 13,
+    "verified_hashes": 13,
+    "violations": []
+  },
+  "source_yaml_sha256": "9624116bb5057eadc618eaccde8c22df8ec99bc49bbee876beb203a407d198f5",
+  "license_file_sha256": "d940957dfc9e360be10229d5ef6c44487d49ee64eb8bcf25669eedff8c4131ce",
+  "upstream_sources": [
+    {
+      "name": "RainbowRobotics/rby1-sdk",
+      "repo": "https://github.com/RainbowRobotics/rby1-sdk",
+      "commit": "canonical-tier0-v2",
+      "spdx_license": "Apache-2.0"
+    }
+  ],
+  "per_mesh_licenses": [
+    {
+      "mesh_id": "rby1_wheel_base_chassis",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "1c62aa580a79f6159a5b676ac99bc7c352e1b6401fad5e02af45b762afb5456e",
+      "file_path": "meshes/rby1_wheel_base_chassis.obj",
+      "attach_link": "base_link",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a",
+      "audited_by": "gate1_per_mesh_spdx_verified"
+    },
+    {
+      "mesh_id": "rby1_torso_6dof_assembly",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "13f48ad7c72398aad60e39bf6858e58a2ea31e9ce0b2537e846d9278908b50da",
+      "file_path": "meshes/rby1_torso_6dof_assembly.obj",
+      "attach_link": "torso_0_link",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a",
+      "audited_by": "gate1_per_mesh_spdx_verified"
+    },
+    {
+      "mesh_id": "rby1_left_arm_7dof_links",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "da23ec5b206c655e1b4c4adec38046f295600242bd71659e314350d77728753e",
+      "file_path": "meshes/rby1_left_arm_7dof_links.obj",
+      "attach_link": "left_arm_0_link",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a",
+      "audited_by": "gate1_per_mesh_spdx_verified"
+    },
+    {
+      "mesh_id": "rby1_right_arm_7dof_links",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "c7a68016600c17b8097d29aa3cc179c8d7a507868bdac4a3ac352f5fb06cd986",
+      "file_path": "meshes/rby1_right_arm_7dof_links.obj",
+      "attach_link": "right_arm_0_link",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a",
+      "audited_by": "gate1_per_mesh_spdx_verified"
+    },
+    {
+      "mesh_id": "rby1_gripper_and_head_shell",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "fa0fc26c7bd9b154130ac8701edee08431aa0ebe420a4683913329f088e24f8e",
+      "file_path": "meshes/rby1_gripper_and_head_shell.obj",
+      "attach_link": "head_1_link",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a",
+      "audited_by": "gate1_per_mesh_spdx_verified"
+    }
+  ],
+  "records": [
+    {
+      "asset_id": "rainbow-rby1:model.xml",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "463bba67a128e2fc6dc4d2c24550a620a22c29c07fe6f00e8eb5517da2e345e9",
+      "file_path": "model.xml",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": ""
+    },
+    {
+      "asset_id": "rainbow-rby1:model.urdf",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "f82c108c527cee438f41cb7934864f1cfd35cc4ae37d9f99d47dada21ef141ff",
+      "file_path": "model.urdf",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": ""
+    },
+    {
+      "asset_id": "rainbow-rby1:model.usd",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "594e4834f848b43fa2e34ebdcffb5869512420de707e35305499c3c7f120e1cf",
+      "file_path": "model.usd",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": ""
+    },
+    {
+      "asset_id": "rainbow-rby1:model.srdf",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "25f034969795938c17ca429a9758852c3265a455c9f49e3d5a94a02ae9bf216d",
+      "file_path": "model.srdf",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": ""
+    },
+    {
+      "asset_id": "rainbow-rby1:joint_map.json",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "fd01ec2d636f811fff36c6946a8e9136cff455ded85caa10120c7854c5e63a5e",
+      "file_path": "joint_map.json",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": ""
+    },
+    {
+      "asset_id": "rainbow-rby1:camera_rig.json",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "b3ef66667fe409556724393571b760d383bbde5cd52cd458cb4d43ca529f916e",
+      "file_path": "camera_rig.json",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": ""
+    },
+    {
+      "asset_id": "rainbow-rby1:dof_partitions.json",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "746fef75b205f1378d8ecaabd667512c599d92190c435429742b1ef3385e30b4",
+      "file_path": "dof_partitions.json",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": ""
+    },
+    {
+      "asset_id": "rainbow-rby1:reachability_profile.json",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "a8e2f274c2c7092c7383450f69b97b5a758cea9292bf1373900c47440d8ef722",
+      "file_path": "reachability_profile.json",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": ""
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:rby1_wheel_base_chassis",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "1c62aa580a79f6159a5b676ac99bc7c352e1b6401fad5e02af45b762afb5456e",
+      "file_path": "meshes/rby1_wheel_base_chassis.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a",
+      "notes": "gate1_per_mesh_spdx_verified"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:rby1_torso_6dof_assembly",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "13f48ad7c72398aad60e39bf6858e58a2ea31e9ce0b2537e846d9278908b50da",
+      "file_path": "meshes/rby1_torso_6dof_assembly.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a",
+      "notes": "gate1_per_mesh_spdx_verified"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:rby1_left_arm_7dof_links",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "da23ec5b206c655e1b4c4adec38046f295600242bd71659e314350d77728753e",
+      "file_path": "meshes/rby1_left_arm_7dof_links.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a",
+      "notes": "gate1_per_mesh_spdx_verified"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:rby1_right_arm_7dof_links",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "c7a68016600c17b8097d29aa3cc179c8d7a507868bdac4a3ac352f5fb06cd986",
+      "file_path": "meshes/rby1_right_arm_7dof_links.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a",
+      "notes": "gate1_per_mesh_spdx_verified"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:rby1_gripper_and_head_shell",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "fa0fc26c7bd9b154130ac8701edee08431aa0ebe420a4683913329f088e24f8e",
+      "file_path": "meshes/rby1_gripper_and_head_shell.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a",
+      "notes": "gate1_per_mesh_spdx_verified"
+    }
+  ]
+}

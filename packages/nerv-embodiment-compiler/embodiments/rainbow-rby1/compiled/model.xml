@@ -1,0 +1,330 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mujoco model="rainbow_rby1">
+  <compiler angle="radian" autolimits="true" />
+  <default>
+    <default class="rainbow_rby1">
+      <site group="5" size="0.012" rgba="0.95 0.25 0.20 0.85" />
+      <default class="rainbow_rby1_visual">
+        <geom group="2" contype="0" conaffinity="0" density="0" />
+      </default>
+      <default class="rainbow_rby1_collision">
+        <geom group="3" rgba="0.25 0.55 0.85 0.45" solref="0.01 1" condim="3" />
+      </default>
+    </default>
+  </default>
+  <asset>
+    <mesh name="rby1_gripper_and_head_shell" file="meshes/rby1_gripper_and_head_shell.obj" />
+    <mesh name="rby1_left_arm_7dof_links" file="meshes/rby1_left_arm_7dof_links.obj" />
+    <mesh name="rby1_right_arm_7dof_links" file="meshes/rby1_right_arm_7dof_links.obj" />
+    <mesh name="rby1_torso_6dof_assembly" file="meshes/rby1_torso_6dof_assembly.obj" />
+    <mesh name="rby1_wheel_base_chassis" file="meshes/rby1_wheel_base_chassis.obj" />
+    <material name="rainbow_rby1_body_mat" rgba="0.91 0.92 0.94 1" specular="0.45" shininess="0.35" />
+    <material name="rainbow_rby1_accent_mat" rgba="0.18 0.2 0.24 1" specular="0.60" shininess="0.50" />
+    <material name="rainbow_rby1_dark_mat" rgba="0.14 0.16 0.19 1" specular="0.35" shininess="0.25" />
+  </asset>
+  <worldbody>
+    <body name="base_link" pos="0 0 0" childclass="rainbow_rby1">
+      <freejoint name="rainbow_rby1_root_freejoint" />
+      <inertial pos="0 0 0.13" mass="46" diaginertia="1.6008 1.69433 2.85353" />
+      <geom name="base_link_vis_mesh_rby1_wheel_base_chassis" class="rainbow_rby1_visual" type="mesh" mesh="rby1_wheel_base_chassis" material="rainbow_rby1_body_mat" />
+      <geom name="base_link_vis_bumper" class="rainbow_rby1_visual" type="box" pos="0 0 0.0834" size="0.31 0.3 0.0336" material="rainbow_rby1_accent_mat" />
+      <geom name="base_link_col_chassis" class="rainbow_rby1_collision" type="box" pos="0 0 0.165" size="0.3038 0.294 0.1152" friction="0.8 0.005 0.0005" />
+      <geom name="base_link_caster_vis_0" class="rainbow_rby1_visual" type="sphere" pos="0.22 0.2 0.032" size="0.032" material="rainbow_rby1_dark_mat" />
+      <geom name="base_link_caster_col_0" class="rainbow_rby1_collision" type="sphere" pos="0.22 0.2 0.032" size="0.032" friction="0.02 0.001 0.0005" condim="3" solref="0.01 1" />
+      <geom name="base_link_caster_vis_1" class="rainbow_rby1_visual" type="sphere" pos="0.22 -0.2 0.032" size="0.032" material="rainbow_rby1_dark_mat" />
+      <geom name="base_link_caster_col_1" class="rainbow_rby1_collision" type="sphere" pos="0.22 -0.2 0.032" size="0.032" friction="0.02 0.001 0.0005" condim="3" solref="0.01 1" />
+      <geom name="base_link_caster_vis_2" class="rainbow_rby1_visual" type="sphere" pos="-0.22 0.2 0.032" size="0.032" material="rainbow_rby1_dark_mat" />
+      <geom name="base_link_caster_col_2" class="rainbow_rby1_collision" type="sphere" pos="-0.22 0.2 0.032" size="0.032" friction="0.02 0.001 0.0005" condim="3" solref="0.01 1" />
+      <geom name="base_link_caster_vis_3" class="rainbow_rby1_visual" type="sphere" pos="-0.22 -0.2 0.032" size="0.032" material="rainbow_rby1_dark_mat" />
+      <geom name="base_link_caster_col_3" class="rainbow_rby1_collision" type="sphere" pos="-0.22 -0.2 0.032" size="0.032" friction="0.02 0.001 0.0005" condim="3" solref="0.01 1" />
+      <site name="baseframe" pos="0 0 0" group="5" quat="1 0 0 0" />
+      <site name="imu_site" pos="0 0 0.13" group="5" quat="1 0 0 0" />
+      <site name="lidar_3d_site" pos="0.26 0 0.25" group="5" quat="1 0 0 0" />
+      <body name="base_left_wheel_link" pos="0 0.25 0.1">
+        <joint name="base_left_wheel" type="hinge" axis="0 1 0" damping="0.6" armature="0.025" frictionloss="0.05" limited="false" />
+        <inertial pos="0 0 0" mass="2" diaginertia="0.005384 0.01 0.005384" />
+        <geom name="base_left_wheel_link_vis_tire" class="rainbow_rby1_visual" type="cylinder" quat="0.707107 0.707107 0 0" size="0.1 0.024" material="rainbow_rby1_dark_mat" />
+        <geom name="base_left_wheel_link_vis_hub" class="rainbow_rby1_visual" type="cylinder" quat="0.707107 0.707107 0 0" size="0.058 0.0252" material="rainbow_rby1_accent_mat" />
+        <geom name="base_left_wheel_link_col_tire" class="rainbow_rby1_collision" type="cylinder" quat="0.707107 0.707107 0 0" size="0.1 0.024" friction="0.95 0.005 0.0005" condim="3" priority="1" solref="0.01 1" />
+      </body>
+      <body name="base_right_wheel_link" pos="0 -0.25 0.1">
+        <joint name="base_right_wheel" type="hinge" axis="0 1 0" damping="0.6" armature="0.025" frictionloss="0.05" limited="false" />
+        <inertial pos="0 0 0" mass="2" diaginertia="0.005384 0.01 0.005384" />
+        <geom name="base_right_wheel_link_vis_tire" class="rainbow_rby1_visual" type="cylinder" quat="0.707107 0.707107 0 0" size="0.1 0.024" material="rainbow_rby1_dark_mat" />
+        <geom name="base_right_wheel_link_vis_hub" class="rainbow_rby1_visual" type="cylinder" quat="0.707107 0.707107 0 0" size="0.058 0.0252" material="rainbow_rby1_accent_mat" />
+        <geom name="base_right_wheel_link_col_tire" class="rainbow_rby1_collision" type="cylinder" quat="0.707107 0.707107 0 0" size="0.1 0.024" friction="0.95 0.005 0.0005" condim="3" priority="1" solref="0.01 1" />
+      </body>
+      <body name="torso_0_link" pos="-0.04 0 0.28">
+        <joint name="torso_0" type="hinge" axis="0 0 1" damping="8" armature="0.05" frictionloss="0.5" limited="true" range="-1.2 1.2" />
+        <inertial pos="0 0 0.05" mass="3.5" diaginertia="0.00783854 0.00783854 0.00984375" />
+        <geom name="torso_0_link_vis_seg" class="rainbow_rby1_visual" type="capsule" fromto="0 0 0 0 0 0.1" size="0.075" rgba="0.22 0.25 0.3 1" />
+        <geom name="torso_0_link_vis_joint_hub" class="rainbow_rby1_visual" type="sphere" pos="0 0 0" size="0.0885" material="rainbow_rby1_accent_mat" />
+        <geom name="torso_0_link_col_seg" class="rainbow_rby1_collision" type="capsule" fromto="0 0 0 0 0 0.1" size="0.072" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+        <geom name="torso_0_link_vis_mesh_rby1_torso_6dof_assembly" class="rainbow_rby1_visual" type="mesh" mesh="rby1_torso_6dof_assembly" material="rainbow_rby1_body_mat" />
+        <body name="torso_1_link" pos="0 0 0.1">
+          <joint name="torso_1" type="hinge" axis="0 1 0" damping="12" armature="0.06" frictionloss="0.8" limited="true" range="-0.25 1.1" />
+          <inertial pos="0 0 0.14" mass="4.5" diaginertia="0.034602 0.034602 0.010404" />
+          <geom name="torso_1_link_vis_seg" class="rainbow_rby1_visual" type="capsule" fromto="0 0 0 0 0 0.28" size="0.068" rgba="0.88 0.9 0.92 1" />
+          <geom name="torso_1_link_vis_joint_hub" class="rainbow_rby1_visual" type="sphere" pos="0 0 0" size="0.08024" material="rainbow_rby1_accent_mat" />
+          <geom name="torso_1_link_col_seg" class="rainbow_rby1_collision" type="capsule" fromto="0 0 0 0 0 0.28" size="0.06528" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+          <body name="torso_2_link" pos="0 0 0.28">
+            <joint name="torso_2" type="hinge" axis="0 1 0" damping="12" armature="0.06" frictionloss="0.8" limited="true" range="-2.1 0.1" />
+            <inertial pos="0 0 0.14" mass="4" diaginertia="0.0303583 0.0303583 0.00845" />
+            <geom name="torso_2_link_vis_seg" class="rainbow_rby1_visual" type="capsule" fromto="0 0 0 0 0 0.28" size="0.065" rgba="0.88 0.9 0.92 1" />
+            <geom name="torso_2_link_vis_joint_hub" class="rainbow_rby1_visual" type="sphere" pos="0 0 0" size="0.0767" material="rainbow_rby1_accent_mat" />
+            <geom name="torso_2_link_col_seg" class="rainbow_rby1_collision" type="capsule" fromto="0 0 0 0 0 0.28" size="0.0624" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+            <body name="torso_3_link" pos="0 0 0.28">
+              <joint name="torso_3" type="hinge" axis="0 1 0" damping="10" armature="0.05" frictionloss="0.6" limited="true" range="-0.2 1.4" />
+              <inertial pos="0 0 0.06" mass="2.5" diaginertia="0.0054025 0.0054025 0.004805" />
+              <geom name="torso_3_link_vis_seg" class="rainbow_rby1_visual" type="capsule" fromto="0 0 0 0 0 0.12" size="0.062" rgba="0.22 0.25 0.3 1" />
+              <geom name="torso_3_link_vis_joint_hub" class="rainbow_rby1_visual" type="sphere" pos="0 0 0" size="0.07316" material="rainbow_rby1_accent_mat" />
+              <geom name="torso_3_link_col_seg" class="rainbow_rby1_collision" type="capsule" fromto="0 0 0 0 0 0.12" size="0.05952" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+              <body name="torso_4_link" pos="0 0 0.12">
+                <joint name="torso_4" type="hinge" axis="1 0 0" damping="6" armature="0.04" frictionloss="0.4" limited="true" range="-0.45 0.45" />
+                <inertial pos="0 0 0.04" mass="2" diaginertia="0.00274867 0.00274867 0.003364" />
+                <geom name="torso_4_link_vis_seg" class="rainbow_rby1_visual" type="capsule" fromto="0 0 0 0 0 0.08" size="0.058" rgba="0.22 0.25 0.3 1" />
+                <geom name="torso_4_link_vis_joint_hub" class="rainbow_rby1_visual" type="sphere" pos="0 0 0" size="0.06844" material="rainbow_rby1_accent_mat" />
+                <geom name="torso_4_link_col_seg" class="rainbow_rby1_collision" type="capsule" fromto="0 0 0 0 0 0.08" size="0.05568" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                <body name="torso_5_link" pos="0 0 0.08">
+                  <joint name="torso_5" type="hinge" axis="0 0 1" damping="6" armature="0.04" frictionloss="0.4" limited="true" range="-1.2 1.2" />
+                  <inertial pos="0 0 0.17" mass="5.5" diaginertia="0.0999167 0.0751667 0.0691167" />
+                  <geom name="torso_5_link_vis_body" class="rainbow_rby1_visual" type="box" pos="0 0 0.17" size="0.11 0.16 0.17" rgba="0.9 0.91 0.93 1" />
+                  <geom name="torso_5_link_col_body" class="rainbow_rby1_collision" type="box" pos="0 0 0.17" size="0.11 0.16 0.17" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                  <body name="head_0_link" pos="0.02 0 0.36">
+                    <joint name="head_0" type="hinge" axis="0 0 1" damping="0.5" armature="0.005" frictionloss="0.05" limited="true" range="-1.2 1.2" />
+                    <inertial pos="0 0 0.04" mass="0.4" diaginertia="0.000415833 0.000415833 0.000405" />
+                    <geom name="head_0_link_vis_body" class="rainbow_rby1_visual" type="cylinder" pos="0 0 0.04" size="0.045 0.04" rgba="0.24 0.27 0.31 1" />
+                    <geom name="head_0_link_col_body" class="rainbow_rby1_collision" type="cylinder" pos="0 0 0.04" size="0.045 0.04" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                    <body name="head_1_link" pos="0 0 0.07">
+                      <joint name="head_1" type="hinge" axis="0 1 0" damping="0.5" armature="0.005" frictionloss="0.05" limited="true" range="-0.85 0.85" />
+                      <inertial pos="0 0 0.07" mass="1.5" diaginertia="0.00745 0.00565 0.0082" />
+                      <geom name="head_1_link_vis_body" class="rainbow_rby1_visual" type="box" pos="0 0 0.07" size="0.08 0.1 0.07" rgba="0.88 0.9 0.92 1" />
+                      <geom name="head_1_link_col_body" class="rainbow_rby1_collision" type="box" pos="0 0 0.07" size="0.08 0.1 0.07" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                      <geom name="head_1_link_vis_mesh_rby1_gripper_and_head_shell" class="rainbow_rby1_visual" type="mesh" mesh="rby1_gripper_and_head_shell" material="rainbow_rby1_body_mat" />
+                      <camera name="head_rgbd" pos="0.09 0 0.07" quat="0.5 0.5 -0.5 -0.5" fovy="62" />
+                    </body>
+                  </body>
+                  <body name="left_arm_0_link" pos="0.03 0.21 0.26">
+                    <joint name="left_arm_0" type="hinge" axis="0 1 0" damping="2" armature="0.02" frictionloss="0.2" limited="true" range="-2.6 2.6" />
+                    <inertial pos="0 0 -0.04" mass="1.3" diaginertia="0.00121333 0.00121333 0.00104" />
+                    <geom name="left_arm_0_link_vis_seg" class="rainbow_rby1_visual" type="capsule" fromto="0 0 0 0 0 -0.08" size="0.04" rgba="0.89 0.91 0.93 1" />
+                    <geom name="left_arm_0_link_vis_joint_hub" class="rainbow_rby1_visual" type="sphere" pos="0 0 0" size="0.0472" material="rainbow_rby1_accent_mat" />
+                    <geom name="left_arm_0_link_col_seg" class="rainbow_rby1_collision" type="capsule" fromto="0 0 0 0 0 -0.08" size="0.0384" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                    <geom name="left_arm_0_link_vis_mesh_rby1_left_arm_7dof_links" class="rainbow_rby1_visual" type="mesh" mesh="rby1_left_arm_7dof_links" material="rainbow_rby1_body_mat" />
+                    <body name="left_arm_1_link" pos="0 0 -0.08">
+                      <joint name="left_arm_1" type="hinge" axis="1 0 0" damping="2" armature="0.02" frictionloss="0.2" limited="true" range="-0.3 2.2" />
+                      <inertial pos="0 0 -0.08" mass="1.4" diaginertia="0.00346582 0.00346582 0.0009583" />
+                      <geom name="left_arm_1_link_vis_seg" class="rainbow_rby1_visual" type="capsule" fromto="0 0 0 0 0 -0.16" size="0.037" rgba="0.89 0.91 0.93 1" />
+                      <geom name="left_arm_1_link_vis_joint_hub" class="rainbow_rby1_visual" type="sphere" pos="0 0 0" size="0.04366" material="rainbow_rby1_accent_mat" />
+                      <geom name="left_arm_1_link_col_seg" class="rainbow_rby1_collision" type="capsule" fromto="0 0 0 0 0 -0.16" size="0.03552" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                      <body name="left_arm_2_link" pos="0 0 -0.16">
+                        <joint name="left_arm_2" type="hinge" axis="0 0 1" damping="1.5" armature="0.015" frictionloss="0.15" limited="true" range="-2.8 2.8" />
+                        <inertial pos="0 0 -0.075" mass="1.1" diaginertia="0.0023804 0.0023804 0.0006358" />
+                        <geom name="left_arm_2_link_vis_seg" class="rainbow_rby1_visual" type="capsule" fromto="0 0 0 0 0 -0.15" size="0.034" rgba="0.2 0.23 0.28 1" />
+                        <geom name="left_arm_2_link_vis_joint_hub" class="rainbow_rby1_visual" type="sphere" pos="0 0 0" size="0.04012" material="rainbow_rby1_accent_mat" />
+                        <geom name="left_arm_2_link_col_seg" class="rainbow_rby1_collision" type="capsule" fromto="0 0 0 0 0 -0.15" size="0.03264" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                        <body name="left_arm_3_link" pos="0 0 -0.15">
+                          <joint name="left_arm_3" type="hinge" axis="0 1 0" damping="1.5" armature="0.015" frictionloss="0.15" limited="true" range="-2.35 0.3" />
+                          <inertial pos="0 0 -0.075" mass="1" diaginertia="0.002131 0.002131 0.000512" />
+                          <geom name="left_arm_3_link_vis_seg" class="rainbow_rby1_visual" type="capsule" fromto="0 0 0 0 0 -0.15" size="0.032" rgba="0.89 0.91 0.93 1" />
+                          <geom name="left_arm_3_link_vis_joint_hub" class="rainbow_rby1_visual" type="sphere" pos="0 0 0" size="0.03776" material="rainbow_rby1_accent_mat" />
+                          <geom name="left_arm_3_link_col_seg" class="rainbow_rby1_collision" type="capsule" fromto="0 0 0 0 0 -0.15" size="0.03072" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                          <body name="left_arm_4_link" pos="0 0 -0.15">
+                            <joint name="left_arm_4" type="hinge" axis="0 0 1" damping="1" armature="0.01" frictionloss="0.1" limited="true" range="-2.8 2.8" />
+                            <inertial pos="0 0 -0.065" mass="0.8" diaginertia="0.00129487 0.00129487 0.0003364" />
+                            <geom name="left_arm_4_link_vis_seg" class="rainbow_rby1_visual" type="capsule" fromto="0 0 0 0 0 -0.13" size="0.029" rgba="0.89 0.91 0.93 1" />
+                            <geom name="left_arm_4_link_vis_joint_hub" class="rainbow_rby1_visual" type="sphere" pos="0 0 0" size="0.03422" material="rainbow_rby1_accent_mat" />
+                            <geom name="left_arm_4_link_col_seg" class="rainbow_rby1_collision" type="capsule" fromto="0 0 0 0 0 -0.13" size="0.02784" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                            <body name="left_arm_5_link" pos="0 0 -0.13">
+                              <joint name="left_arm_5" type="hinge" axis="0 1 0" damping="0.8" armature="0.01" frictionloss="0.1" limited="true" range="-1.75 1.75" />
+                              <inertial pos="0 0 -0.04" mass="0.6" diaginertia="0.00042935 0.00042935 0.0002187" />
+                              <geom name="left_arm_5_link_vis_seg" class="rainbow_rby1_visual" type="capsule" fromto="0 0 0 0 0 -0.08" size="0.027" rgba="0.2 0.23 0.28 1" />
+                              <geom name="left_arm_5_link_vis_joint_hub" class="rainbow_rby1_visual" type="sphere" pos="0 0 0" size="0.03186" material="rainbow_rby1_accent_mat" />
+                              <geom name="left_arm_5_link_col_seg" class="rainbow_rby1_collision" type="capsule" fromto="0 0 0 0 0 -0.08" size="0.02592" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                              <body name="left_arm_6_link" pos="0 0 -0.08">
+                                <joint name="left_arm_6" type="hinge" axis="0 0 1" damping="0.6" armature="0.008" frictionloss="0.08" limited="true" range="-2.8 2.8" />
+                                <inertial pos="0 0 -0.03" mass="0.45" diaginertia="0.000205313 0.000205313 0.000140625" />
+                                <geom name="left_arm_6_link_vis_seg" class="rainbow_rby1_visual" type="capsule" fromto="0 0 0 0 0 -0.06" size="0.025" rgba="0.2 0.23 0.28 1" />
+                                <geom name="left_arm_6_link_vis_joint_hub" class="rainbow_rby1_visual" type="sphere" pos="0 0 0" size="0.0295" material="rainbow_rby1_accent_mat" />
+                                <geom name="left_arm_6_link_col_seg" class="rainbow_rby1_collision" type="capsule" fromto="0 0 0 0 0 -0.06" size="0.024" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                                <site name="left_gripperframe" pos="0 0 -0.095" group="5" quat="1 0 0 0" />
+                                <camera name="left_wrist_rgbd" pos="0.04 0 -0.02" quat="1 0 0 0" fovy="65" />
+                                <body name="left_gripper_finger_link" pos="0 0.02 -0.06">
+                                  <joint name="left_gripper_finger" type="slide" axis="0 1 0" damping="2" armature="0.005" frictionloss="0.1" limited="true" range="0 0.045" />
+                                  <inertial pos="0 0 -0.0425" mass="0.18" diaginertia="0.000115635 0.000115635 1.452e-05" />
+                                  <geom name="left_gripper_finger_link_vis_seg" class="rainbow_rby1_visual" type="capsule" fromto="0 0 0 0 0 -0.085" size="0.011" rgba="0.16 0.18 0.21 1" />
+                                  <geom name="left_gripper_finger_link_vis_joint_hub" class="rainbow_rby1_visual" type="sphere" pos="0 0 0" size="0.01298" material="rainbow_rby1_accent_mat" />
+                                  <geom name="left_gripper_finger_link_col_seg" class="rainbow_rby1_collision" type="capsule" fromto="0 0 0 0 0 -0.085" size="0.01056" friction="1.15 0.008 0.0005" condim="6" solref="0.01 1" priority="1" />
+                                </body>
+                              </body>
+                            </body>
+                          </body>
+                        </body>
+                      </body>
+                    </body>
+                  </body>
+                  <body name="right_arm_0_link" pos="0.03 -0.21 0.26">
+                    <joint name="right_arm_0" type="hinge" axis="0 1 0" damping="2" armature="0.02" frictionloss="0.2" limited="true" range="-2.6 2.6" />
+                    <inertial pos="0 0 -0.04" mass="1.3" diaginertia="0.00121333 0.00121333 0.00104" />
+                    <geom name="right_arm_0_link_vis_seg" class="rainbow_rby1_visual" type="capsule" fromto="0 0 0 0 0 -0.08" size="0.04" rgba="0.89 0.91 0.93 1" />
+                    <geom name="right_arm_0_link_vis_joint_hub" class="rainbow_rby1_visual" type="sphere" pos="0 0 0" size="0.0472" material="rainbow_rby1_accent_mat" />
+                    <geom name="right_arm_0_link_col_seg" class="rainbow_rby1_collision" type="capsule" fromto="0 0 0 0 0 -0.08" size="0.0384" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                    <geom name="right_arm_0_link_vis_mesh_rby1_right_arm_7dof_links" class="rainbow_rby1_visual" type="mesh" mesh="rby1_right_arm_7dof_links" material="rainbow_rby1_body_mat" />
+                    <body name="right_arm_1_link" pos="0 0 -0.08">
+                      <joint name="right_arm_1" type="hinge" axis="1 0 0" damping="2" armature="0.02" frictionloss="0.2" limited="true" range="-2.2 0.3" />
+                      <inertial pos="0 0 -0.08" mass="1.4" diaginertia="0.00346582 0.00346582 0.0009583" />
+                      <geom name="right_arm_1_link_vis_seg" class="rainbow_rby1_visual" type="capsule" fromto="0 0 0 0 0 -0.16" size="0.037" rgba="0.89 0.91 0.93 1" />
+                      <geom name="right_arm_1_link_vis_joint_hub" class="rainbow_rby1_visual" type="sphere" pos="0 0 0" size="0.04366" material="rainbow_rby1_accent_mat" />
+                      <geom name="right_arm_1_link_col_seg" class="rainbow_rby1_collision" type="capsule" fromto="0 0 0 0 0 -0.16" size="0.03552" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                      <body name="right_arm_2_link" pos="0 0 -0.16">
+                        <joint name="right_arm_2" type="hinge" axis="0 0 1" damping="1.5" armature="0.015" frictionloss="0.15" limited="true" range="-2.8 2.8" />
+                        <inertial pos="0 0 -0.075" mass="1.1" diaginertia="0.0023804 0.0023804 0.0006358" />
+                        <geom name="right_arm_2_link_vis_seg" class="rainbow_rby1_visual" type="capsule" fromto="0 0 0 0 0 -0.15" size="0.034" rgba="0.2 0.23 0.28 1" />
+                        <geom name="right_arm_2_link_vis_joint_hub" class="rainbow_rby1_visual" type="sphere" pos="0 0 0" size="0.04012" material="rainbow_rby1_accent_mat" />
+                        <geom name="right_arm_2_link_col_seg" class="rainbow_rby1_collision" type="capsule" fromto="0 0 0 0 0 -0.15" size="0.03264" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                        <body name="right_arm_3_link" pos="0 0 -0.15">
+                          <joint name="right_arm_3" type="hinge" axis="0 1 0" damping="1.5" armature="0.015" frictionloss="0.15" limited="true" range="-2.35 0.3" />
+                          <inertial pos="0 0 -0.075" mass="1" diaginertia="0.002131 0.002131 0.000512" />
+                          <geom name="right_arm_3_link_vis_seg" class="rainbow_rby1_visual" type="capsule" fromto="0 0 0 0 0 -0.15" size="0.032" rgba="0.89 0.91 0.93 1" />
+                          <geom name="right_arm_3_link_vis_joint_hub" class="rainbow_rby1_visual" type="sphere" pos="0 0 0" size="0.03776" material="rainbow_rby1_accent_mat" />
+                          <geom name="right_arm_3_link_col_seg" class="rainbow_rby1_collision" type="capsule" fromto="0 0 0 0 0 -0.15" size="0.03072" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                          <body name="right_arm_4_link" pos="0 0 -0.15">
+                            <joint name="right_arm_4" type="hinge" axis="0 0 1" damping="1" armature="0.01" frictionloss="0.1" limited="true" range="-2.8 2.8" />
+                            <inertial pos="0 0 -0.065" mass="0.8" diaginertia="0.00129487 0.00129487 0.0003364" />
+                            <geom name="right_arm_4_link_vis_seg" class="rainbow_rby1_visual" type="capsule" fromto="0 0 0 0 0 -0.13" size="0.029" rgba="0.89 0.91 0.93 1" />
+                            <geom name="right_arm_4_link_vis_joint_hub" class="rainbow_rby1_visual" type="sphere" pos="0 0 0" size="0.03422" material="rainbow_rby1_accent_mat" />
+                            <geom name="right_arm_4_link_col_seg" class="rainbow_rby1_collision" type="capsule" fromto="0 0 0 0 0 -0.13" size="0.02784" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                            <body name="right_arm_5_link" pos="0 0 -0.13">
+                              <joint name="right_arm_5" type="hinge" axis="0 1 0" damping="0.8" armature="0.01" frictionloss="0.1" limited="true" range="-1.75 1.75" />
+                              <inertial pos="0 0 -0.04" mass="0.6" diaginertia="0.00042935 0.00042935 0.0002187" />
+                              <geom name="right_arm_5_link_vis_seg" class="rainbow_rby1_visual" type="capsule" fromto="0 0 0 0 0 -0.08" size="0.027" rgba="0.2 0.23 0.28 1" />
+                              <geom name="right_arm_5_link_vis_joint_hub" class="rainbow_rby1_visual" type="sphere" pos="0 0 0" size="0.03186" material="rainbow_rby1_accent_mat" />
+                              <geom name="right_arm_5_link_col_seg" class="rainbow_rby1_collision" type="capsule" fromto="0 0 0 0 0 -0.08" size="0.02592" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                              <body name="right_arm_6_link" pos="0 0 -0.08">
+                                <joint name="right_arm_6" type="hinge" axis="0 0 1" damping="0.6" armature="0.008" frictionloss="0.08" limited="true" range="-2.8 2.8" />
+                                <inertial pos="0 0 -0.03" mass="0.45" diaginertia="0.000205313 0.000205313 0.000140625" />
+                                <geom name="right_arm_6_link_vis_seg" class="rainbow_rby1_visual" type="capsule" fromto="0 0 0 0 0 -0.06" size="0.025" rgba="0.2 0.23 0.28 1" />
+                                <geom name="right_arm_6_link_vis_joint_hub" class="rainbow_rby1_visual" type="sphere" pos="0 0 0" size="0.0295" material="rainbow_rby1_accent_mat" />
+                                <geom name="right_arm_6_link_col_seg" class="rainbow_rby1_collision" type="capsule" fromto="0 0 0 0 0 -0.06" size="0.024" friction="0.8 0.005 0.0005" condim="3" solref="0.01 1" />
+                                <site name="right_gripperframe" pos="0 0 -0.095" group="5" quat="1 0 0 0" />
+                                <camera name="right_wrist_rgbd" pos="0.04 0 -0.02" quat="1 0 0 0" fovy="65" />
+                                <body name="right_gripper_finger_link" pos="0 -0.02 -0.06">
+                                  <joint name="right_gripper_finger" type="slide" axis="0 -1 0" damping="2" armature="0.005" frictionloss="0.1" limited="true" range="0 0.045" />
+                                  <inertial pos="0 0 -0.0425" mass="0.18" diaginertia="0.000115635 0.000115635 1.452e-05" />
+                                  <geom name="right_gripper_finger_link_vis_seg" class="rainbow_rby1_visual" type="capsule" fromto="0 0 0 0 0 -0.085" size="0.011" rgba="0.16 0.18 0.21 1" />
+                                  <geom name="right_gripper_finger_link_vis_joint_hub" class="rainbow_rby1_visual" type="sphere" pos="0 0 0" size="0.01298" material="rainbow_rby1_accent_mat" />
+                                  <geom name="right_gripper_finger_link_col_seg" class="rainbow_rby1_collision" type="capsule" fromto="0 0 0 0 0 -0.085" size="0.01056" friction="1.15 0.008 0.0005" condim="6" solref="0.01 1" priority="1" />
+                                </body>
+                              </body>
+                            </body>
+                          </body>
+                        </body>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <contact>
+    <exclude body1="base_left_wheel_link" body2="base_link" />
+    <exclude body1="base_left_wheel_link" body2="torso_0_link" />
+    <exclude body1="base_left_wheel_link" body2="torso_1_link" />
+    <exclude body1="base_left_wheel_link" body2="torso_2_link" />
+    <exclude body1="base_left_wheel_link" body2="torso_3_link" />
+    <exclude body1="base_left_wheel_link" body2="torso_4_link" />
+    <exclude body1="base_left_wheel_link" body2="torso_5_link" />
+    <exclude body1="base_link" body2="base_right_wheel_link" />
+    <exclude body1="base_link" body2="left_arm_0_link" />
+    <exclude body1="base_link" body2="right_arm_0_link" />
+    <exclude body1="base_link" body2="torso_0_link" />
+    <exclude body1="base_link" body2="torso_1_link" />
+    <exclude body1="base_link" body2="torso_2_link" />
+    <exclude body1="base_link" body2="torso_3_link" />
+    <exclude body1="base_link" body2="torso_4_link" />
+    <exclude body1="base_link" body2="torso_5_link" />
+    <exclude body1="base_right_wheel_link" body2="torso_0_link" />
+    <exclude body1="base_right_wheel_link" body2="torso_1_link" />
+    <exclude body1="base_right_wheel_link" body2="torso_2_link" />
+    <exclude body1="base_right_wheel_link" body2="torso_3_link" />
+    <exclude body1="base_right_wheel_link" body2="torso_4_link" />
+    <exclude body1="base_right_wheel_link" body2="torso_5_link" />
+    <exclude body1="head_0_link" body2="head_1_link" />
+    <exclude body1="head_0_link" body2="torso_5_link" />
+    <exclude body1="left_arm_0_link" body2="left_arm_1_link" />
+    <exclude body1="left_arm_0_link" body2="left_arm_2_link" />
+    <exclude body1="left_arm_0_link" body2="torso_5_link" />
+    <exclude body1="left_arm_1_link" body2="left_arm_2_link" />
+    <exclude body1="left_arm_1_link" body2="left_arm_3_link" />
+    <exclude body1="left_arm_1_link" body2="torso_5_link" />
+    <exclude body1="left_arm_2_link" body2="left_arm_3_link" />
+    <exclude body1="left_arm_2_link" body2="left_arm_4_link" />
+    <exclude body1="left_arm_3_link" body2="left_arm_4_link" />
+    <exclude body1="left_arm_3_link" body2="left_arm_5_link" />
+    <exclude body1="left_arm_4_link" body2="left_arm_5_link" />
+    <exclude body1="left_arm_4_link" body2="left_arm_6_link" />
+    <exclude body1="left_arm_5_link" body2="left_arm_6_link" />
+    <exclude body1="left_arm_5_link" body2="left_gripper_finger_link" />
+    <exclude body1="left_arm_6_link" body2="left_gripper_finger_link" />
+    <exclude body1="right_arm_0_link" body2="right_arm_1_link" />
+    <exclude body1="right_arm_0_link" body2="right_arm_2_link" />
+    <exclude body1="right_arm_0_link" body2="torso_5_link" />
+    <exclude body1="right_arm_1_link" body2="right_arm_2_link" />
+    <exclude body1="right_arm_1_link" body2="right_arm_3_link" />
+    <exclude body1="right_arm_1_link" body2="torso_5_link" />
+    <exclude body1="right_arm_2_link" body2="right_arm_3_link" />
+    <exclude body1="right_arm_2_link" body2="right_arm_4_link" />
+    <exclude body1="right_arm_3_link" body2="right_arm_4_link" />
+    <exclude body1="right_arm_3_link" body2="right_arm_5_link" />
+    <exclude body1="right_arm_4_link" body2="right_arm_5_link" />
+    <exclude body1="right_arm_4_link" body2="right_arm_6_link" />
+    <exclude body1="right_arm_5_link" body2="right_arm_6_link" />
+    <exclude body1="right_arm_5_link" body2="right_gripper_finger_link" />
+    <exclude body1="right_arm_6_link" body2="right_gripper_finger_link" />
+    <exclude body1="torso_0_link" body2="torso_1_link" />
+    <exclude body1="torso_0_link" body2="torso_2_link" />
+    <exclude body1="torso_1_link" body2="torso_2_link" />
+    <exclude body1="torso_1_link" body2="torso_3_link" />
+    <exclude body1="torso_2_link" body2="torso_3_link" />
+    <exclude body1="torso_2_link" body2="torso_4_link" />
+    <exclude body1="torso_3_link" body2="torso_4_link" />
+    <exclude body1="torso_3_link" body2="torso_5_link" />
+    <exclude body1="torso_4_link" body2="torso_5_link" />
+  </contact>
+  <actuator>
+    <velocity name="act_base_left_wheel" joint="base_left_wheel" kv="14" ctrlrange="-12 12" forcerange="-60 60" />
+    <velocity name="act_base_right_wheel" joint="base_right_wheel" kv="14" ctrlrange="-12 12" forcerange="-60 60" />
+    <position name="act_torso_0" joint="torso_0" kp="450" kv="32" ctrlrange="-1.2 1.2" forcerange="-180 180" />
+    <position name="act_torso_1" joint="torso_1" kp="600" kv="42" ctrlrange="-0.25 1.1" forcerange="-260 260" />
+    <position name="act_torso_2" joint="torso_2" kp="600" kv="42" ctrlrange="-2.1 0.1" forcerange="-260 260" />
+    <position name="act_torso_3" joint="torso_3" kp="500" kv="36" ctrlrange="-0.2 1.4" forcerange="-200 200" />
+    <position name="act_torso_4" joint="torso_4" kp="380" kv="28" ctrlrange="-0.45 0.45" forcerange="-140 140" />
+    <position name="act_torso_5" joint="torso_5" kp="380" kv="26" ctrlrange="-1.2 1.2" forcerange="-140 140" />
+    <position name="act_left_arm_0" joint="left_arm_0" kp="180" kv="14" ctrlrange="-2.6 2.6" forcerange="-48 48" />
+    <position name="act_left_arm_1" joint="left_arm_1" kp="180" kv="14" ctrlrange="-0.3 2.2" forcerange="-48 48" />
+    <position name="act_left_arm_2" joint="left_arm_2" kp="140" kv="10" ctrlrange="-2.8 2.8" forcerange="-32 32" />
+    <position name="act_left_arm_3" joint="left_arm_3" kp="140" kv="10" ctrlrange="-2.35 0.3" forcerange="-32 32" />
+    <position name="act_left_arm_4" joint="left_arm_4" kp="100" kv="8" ctrlrange="-2.8 2.8" forcerange="-18 18" />
+    <position name="act_left_arm_5" joint="left_arm_5" kp="90" kv="6" ctrlrange="-1.75 1.75" forcerange="-15 15" />
+    <position name="act_left_arm_6" joint="left_arm_6" kp="80" kv="5" ctrlrange="-2.8 2.8" forcerange="-12 12" />
+    <position name="act_left_gripper_finger" joint="left_gripper_finger" kp="200" kv="10" ctrlrange="0 0.045" forcerange="-60 60" />
+    <position name="act_right_arm_0" joint="right_arm_0" kp="180" kv="14" ctrlrange="-2.6 2.6" forcerange="-48 48" />
+    <position name="act_right_arm_1" joint="right_arm_1" kp="180" kv="14" ctrlrange="-2.2 0.3" forcerange="-48 48" />
+    <position name="act_right_arm_2" joint="right_arm_2" kp="140" kv="10" ctrlrange="-2.8 2.8" forcerange="-32 32" />
+    <position name="act_right_arm_3" joint="right_arm_3" kp="140" kv="10" ctrlrange="-2.35 0.3" forcerange="-32 32" />
+    <position name="act_right_arm_4" joint="right_arm_4" kp="100" kv="8" ctrlrange="-2.8 2.8" forcerange="-18 18" />
+    <position name="act_right_arm_5" joint="right_arm_5" kp="90" kv="6" ctrlrange="-1.75 1.75" forcerange="-15 15" />
+    <position name="act_right_arm_6" joint="right_arm_6" kp="80" kv="5" ctrlrange="-2.8 2.8" forcerange="-12 12" />
+    <position name="act_right_gripper_finger" joint="right_gripper_finger" kp="200" kv="10" ctrlrange="0 0.045" forcerange="-60 60" />
+    <position name="act_head_0" joint="head_0" kp="45" kv="4" ctrlrange="-1.2 1.2" forcerange="-8 8" />
+    <position name="act_head_1" joint="head_1" kp="45" kv="4" ctrlrange="-0.85 0.85" forcerange="-8 8" />
+  </actuator>
+  <sensor>
+    <gyro name="rainbow_rby1_imu_gyro" site="imu_site" />
+    <accelerometer name="rainbow_rby1_imu_acc" site="imu_site" />
+  </sensor>
+</mujoco>

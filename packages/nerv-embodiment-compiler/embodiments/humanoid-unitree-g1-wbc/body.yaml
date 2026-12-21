@@ -1,0 +1,62 @@
+name: humanoid-unitree-g1-wbc
+family: bipedal_humanoid
+label: Unitree G1 29-DoF Whole-Body Control (Unlocked v2 Kernel Profile)
+version: 2.0.0
+tagline: 29-DoF bipedal humanoid with always-on legs_wbc DoF partition and +137 mm/side
+  narrow doorway clearance
+tagline_zh: 29 自由度双足人形与常驻 legs_wbc 平衡槽位，0.446 m 肩宽具备 +137 mm/侧 卫生间窄门余量
+description: Unlocked NERV 2.0.0 kernel profile for Unitree G1 29-DoF bipedal humanoid
+  with parallel pinch grippers, always-on lower-body WBC partition (legs_wbc), 3-DoF
+  waist, dual 7-DoF arms, head RGB-D camera, and 3D LiDAR. Completely decoupled from
+  the locked v1.2.3 humanoid-unitree-g1 builtin profile.
+description_zh: NERV 2.0.0 零 ROS 内核独立宇树 G1 29 自由度全身控制配置，配备常驻 legs_wbc 下肢平衡分组、3 自由度腰部、双
+  7 自由度臂、头部 RGB-D 与 3D 激光雷达，与已锁定的 v1.2.3 builtin G1 配置完全隔离。
+actions:
+- name: move_whole_body
+  kind: skill
+  modes:
+  - sim
+  description: Execute coordinated whole-body DoF-leased motion via NERV 2.0 kernel
+    arbiter.
+- name: stow_arms
+  kind: primitive
+  modes:
+  - sim
+  description: Move manipulators into verified narrow-doorway stow posture.
+sensors:
+- name: camera:head
+  camera: head_rgbd
+  description: head_rgbd (640x480, RGB-D)
+  width: 640
+  height: 480
+- name: lidar:points_3d
+  description: 3D LiDAR (32-channel)
+- name: imu:pelvis
+  description: 6-axis IMU
+skills: {}
+actuators:
+  start_height: 0.793
+  embodiment_spec_v2: embodiment.yaml
+  compiled_bundle_dir: compiled
+  kinematic_class: bipedal_wbc
+  always_on_groups:
+  - legs_wbc
+locomotion:
+  max_linear_x_m_s: 0.8
+  max_linear_y_m_s: 0.35
+  max_angular_z_rad_s: 1.0
+buses:
+  sim:
+    enabled: true
+    kind: kernel
+    provider: kernel
+    verified: true
+    settings:
+      protocol_version: '3.3'
+      embodiment_id: humanoid-unitree-g1-wbc
+  real:
+    enabled: false
+    kind: vendor_sdk
+    provider: kernel
+    verified: false
+    settings: {}

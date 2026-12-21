@@ -1,0 +1,7 @@
+BSD 3-Clause License
+
+SPDX-License-Identifier: BSD-3-Clause
+
+Commercial-clean embodiment specification aligned with Unitree G1 29-DoF and
+Unitree Dex3-1 7-DoF dexterous hand BSD-3-Clause descriptions
+(unitreerobotics/unitree_ros and google-deepmind/mujoco_menagerie).

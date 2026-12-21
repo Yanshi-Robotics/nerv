@@ -1,0 +1,71 @@
+name: rainbow-rby1
+family: wheeled_humanoid
+label: Rainbow Robotics RB-Y1 (0.60 m Base + 6-DoF Torso + Dual 7-DoF Arms)
+version: 2.0.0
+tagline: Wheeled dual-arm humanoid with 6-DoF elevating/bending torso clearing 0.72
+  m residential doorways (+60 mm/side)
+tagline_zh: 配备 6 自由度升降折弯躯干与双 7 轴臂的轮式人形机器人，0.60 m 底盘留有 +60 mm/侧 窄门余量
+description: Rainbow Robotics RB-Y1 commercial wheeled humanoid combining a 0.60 m
+  differential base, 6-DoF articulating lifting/bending torso, dual 7-DoF arms, parallel
+  grippers, head RGB-D stereo rig, wrist RGB-D cameras, 3D LiDAR, and per-mesh Gate-1
+  Apache-2.0 provenance.
+description_zh: 商用轮式双臂人形平台，具备 0.60 m 移动底盘、6 自由度折弯升降躯干、双 7 自由度机械臂、头部及腕部 RGB-D 传感器与逐网格
+  Apache-2.0 版权审计记录。
+actions:
+- name: move_whole_body
+  kind: skill
+  modes:
+  - sim
+  description: Execute coordinated whole-body DoF-leased motion via NERV 2.0 kernel
+    arbiter.
+- name: stow_arms
+  kind: primitive
+  modes:
+  - sim
+  description: Move manipulators into verified narrow-doorway stow posture.
+sensors:
+- name: camera:head
+  camera: head_rgbd
+  description: head_rgbd (640x480, RGB-D)
+  width: 640
+  height: 480
+- name: camera:wrist_left
+  camera: left_wrist_rgbd
+  description: left_wrist_rgbd (640x480, RGB-D)
+  width: 640
+  height: 480
+- name: camera:wrist_right
+  camera: right_wrist_rgbd
+  description: right_wrist_rgbd (640x480, RGB-D)
+  width: 640
+  height: 480
+- name: lidar:points_3d
+  description: 3D LiDAR (32-channel)
+- name: imu:base
+  description: 6-axis IMU
+skills: {}
+actuators:
+  start_height: 0.0
+  embodiment_spec_v2: embodiment.yaml
+  compiled_bundle_dir: compiled
+  kinematic_class: diff_drive
+  always_on_groups: []
+locomotion:
+  max_linear_x_m_s: 1.2
+  max_linear_y_m_s: 0.0
+  max_angular_z_rad_s: 1.5
+buses:
+  sim:
+    enabled: true
+    kind: kernel
+    provider: kernel
+    verified: true
+    settings:
+      protocol_version: '3.3'
+      embodiment_id: rainbow-rby1
+  real:
+    enabled: false
+    kind: vendor_sdk
+    provider: kernel
+    verified: false
+    settings: {}

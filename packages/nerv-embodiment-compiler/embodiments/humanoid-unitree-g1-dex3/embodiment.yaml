@@ -1,0 +1,142 @@
+schema_version: 2
+extends: "../humanoid-unitree-g1-wbc/embodiment.yaml"
+embodiment_id: humanoid-unitree-g1-dex3
+label: "Unitree G1 29-DoF + Dual 7-DoF Dex3-1 Dexterous Hands (43 DoF)"
+label_zh: "宇树 G1 29 自由度 + 双 7 自由度 Dex3-1 灵巧手（43 DoF）"
+tagline: "29-DoF bipedal humanoid upgraded via slot swap with dual 7-DoF Unitree Dex3-1 tactile hands (43 DoF, BSD-3-Clause)"
+tagline_zh: "通过槽位热插拔升级双 7 自由度 Dex3-1 触觉灵巧手的宇树 G1 双足人形（总计 43 自由度，BSD-3-Clause 商业洁净）"
+description: "Slot-swapped Unitree G1 bipedal humanoid inheriting the 29-DoF WBC body and mounting dual 7-DoF Unitree Dex3-1 dexterous hands (33 tactile taxels per hand, 43 total DoFs, BSD-3-Clause commercial-clean). Completely independent of the locked v1.2.3 humanoid-unitree-g1 builtin profile."
+description_zh: "继承 29 自由度 G1 全身控制躯体并换装双 7 自由度 Dex3-1 触觉灵巧手的 NERV 2.0 商用洁净配置，保留常驻 legs_wbc 槽位与 +137 mm/侧 卫生间窄门余量。"
+
+end_effectors:
+  left:
+    module: gripper/unitree_dex3_1_left
+    side: left
+    kind: dexterous_hand
+    prefix: left_dex3_
+    mount_flange: arms.left:tool_flange
+    closed_q_rad: 0.0
+    open_q_rad: 1.05
+    max_opening_m: 0.095
+    finger_length_m: 0.085
+    grip_friction: [1.18, 0.008, 0.0005]
+    condim: 6
+    tactile_taxels: 33
+    joints:
+      - {name: left_dex3_thumb_0, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.020, 0.018, -0.04], limits_si: [-1.04, 1.04], velocity_limit_si: 6.0, effort_limit_si: 3.5, default_pos_si: 0.0, damping: 0.25, armature: 0.002, frictionloss: 0.03, drive_mode: position_actuator, kp: 35.0, kd: 2.0, link_name: left_dex3_thumb_0_link, link_length_m: 0.030, link_radius_m: 0.009, link_mass_kg: 0.06, link_dir: [0, 0, -1]}
+      - {name: left_dex3_thumb_1, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.030], limits_si: [-0.72, 1.04], velocity_limit_si: 6.0, effort_limit_si: 3.0, default_pos_si: 0.1, damping: 0.20, armature: 0.002, frictionloss: 0.02, drive_mode: position_actuator, kp: 30.0, kd: 1.8, link_name: left_dex3_thumb_1_link, link_length_m: 0.028, link_radius_m: 0.008, link_mass_kg: 0.05, link_dir: [0, 0, -1]}
+      - {name: left_dex3_thumb_2, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.028], limits_si: [0.0, 1.74], velocity_limit_si: 6.0, effort_limit_si: 2.5, default_pos_si: 0.1, damping: 0.18, armature: 0.001, frictionloss: 0.02, drive_mode: position_actuator, kp: 25.0, kd: 1.5, link_name: left_dex3_thumb_2_link, link_length_m: 0.025, link_radius_m: 0.007, link_mass_kg: 0.04, link_dir: [0, 0, -1]}
+      - {name: left_dex3_index_0, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.022, -0.012, -0.04], limits_si: [0.0, 1.57], velocity_limit_si: 6.0, effort_limit_si: 3.0, default_pos_si: 0.1, damping: 0.20, armature: 0.002, frictionloss: 0.02, drive_mode: position_actuator, kp: 30.0, kd: 1.8, link_name: left_dex3_index_0_link, link_length_m: 0.038, link_radius_m: 0.008, link_mass_kg: 0.05, link_dir: [0, 0, -1]}
+      - {name: left_dex3_index_1, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.038], limits_si: [0.0, 1.74], velocity_limit_si: 6.0, effort_limit_si: 2.5, default_pos_si: 0.1, damping: 0.18, armature: 0.001, frictionloss: 0.02, drive_mode: position_actuator, kp: 25.0, kd: 1.5, link_name: left_dex3_index_1_link, link_length_m: 0.032, link_radius_m: 0.007, link_mass_kg: 0.04, link_dir: [0, 0, -1]}
+      - {name: left_dex3_middle_0, joint_type: hinge, axis: [0, 1, 0], pos_m: [-0.014, -0.012, -0.04], limits_si: [0.0, 1.57], velocity_limit_si: 6.0, effort_limit_si: 3.0, default_pos_si: 0.1, damping: 0.20, armature: 0.002, frictionloss: 0.02, drive_mode: position_actuator, kp: 30.0, kd: 1.8, link_name: left_dex3_middle_0_link, link_length_m: 0.038, link_radius_m: 0.008, link_mass_kg: 0.05, link_dir: [0, 0, -1]}
+      - {name: left_dex3_middle_1, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.038], limits_si: [0.0, 1.74], velocity_limit_si: 6.0, effort_limit_si: 2.5, default_pos_si: 0.1, damping: 0.18, armature: 0.001, frictionloss: 0.02, drive_mode: position_actuator, kp: 25.0, kd: 1.5, link_name: left_dex3_middle_1_link, link_length_m: 0.032, link_radius_m: 0.007, link_mass_kg: 0.04, link_dir: [0, 0, -1]}
+  right:
+    module: gripper/unitree_dex3_1_right
+    side: right
+    kind: dexterous_hand
+    prefix: right_dex3_
+    mount_flange: arms.right:tool_flange
+    closed_q_rad: 0.0
+    open_q_rad: 1.05
+    max_opening_m: 0.095
+    finger_length_m: 0.085
+    grip_friction: [1.18, 0.008, 0.0005]
+    condim: 6
+    tactile_taxels: 33
+    joints:
+      - {name: right_dex3_thumb_0, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.020, -0.018, -0.04], limits_si: [-1.04, 1.04], velocity_limit_si: 6.0, effort_limit_si: 3.5, default_pos_si: 0.0, damping: 0.25, armature: 0.002, frictionloss: 0.03, drive_mode: position_actuator, kp: 35.0, kd: 2.0, link_name: right_dex3_thumb_0_link, link_length_m: 0.030, link_radius_m: 0.009, link_mass_kg: 0.06, link_dir: [0, 0, -1]}
+      - {name: right_dex3_thumb_1, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.030], limits_si: [-0.72, 1.04], velocity_limit_si: 6.0, effort_limit_si: 3.0, default_pos_si: 0.1, damping: 0.20, armature: 0.002, frictionloss: 0.02, drive_mode: position_actuator, kp: 30.0, kd: 1.8, link_name: right_dex3_thumb_1_link, link_length_m: 0.028, link_radius_m: 0.008, link_mass_kg: 0.05, link_dir: [0, 0, -1]}
+      - {name: right_dex3_thumb_2, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.028], limits_si: [0.0, 1.74], velocity_limit_si: 6.0, effort_limit_si: 2.5, default_pos_si: 0.1, damping: 0.18, armature: 0.001, frictionloss: 0.02, drive_mode: position_actuator, kp: 25.0, kd: 1.5, link_name: right_dex3_thumb_2_link, link_length_m: 0.025, link_radius_m: 0.007, link_mass_kg: 0.04, link_dir: [0, 0, -1]}
+      - {name: right_dex3_index_0, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.022, 0.012, -0.04], limits_si: [0.0, 1.57], velocity_limit_si: 6.0, effort_limit_si: 3.0, default_pos_si: 0.1, damping: 0.20, armature: 0.002, frictionloss: 0.02, drive_mode: position_actuator, kp: 30.0, kd: 1.8, link_name: right_dex3_index_0_link, link_length_m: 0.038, link_radius_m: 0.008, link_mass_kg: 0.05, link_dir: [0, 0, -1]}
+      - {name: right_dex3_index_1, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.038], limits_si: [0.0, 1.74], velocity_limit_si: 6.0, effort_limit_si: 2.5, default_pos_si: 0.1, damping: 0.18, armature: 0.001, frictionloss: 0.02, drive_mode: position_actuator, kp: 25.0, kd: 1.5, link_name: right_dex3_index_1_link, link_length_m: 0.032, link_radius_m: 0.007, link_mass_kg: 0.04, link_dir: [0, 0, -1]}
+      - {name: right_dex3_middle_0, joint_type: hinge, axis: [0, 1, 0], pos_m: [-0.014, 0.012, -0.04], limits_si: [0.0, 1.57], velocity_limit_si: 6.0, effort_limit_si: 3.0, default_pos_si: 0.1, damping: 0.20, armature: 0.002, frictionloss: 0.02, drive_mode: position_actuator, kp: 30.0, kd: 1.8, link_name: right_dex3_middle_0_link, link_length_m: 0.038, link_radius_m: 0.008, link_mass_kg: 0.05, link_dir: [0, 0, -1]}
+      - {name: right_dex3_middle_1, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.038], limits_si: [0.0, 1.74], velocity_limit_si: 6.0, effort_limit_si: 2.5, default_pos_si: 0.1, damping: 0.18, armature: 0.001, frictionloss: 0.02, drive_mode: position_actuator, kp: 25.0, kd: 1.5, link_name: right_dex3_middle_1_link, link_length_m: 0.032, link_radius_m: 0.007, link_mass_kg: 0.04, link_dir: [0, 0, -1]}
+
+dof_partitions:
+  embodiment_id: humanoid-unitree-g1-dex3
+  groups:
+    left_gripper:
+      joints:
+        - left_dex3_thumb_0
+        - left_dex3_thumb_1
+        - left_dex3_thumb_2
+        - left_dex3_index_0
+        - left_dex3_index_1
+        - left_dex3_middle_0
+        - left_dex3_middle_1
+      control_modes: [dex_hand_q, gripper_norm, joint_pos]
+      ee_site: left_gripperframe
+      closed_q_rad: 0.0
+      open_q_rad: 1.05
+    right_gripper:
+      joints:
+        - right_dex3_thumb_0
+        - right_dex3_thumb_1
+        - right_dex3_thumb_2
+        - right_dex3_index_0
+        - right_dex3_index_1
+        - right_dex3_middle_0
+        - right_dex3_middle_1
+      control_modes: [dex_hand_q, gripper_norm, joint_pos]
+      ee_site: right_gripperframe
+      closed_q_rad: 0.0
+      open_q_rad: 1.05
+
+kinematics:
+  arm_reach_nominal_m: 0.52
+  stow_posture_rad:
+    left_hip_pitch_joint: -0.10
+    left_knee_joint: 0.20
+    left_ankle_pitch_joint: -0.10
+    right_hip_pitch_joint: -0.10
+    right_knee_joint: 0.20
+    right_ankle_pitch_joint: -0.10
+    waist_yaw_joint: 0.0
+    waist_roll_joint: 0.0
+    waist_pitch_joint: 0.0
+    left_shoulder_pitch_joint: 0.10
+    left_shoulder_roll_joint: 0.05
+    left_shoulder_yaw_joint: 0.0
+    left_elbow_joint: -0.55
+    left_wrist_roll_joint: 0.0
+    left_wrist_pitch_joint: 0.0
+    left_wrist_yaw_joint: 0.0
+    left_dex3_thumb_0: 0.0
+    left_dex3_thumb_1: 0.1
+    left_dex3_thumb_2: 0.1
+    left_dex3_index_0: 0.1
+    left_dex3_index_1: 0.1
+    left_dex3_middle_0: 0.1
+    left_dex3_middle_1: 0.1
+    right_shoulder_pitch_joint: 0.10
+    right_shoulder_roll_joint: -0.05
+    right_shoulder_yaw_joint: 0.0
+    right_elbow_joint: -0.55
+    right_wrist_roll_joint: 0.0
+    right_wrist_pitch_joint: 0.0
+    right_wrist_yaw_joint: 0.0
+    right_dex3_thumb_0: 0.0
+    right_dex3_thumb_1: 0.1
+    right_dex3_thumb_2: 0.1
+    right_dex3_index_0: 0.1
+    right_dex3_index_1: 0.1
+    right_dex3_middle_0: 0.1
+    right_dex3_middle_1: 0.1
+
+clearance_envelope:
+  estimated_total_mass_kg: 36.1
+
+provenance:
+  spdx_license: BSD-3-Clause
+  license_tier: commercial_clean
+  license_file: LICENSE
+  physical_calibration_status: unitree_g1_dex3_1_kinematics_aligned
+  upstream_sources:
+    - name: google-deepmind/mujoco_menagerie/unitree_g1
+      repo: https://github.com/google-deepmind/mujoco_menagerie
+      commit: canonical-tier0-v2
+      spdx_license: BSD-3-Clause
+    - name: unitreerobotics/unitree_ros/dex3_1
+      repo: https://github.com/unitreerobotics/unitree_ros
+      commit: canonical-tier0-v2
+      spdx_license: BSD-3-Clause

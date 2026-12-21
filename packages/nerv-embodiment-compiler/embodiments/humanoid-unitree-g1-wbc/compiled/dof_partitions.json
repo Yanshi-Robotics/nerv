@@ -1,0 +1,143 @@
+{
+  "schema_version": 2,
+  "embodiment_id": "humanoid-unitree-g1-wbc",
+  "kinematic_class": "bipedal_wbc",
+  "always_on_groups": [
+    "legs_wbc"
+  ],
+  "coupled_pairs": [
+    [
+      "left_arm",
+      "left_gripper",
+      "ee_tool_mount"
+    ],
+    [
+      "right_arm",
+      "right_gripper",
+      "ee_tool_mount"
+    ]
+  ],
+  "lock_order": [
+    "legs_wbc",
+    "base",
+    "torso",
+    "left_arm",
+    "left_gripper",
+    "right_arm",
+    "right_gripper",
+    "head",
+    "aux"
+  ],
+  "groups": {
+    "legs_wbc": {
+      "joints": [
+        "left_hip_pitch_joint",
+        "left_hip_roll_joint",
+        "left_hip_yaw_joint",
+        "left_knee_joint",
+        "left_ankle_pitch_joint",
+        "left_ankle_roll_joint",
+        "right_hip_pitch_joint",
+        "right_hip_roll_joint",
+        "right_hip_yaw_joint",
+        "right_knee_joint",
+        "right_ankle_pitch_joint",
+        "right_ankle_roll_joint"
+      ],
+      "control_modes": [
+        "base_twist_2d",
+        "joint_pos"
+      ],
+      "always_on": true,
+      "non_holonomic": false,
+      "ee_site": null,
+      "closed_q_rad": null,
+      "open_q_rad": null
+    },
+    "torso": {
+      "joints": [
+        "waist_yaw_joint",
+        "waist_roll_joint",
+        "waist_pitch_joint"
+      ],
+      "control_modes": [
+        "joint_pos"
+      ],
+      "always_on": false,
+      "non_holonomic": false,
+      "ee_site": null,
+      "closed_q_rad": null,
+      "open_q_rad": null
+    },
+    "left_arm": {
+      "joints": [
+        "left_shoulder_pitch_joint",
+        "left_shoulder_roll_joint",
+        "left_shoulder_yaw_joint",
+        "left_elbow_joint",
+        "left_wrist_roll_joint",
+        "left_wrist_pitch_joint",
+        "left_wrist_yaw_joint"
+      ],
+      "control_modes": [
+        "joint_pos",
+        "ee_pose_se3",
+        "ee_delta_se3"
+      ],
+      "always_on": false,
+      "non_holonomic": false,
+      "ee_site": "left_gripperframe",
+      "closed_q_rad": null,
+      "open_q_rad": null
+    },
+    "left_gripper": {
+      "joints": [
+        "left_gripper_jaw"
+      ],
+      "control_modes": [
+        "gripper_norm",
+        "joint_pos"
+      ],
+      "always_on": false,
+      "non_holonomic": false,
+      "ee_site": "left_gripperframe",
+      "closed_q_rad": 0.0,
+      "open_q_rad": 0.04
+    },
+    "right_arm": {
+      "joints": [
+        "right_shoulder_pitch_joint",
+        "right_shoulder_roll_joint",
+        "right_shoulder_yaw_joint",
+        "right_elbow_joint",
+        "right_wrist_roll_joint",
+        "right_wrist_pitch_joint",
+        "right_wrist_yaw_joint"
+      ],
+      "control_modes": [
+        "joint_pos",
+        "ee_pose_se3",
+        "ee_delta_se3"
+      ],
+      "always_on": false,
+      "non_holonomic": false,
+      "ee_site": "right_gripperframe",
+      "closed_q_rad": null,
+      "open_q_rad": null
+    },
+    "right_gripper": {
+      "joints": [
+        "right_gripper_jaw"
+      ],
+      "control_modes": [
+        "gripper_norm",
+        "joint_pos"
+      ],
+      "always_on": false,
+      "non_holonomic": false,
+      "ee_site": "right_gripperframe",
+      "closed_q_rad": 0.0,
+      "open_q_rad": 0.04
+    }
+  }
+}

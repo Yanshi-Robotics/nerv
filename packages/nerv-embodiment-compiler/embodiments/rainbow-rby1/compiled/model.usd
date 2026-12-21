@@ -1,0 +1,623 @@
+#usda 1.0
+(
+    defaultPrim = "rainbow_rby1"
+    doc = "NERV 2.0.0 compiled EmbodimentSpec v2 OpenUSD articulation"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "rainbow_rby1" (
+    prepend apiSchemas = ["PhysicsArticulationRootAPI"]
+)
+{
+    def Scope "Links"
+    {
+        def Xform "base_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 46
+            point3f physics:centerOfMass = (0, 0, 0.13)
+            float3 physics:diagonalInertia = (1.6008, 1.69433, 2.85353)
+        }
+        def Xform "base_left_wheel_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0.25, 0.1)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 2
+            point3f physics:centerOfMass = (0, 0, 0)
+            float3 physics:diagonalInertia = (0.005384, 0.01, 0.005384)
+        }
+        def Xform "base_right_wheel_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, -0.25, 0.1)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 2
+            point3f physics:centerOfMass = (0, 0, 0)
+            float3 physics:diagonalInertia = (0.005384, 0.01, 0.005384)
+        }
+        def Xform "torso_0_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (-0.04, 0, 0.28)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 3.5
+            point3f physics:centerOfMass = (0, 0, 0.05)
+            float3 physics:diagonalInertia = (0.00783854, 0.00783854, 0.00984375)
+        }
+        def Xform "torso_1_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, 0.1)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 4.5
+            point3f physics:centerOfMass = (0, 0, 0.14)
+            float3 physics:diagonalInertia = (0.034602, 0.034602, 0.010404)
+        }
+        def Xform "torso_2_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, 0.28)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 4
+            point3f physics:centerOfMass = (0, 0, 0.14)
+            float3 physics:diagonalInertia = (0.0303583, 0.0303583, 0.00845)
+        }
+        def Xform "torso_3_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, 0.28)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 2.5
+            point3f physics:centerOfMass = (0, 0, 0.06)
+            float3 physics:diagonalInertia = (0.0054025, 0.0054025, 0.004805)
+        }
+        def Xform "torso_4_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, 0.12)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 2
+            point3f physics:centerOfMass = (0, 0, 0.04)
+            float3 physics:diagonalInertia = (0.00274867, 0.00274867, 0.003364)
+        }
+        def Xform "torso_5_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, 0.08)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 5.5
+            point3f physics:centerOfMass = (0, 0, 0.17)
+            float3 physics:diagonalInertia = (0.0999167, 0.0751667, 0.0691167)
+        }
+        def Xform "head_0_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0.02, 0, 0.36)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 0.4
+            point3f physics:centerOfMass = (0, 0, 0.04)
+            float3 physics:diagonalInertia = (0.000415833, 0.000415833, 0.000405)
+        }
+        def Xform "head_1_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, 0.07)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 1.5
+            point3f physics:centerOfMass = (0, 0, 0.07)
+            float3 physics:diagonalInertia = (0.00745, 0.00565, 0.0082)
+        }
+        def Xform "left_arm_0_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0.03, 0.21, 0.26)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 1.3
+            point3f physics:centerOfMass = (0, 0, -0.04)
+            float3 physics:diagonalInertia = (0.00121333, 0.00121333, 0.00104)
+        }
+        def Xform "left_arm_1_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, -0.08)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 1.4
+            point3f physics:centerOfMass = (0, 0, -0.08)
+            float3 physics:diagonalInertia = (0.00346582, 0.00346582, 0.0009583)
+        }
+        def Xform "left_arm_2_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, -0.16)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 1.1
+            point3f physics:centerOfMass = (0, 0, -0.075)
+            float3 physics:diagonalInertia = (0.0023804, 0.0023804, 0.0006358)
+        }
+        def Xform "left_arm_3_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, -0.15)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 1
+            point3f physics:centerOfMass = (0, 0, -0.075)
+            float3 physics:diagonalInertia = (0.002131, 0.002131, 0.000512)
+        }
+        def Xform "left_arm_4_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, -0.15)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 0.8
+            point3f physics:centerOfMass = (0, 0, -0.065)
+            float3 physics:diagonalInertia = (0.00129487, 0.00129487, 0.0003364)
+        }
+        def Xform "left_arm_5_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, -0.13)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 0.6
+            point3f physics:centerOfMass = (0, 0, -0.04)
+            float3 physics:diagonalInertia = (0.00042935, 0.00042935, 0.0002187)
+        }
+        def Xform "left_arm_6_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, -0.08)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 0.45
+            point3f physics:centerOfMass = (0, 0, -0.03)
+            float3 physics:diagonalInertia = (0.000205313, 0.000205313, 0.000140625)
+        }
+        def Xform "left_gripper_finger_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0.02, -0.06)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 0.18
+            point3f physics:centerOfMass = (0, 0, -0.0425)
+            float3 physics:diagonalInertia = (0.000115635, 0.000115635, 1.452e-05)
+        }
+        def Xform "right_arm_0_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0.03, -0.21, 0.26)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 1.3
+            point3f physics:centerOfMass = (0, 0, -0.04)
+            float3 physics:diagonalInertia = (0.00121333, 0.00121333, 0.00104)
+        }
+        def Xform "right_arm_1_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, -0.08)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 1.4
+            point3f physics:centerOfMass = (0, 0, -0.08)
+            float3 physics:diagonalInertia = (0.00346582, 0.00346582, 0.0009583)
+        }
+        def Xform "right_arm_2_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, -0.16)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 1.1
+            point3f physics:centerOfMass = (0, 0, -0.075)
+            float3 physics:diagonalInertia = (0.0023804, 0.0023804, 0.0006358)
+        }
+        def Xform "right_arm_3_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, -0.15)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 1
+            point3f physics:centerOfMass = (0, 0, -0.075)
+            float3 physics:diagonalInertia = (0.002131, 0.002131, 0.000512)
+        }
+        def Xform "right_arm_4_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, -0.15)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 0.8
+            point3f physics:centerOfMass = (0, 0, -0.065)
+            float3 physics:diagonalInertia = (0.00129487, 0.00129487, 0.0003364)
+        }
+        def Xform "right_arm_5_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, -0.13)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 0.6
+            point3f physics:centerOfMass = (0, 0, -0.04)
+            float3 physics:diagonalInertia = (0.00042935, 0.00042935, 0.0002187)
+        }
+        def Xform "right_arm_6_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, -0.08)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 0.45
+            point3f physics:centerOfMass = (0, 0, -0.03)
+            float3 physics:diagonalInertia = (0.000205313, 0.000205313, 0.000140625)
+        }
+        def Xform "right_gripper_finger_link" (
+            prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, -0.02, -0.06)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+            float physics:mass = 0.18
+            point3f physics:centerOfMass = (0, 0, -0.0425)
+            float3 physics:diagonalInertia = (0.000115635, 0.000115635, 1.452e-05)
+        }
+    }
+    def Scope "Joints"
+    {
+        def PhysicsRevoluteJoint "base_left_wheel" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/base_link>
+            rel physics:body1 = </rainbow_rby1/Links/base_left_wheel_link>
+            uniform token physics:axis = "Y"
+            float drive:angular:physics:stiffness = 0
+            float drive:angular:physics:damping = 14
+            float drive:angular:physics:maxForce = 60
+        }
+        def PhysicsRevoluteJoint "base_right_wheel" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/base_link>
+            rel physics:body1 = </rainbow_rby1/Links/base_right_wheel_link>
+            uniform token physics:axis = "Y"
+            float drive:angular:physics:stiffness = 0
+            float drive:angular:physics:damping = 14
+            float drive:angular:physics:maxForce = 60
+        }
+        def PhysicsRevoluteJoint "torso_0" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/base_link>
+            rel physics:body1 = </rainbow_rby1/Links/torso_0_link>
+            uniform token physics:axis = "Z"
+            float physics:lowerLimit = -68.7549
+            float physics:upperLimit = 68.7549
+            float drive:angular:physics:stiffness = 450
+            float drive:angular:physics:damping = 32
+            float drive:angular:physics:maxForce = 180
+        }
+        def PhysicsRevoluteJoint "torso_1" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/torso_0_link>
+            rel physics:body1 = </rainbow_rby1/Links/torso_1_link>
+            uniform token physics:axis = "Y"
+            float physics:lowerLimit = -14.3239
+            float physics:upperLimit = 63.0254
+            float drive:angular:physics:stiffness = 600
+            float drive:angular:physics:damping = 42
+            float drive:angular:physics:maxForce = 260
+        }
+        def PhysicsRevoluteJoint "torso_2" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/torso_1_link>
+            rel physics:body1 = </rainbow_rby1/Links/torso_2_link>
+            uniform token physics:axis = "Y"
+            float physics:lowerLimit = -120.321
+            float physics:upperLimit = 5.72958
+            float drive:angular:physics:stiffness = 600
+            float drive:angular:physics:damping = 42
+            float drive:angular:physics:maxForce = 260
+        }
+        def PhysicsRevoluteJoint "torso_3" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/torso_2_link>
+            rel physics:body1 = </rainbow_rby1/Links/torso_3_link>
+            uniform token physics:axis = "Y"
+            float physics:lowerLimit = -11.4592
+            float physics:upperLimit = 80.2141
+            float drive:angular:physics:stiffness = 500
+            float drive:angular:physics:damping = 36
+            float drive:angular:physics:maxForce = 200
+        }
+        def PhysicsRevoluteJoint "torso_4" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/torso_3_link>
+            rel physics:body1 = </rainbow_rby1/Links/torso_4_link>
+            uniform token physics:axis = "X"
+            float physics:lowerLimit = -25.7831
+            float physics:upperLimit = 25.7831
+            float drive:angular:physics:stiffness = 380
+            float drive:angular:physics:damping = 28
+            float drive:angular:physics:maxForce = 140
+        }
+        def PhysicsRevoluteJoint "torso_5" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/torso_4_link>
+            rel physics:body1 = </rainbow_rby1/Links/torso_5_link>
+            uniform token physics:axis = "Z"
+            float physics:lowerLimit = -68.7549
+            float physics:upperLimit = 68.7549
+            float drive:angular:physics:stiffness = 380
+            float drive:angular:physics:damping = 26
+            float drive:angular:physics:maxForce = 140
+        }
+        def PhysicsRevoluteJoint "head_0" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/torso_5_link>
+            rel physics:body1 = </rainbow_rby1/Links/head_0_link>
+            uniform token physics:axis = "Z"
+            float physics:lowerLimit = -68.7549
+            float physics:upperLimit = 68.7549
+            float drive:angular:physics:stiffness = 45
+            float drive:angular:physics:damping = 4
+            float drive:angular:physics:maxForce = 8
+        }
+        def PhysicsRevoluteJoint "head_1" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/head_0_link>
+            rel physics:body1 = </rainbow_rby1/Links/head_1_link>
+            uniform token physics:axis = "Y"
+            float physics:lowerLimit = -48.7014
+            float physics:upperLimit = 48.7014
+            float drive:angular:physics:stiffness = 45
+            float drive:angular:physics:damping = 4
+            float drive:angular:physics:maxForce = 8
+        }
+        def PhysicsRevoluteJoint "left_arm_0" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/torso_5_link>
+            rel physics:body1 = </rainbow_rby1/Links/left_arm_0_link>
+            uniform token physics:axis = "Y"
+            float physics:lowerLimit = -148.969
+            float physics:upperLimit = 148.969
+            float drive:angular:physics:stiffness = 180
+            float drive:angular:physics:damping = 14
+            float drive:angular:physics:maxForce = 48
+        }
+        def PhysicsRevoluteJoint "left_arm_1" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/left_arm_0_link>
+            rel physics:body1 = </rainbow_rby1/Links/left_arm_1_link>
+            uniform token physics:axis = "X"
+            float physics:lowerLimit = -17.1887
+            float physics:upperLimit = 126.051
+            float drive:angular:physics:stiffness = 180
+            float drive:angular:physics:damping = 14
+            float drive:angular:physics:maxForce = 48
+        }
+        def PhysicsRevoluteJoint "left_arm_2" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/left_arm_1_link>
+            rel physics:body1 = </rainbow_rby1/Links/left_arm_2_link>
+            uniform token physics:axis = "Z"
+            float physics:lowerLimit = -160.428
+            float physics:upperLimit = 160.428
+            float drive:angular:physics:stiffness = 140
+            float drive:angular:physics:damping = 10
+            float drive:angular:physics:maxForce = 32
+        }
+        def PhysicsRevoluteJoint "left_arm_3" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/left_arm_2_link>
+            rel physics:body1 = </rainbow_rby1/Links/left_arm_3_link>
+            uniform token physics:axis = "Y"
+            float physics:lowerLimit = -134.645
+            float physics:upperLimit = 17.1887
+            float drive:angular:physics:stiffness = 140
+            float drive:angular:physics:damping = 10
+            float drive:angular:physics:maxForce = 32
+        }
+        def PhysicsRevoluteJoint "left_arm_4" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/left_arm_3_link>
+            rel physics:body1 = </rainbow_rby1/Links/left_arm_4_link>
+            uniform token physics:axis = "Z"
+            float physics:lowerLimit = -160.428
+            float physics:upperLimit = 160.428
+            float drive:angular:physics:stiffness = 100
+            float drive:angular:physics:damping = 8
+            float drive:angular:physics:maxForce = 18
+        }
+        def PhysicsRevoluteJoint "left_arm_5" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/left_arm_4_link>
+            rel physics:body1 = </rainbow_rby1/Links/left_arm_5_link>
+            uniform token physics:axis = "Y"
+            float physics:lowerLimit = -100.268
+            float physics:upperLimit = 100.268
+            float drive:angular:physics:stiffness = 90
+            float drive:angular:physics:damping = 6
+            float drive:angular:physics:maxForce = 15
+        }
+        def PhysicsRevoluteJoint "left_arm_6" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/left_arm_5_link>
+            rel physics:body1 = </rainbow_rby1/Links/left_arm_6_link>
+            uniform token physics:axis = "Z"
+            float physics:lowerLimit = -160.428
+            float physics:upperLimit = 160.428
+            float drive:angular:physics:stiffness = 80
+            float drive:angular:physics:damping = 5
+            float drive:angular:physics:maxForce = 12
+        }
+        def PhysicsPrismaticJoint "left_gripper_finger" (
+            prepend apiSchemas = ["PhysicsDriveAPI:linear"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/left_arm_6_link>
+            rel physics:body1 = </rainbow_rby1/Links/left_gripper_finger_link>
+            uniform token physics:axis = "Y"
+            float physics:lowerLimit = 0
+            float physics:upperLimit = 0.045
+            float drive:linear:physics:stiffness = 200
+            float drive:linear:physics:damping = 10
+            float drive:linear:physics:maxForce = 60
+        }
+        def PhysicsRevoluteJoint "right_arm_0" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/torso_5_link>
+            rel physics:body1 = </rainbow_rby1/Links/right_arm_0_link>
+            uniform token physics:axis = "Y"
+            float physics:lowerLimit = -148.969
+            float physics:upperLimit = 148.969
+            float drive:angular:physics:stiffness = 180
+            float drive:angular:physics:damping = 14
+            float drive:angular:physics:maxForce = 48
+        }
+        def PhysicsRevoluteJoint "right_arm_1" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/right_arm_0_link>
+            rel physics:body1 = </rainbow_rby1/Links/right_arm_1_link>
+            uniform token physics:axis = "X"
+            float physics:lowerLimit = -126.051
+            float physics:upperLimit = 17.1887
+            float drive:angular:physics:stiffness = 180
+            float drive:angular:physics:damping = 14
+            float drive:angular:physics:maxForce = 48
+        }
+        def PhysicsRevoluteJoint "right_arm_2" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/right_arm_1_link>
+            rel physics:body1 = </rainbow_rby1/Links/right_arm_2_link>
+            uniform token physics:axis = "Z"
+            float physics:lowerLimit = -160.428
+            float physics:upperLimit = 160.428
+            float drive:angular:physics:stiffness = 140
+            float drive:angular:physics:damping = 10
+            float drive:angular:physics:maxForce = 32
+        }
+        def PhysicsRevoluteJoint "right_arm_3" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/right_arm_2_link>
+            rel physics:body1 = </rainbow_rby1/Links/right_arm_3_link>
+            uniform token physics:axis = "Y"
+            float physics:lowerLimit = -134.645
+            float physics:upperLimit = 17.1887
+            float drive:angular:physics:stiffness = 140
+            float drive:angular:physics:damping = 10
+            float drive:angular:physics:maxForce = 32
+        }
+        def PhysicsRevoluteJoint "right_arm_4" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/right_arm_3_link>
+            rel physics:body1 = </rainbow_rby1/Links/right_arm_4_link>
+            uniform token physics:axis = "Z"
+            float physics:lowerLimit = -160.428
+            float physics:upperLimit = 160.428
+            float drive:angular:physics:stiffness = 100
+            float drive:angular:physics:damping = 8
+            float drive:angular:physics:maxForce = 18
+        }
+        def PhysicsRevoluteJoint "right_arm_5" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/right_arm_4_link>
+            rel physics:body1 = </rainbow_rby1/Links/right_arm_5_link>
+            uniform token physics:axis = "Y"
+            float physics:lowerLimit = -100.268
+            float physics:upperLimit = 100.268
+            float drive:angular:physics:stiffness = 90
+            float drive:angular:physics:damping = 6
+            float drive:angular:physics:maxForce = 15
+        }
+        def PhysicsRevoluteJoint "right_arm_6" (
+            prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/right_arm_5_link>
+            rel physics:body1 = </rainbow_rby1/Links/right_arm_6_link>
+            uniform token physics:axis = "Z"
+            float physics:lowerLimit = -160.428
+            float physics:upperLimit = 160.428
+            float drive:angular:physics:stiffness = 80
+            float drive:angular:physics:damping = 5
+            float drive:angular:physics:maxForce = 12
+        }
+        def PhysicsPrismaticJoint "right_gripper_finger" (
+            prepend apiSchemas = ["PhysicsDriveAPI:linear"]
+        )
+        {
+            rel physics:body0 = </rainbow_rby1/Links/right_arm_6_link>
+            rel physics:body1 = </rainbow_rby1/Links/right_gripper_finger_link>
+            uniform token physics:axis = "Y"
+            float physics:lowerLimit = 0
+            float physics:upperLimit = 0.045
+            float drive:linear:physics:stiffness = 200
+            float drive:linear:physics:damping = 10
+            float drive:linear:physics:maxForce = 60
+        }
+    }
+}

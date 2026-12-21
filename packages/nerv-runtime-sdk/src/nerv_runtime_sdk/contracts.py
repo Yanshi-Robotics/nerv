@@ -5,7 +5,8 @@ from typing import Literal, Protocol
 from pydantic import BaseModel, Field
 
 PROTOCOL_MAJOR = 3
-PROTOCOL_MINOR = 2
+PROTOCOL_MINOR = 3
+ACCEPTED_PROTOCOL_MINORS = frozenset({1, 2, 3})
 CONTROL_META_KEY = "nerv/control"
 CONTROL_TRANSPORT = "mcp_request_meta"
 ENTRY_POINT_GROUP = "nerv.runtime_providers"
@@ -57,6 +58,15 @@ class RuntimeManifest(BaseModel):
     def check_protocol(self) -> None:
         if self.protocol_major != PROTOCOL_MAJOR:
             raise ValueError("incompatible runtime protocol major")
+        if isinstance(self.protocol_minor, bool) or self.protocol_minor < 0:
+            raise ValueError("incompatible runtime protocol minor")
+
+
+def is_protocol_compatible(protocol_major: int, protocol_minor: int) -> bool:
+    """Return True when a peer's protocol version is compatible with Protocol 3.3 (accepting 3.1, 3.2, 3.3)."""
+    if isinstance(protocol_major, bool) or isinstance(protocol_minor, bool):
+        return False
+    return protocol_major == PROTOCOL_MAJOR and protocol_minor in ACCEPTED_PROTOCOL_MINORS
 
 
 class RobotRuntime(Protocol):

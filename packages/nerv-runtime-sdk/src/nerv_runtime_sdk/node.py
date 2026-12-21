@@ -15,11 +15,14 @@ from __future__ import annotations
 from .contracts import PROTOCOL_MAJOR, PROTOCOL_MINOR
 
 import asyncio
+from collections.abc import Callable
 import contextlib
 import functools
+import inspect
 import io
 import json
 import os
+from pathlib import Path
 import time
 import math
 import uuid
@@ -37,10 +40,13 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingRes
 from mcp.server.lowlevel import Server
 from mcp.server.lowlevel.helper_types import ReadResourceContents
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
+from pydantic import ValidationError
 
 from .contracts import (CAPABILITIES_URI, CONFIG_URI, CONTROL_META_KEY, CONTROL_TRANSPORT, GUIDANCE_PROMPT, MUTATING_KINDS,
                           NON_MUTATING_KINDS, OBSERVATION_URI)
 from .control import StopFlag
+from .dof import canonical_dof_order
+from .skill_v2 import SkillIntegrityError, SkillPackageManifest, SkillReloadRequest, SkillReloadResult
 
 # Default for standalone nodes; simulated nodes inherit their world's stream budget.
 DEFAULT_STREAM_FPS = 12.0
@@ -84,11 +90,19 @@ class BodyImpl(Protocol):
 class BodyNode:
     def __init__(self, impl: BodyImpl, *, guidance: str, stop: StopFlag, armed: bool,
                  world: str = "", bus_kind: str = "", stream_fps: float = DEFAULT_STREAM_FPS, require_control: bool = False,
-                 stop_join_timeout_s: float = DEFAULT_STOP_JOIN_TIMEOUT_S) -> None:
+                 stop_join_timeout_s: float = DEFAULT_STOP_JOIN_TIMEOUT_S,
+                 capabilities_revision: int | None = None,
+                 on_skills_reload: Callable[[SkillReloadRequest], SkillReloadResult | dict[str, Any]] | None = None) -> None:
         if not math.isfinite(stream_fps) or stream_fps <= 0:
             raise ValueError("stream_fps must be finite and positive")
         if type(stop_join_timeout_s) not in (int, float) or not math.isfinite(stop_join_timeout_s) or stop_join_timeout_s <= 0:
             raise ValueError("stop_join_timeout_s must be finite and positive")
+        if capabilities_revision is not None and (
+            isinstance(capabilities_revision, bool)
+            or not isinstance(capabilities_revision, int)
+            or capabilities_revision < 0
+        ):
+            raise ValueError("capabilities_revision must be a non-negative integer")
         self._control_lock = threading.RLock()
         self._setpoint_call_lock = threading.Lock()
         self._setpoint_idle = threading.Condition(self._control_lock)
@@ -116,6 +130,8 @@ class BodyNode:
         self._setpoint_timer: threading.Timer | None = None
         self._control_expiry_timer: threading.Timer | None = None
         self._setpoint_last_target: dict | None = None
+        self._setpoint_last_dof_groups: tuple[str, ...] | None = None
+        self._setpoint_last_lease_id: str | None = None
         self._setpoint_deadline = 0.0
         self.stop_join_timeout_s = stop_join_timeout_s
         self.require_control = require_control
@@ -128,9 +144,21 @@ class BodyNode:
         self.stream_fps = stream_fps
         self.epoch = f"{int(time.time())}-{uuid.uuid4().hex[:6]}"
         self.prepare_state = "unprepared" if hasattr(impl, "prepare") else "ready"
-        self.manifest_revision = 0
+        self.manifest_revision = int(capabilities_revision) if capabilities_revision is not None else 0
         self._prepare_lock = threading.Lock()
+        self._skills_reload_lock = threading.Lock()
+        self._on_skills_reload = on_skills_reload
         self._kinds = {td["name"]: td.get("kind", "primitive") for td in self.actions()}
+
+    @property
+    def capabilities_revision(self) -> int:
+        return self.manifest_revision
+
+    @capabilities_revision.setter
+    def capabilities_revision(self, value: int) -> None:
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError("capabilities_revision must be a non-negative integer")
+        self.manifest_revision = value
 
     def _protocol_impl(self, method: str) -> Any:
         if hasattr(self.impl, method):
@@ -586,6 +614,8 @@ class BodyNode:
         target: dict | None = None,
         latest_frame_seq: int | None = None,
         action: str | None = None,
+        dof_groups: list[str] | tuple[str, ...] | None = None,
+        lease_id: str | None = None,
     ) -> tuple[int, dict]:
         if type(seq) is not int or seq < 0:
             return 400, {"ok": False, "message": "seq must be a non-negative integer"}
@@ -593,6 +623,19 @@ class BodyNode:
             return 400, {"ok": False, "message": "ttl_ms must be finite and positive"}
         if not isinstance(target, dict):
             return 400, {"ok": False, "message": "target must be an object"}
+        canonical_groups: tuple[str, ...] | None = None
+        if dof_groups is not None:
+            if isinstance(dof_groups, (str, bytes)) or not isinstance(dof_groups, (list, tuple)) or not dof_groups:
+                return 400, {"ok": False, "message": "dof_groups must be a non-empty list of DoFGroup names"}
+            try:
+                canonical_groups = tuple(g.value for g in canonical_dof_order(dof_groups))
+            except ValueError as exc:
+                return 400, {"ok": False, "message": str(exc)}
+        clean_lease_id: str | None = None
+        if lease_id is not None:
+            if not isinstance(lease_id, str) or not 1 <= len(lease_id.strip()) <= 128:
+                return 400, {"ok": False, "message": "lease_id must be a non-empty string up to 128 characters"}
+            clean_lease_id = lease_id.strip()
         exec_id = str(execution_id or "default")
         ttl_s = float(ttl_ms) / 1000.0
 
@@ -642,13 +685,23 @@ class BodyNode:
             try:
                 if setpoint_impl is not None:
                     try:
-                        res = setpoint_impl.setpoint(
-                            execution_id=exec_id,
-                            seq=seq,
-                            ttl_ms=float(ttl_ms),
-                            target=dict(target),
-                            latest_frame_seq=latest_frame_seq,
-                        )
+                        sp_kwargs: dict[str, Any] = {
+                            "execution_id": exec_id,
+                            "seq": seq,
+                            "ttl_ms": float(ttl_ms),
+                            "target": dict(target),
+                            "latest_frame_seq": latest_frame_seq,
+                        }
+                        if canonical_groups is not None or clean_lease_id is not None:
+                            sig = inspect.signature(setpoint_impl.setpoint)
+                            has_var_kw = any(
+                                p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+                            )
+                            if canonical_groups is not None and (has_var_kw or "dof_groups" in sig.parameters):
+                                sp_kwargs["dof_groups"] = list(canonical_groups)
+                            if clean_lease_id is not None and (has_var_kw or "lease_id" in sig.parameters):
+                                sp_kwargs["lease_id"] = clean_lease_id
+                        res = setpoint_impl.setpoint(**sp_kwargs)
                     except Exception as exc:
                         return 409, {"ok": False, "message": str(exc)}
                     if isinstance(res, dict) and res.get("ok") is False:
@@ -698,6 +751,8 @@ class BodyNode:
                         self._setpoint_exec_id = exec_id
                         self._setpoint_active = True
                         self._setpoint_last_target = dict(target)
+                        self._setpoint_last_dof_groups = canonical_groups
+                        self._setpoint_last_lease_id = clean_lease_id
                         self._setpoint_deadline = time.monotonic() + ttl_s
                         timer = threading.Timer(
                             ttl_s,
@@ -707,13 +762,18 @@ class BodyNode:
                         timer.daemon = True
                         self._setpoint_timer = timer
                         timer.start()
-                        return 200, {
+                        reply: dict[str, Any] = {
                             "ok": True,
                             "execution_id": exec_id,
                             "seq": seq,
                             "ttl_ms": float(ttl_ms),
                             "control_generation": expected_gen,
                         }
+                        if canonical_groups is not None:
+                            reply["dof_groups"] = list(canonical_groups)
+                        if clean_lease_id is not None:
+                            reply["lease_id"] = clean_lease_id
+                        return 200, reply
 
                     if preempted and not cancelled:
                         will_fence_preempt = True
@@ -784,6 +844,164 @@ class BodyNode:
                     self._setpoint_completed_seq = call_id
                     self._setpoint_idle.notify_all()
 
+    def reload_skills(self, payload: dict[str, Any] | SkillReloadRequest | None = None) -> tuple[int, dict[str, Any]]:
+        """Atomically verify and hot-reload skill packages via the registered runtime callback."""
+        callback = self._on_skills_reload
+        if callback is None:
+            reload_impl = self._protocol_impl("reload_skills")
+            if reload_impl is not None:
+                callback = reload_impl.reload_skills
+        if callback is None:
+            rev = self.capabilities_revision
+            return 501, {
+                "ok": False,
+                "capabilities_revision": rev,
+                "manifest_revision": rev,
+                "message": "skill hot-reload callback is not registered on this runtime",
+            }
+
+        if isinstance(payload, SkillReloadRequest):
+            req = payload
+        elif isinstance(payload, dict):
+            try:
+                req = SkillReloadRequest.model_validate(payload)
+            except ValidationError as exc:
+                rev = self.capabilities_revision
+                return 400, {
+                    "ok": False,
+                    "capabilities_revision": rev,
+                    "manifest_revision": rev,
+                    "message": f"invalid skill reload request: {exc}",
+                }
+        else:
+            rev = self.capabilities_revision
+            return 400, {
+                "ok": False,
+                "capabilities_revision": rev,
+                "manifest_revision": rev,
+                "message": "skill reload payload must be a JSON object",
+            }
+
+        with self._skills_reload_lock:
+            manifest = req.manifest
+            if req.package_dir is not None:
+                pkg_dir = Path(req.package_dir)
+                if pkg_dir.is_symlink() or not pkg_dir.is_dir():
+                    rev = self.capabilities_revision
+                    return 400, {
+                        "ok": False,
+                        "capabilities_revision": rev,
+                        "manifest_revision": rev,
+                        "message": f"skill package_dir must be a non-symlink directory: {req.package_dir}",
+                    }
+                if manifest is None:
+                    json_manifest = pkg_dir / "skill.json"
+                    yaml_manifest = pkg_dir / "skill.yaml"
+                    manifest_file = (
+                        json_manifest
+                        if json_manifest.is_file()
+                        else (yaml_manifest if yaml_manifest.is_file() else None)
+                    )
+                    if manifest_file is None:
+                        rev = self.capabilities_revision
+                        return 400, {
+                            "ok": False,
+                            "capabilities_revision": rev,
+                            "manifest_revision": rev,
+                            "message": "missing skill.json or skill.yaml in package_dir",
+                        }
+                    if manifest_file.is_symlink():
+                        rev = self.capabilities_revision
+                        return 400, {
+                            "ok": False,
+                            "capabilities_revision": rev,
+                            "manifest_revision": rev,
+                            "message": f"symlink manifest forbidden in package_dir: {manifest_file.name}",
+                        }
+                    try:
+                        raw_text = manifest_file.read_text(encoding="utf-8")
+                        if manifest_file.suffix == ".json":
+                            parsed_manifest = json.loads(raw_text)
+                        else:
+                            import yaml
+                            parsed_manifest = yaml.safe_load(raw_text)
+                        manifest = SkillPackageManifest.model_validate(parsed_manifest)
+                    except (OSError, ValueError, ValidationError, ImportError) as exc:
+                        rev = self.capabilities_revision
+                        return 400, {
+                            "ok": False,
+                            "capabilities_revision": rev,
+                            "manifest_revision": rev,
+                            "message": f"invalid {manifest_file.name} manifest: {exc}",
+                        }
+                if req.verify_sha256:
+                    try:
+                        manifest.verify_tree(pkg_dir)
+                    except (SkillIntegrityError, ValueError) as exc:
+                        rev = self.capabilities_revision
+                        return 400, {
+                            "ok": False,
+                            "capabilities_revision": rev,
+                            "manifest_revision": rev,
+                            "message": f"skill package integrity check failed: {exc}",
+                        }
+                if req.manifest is None:
+                    req = req.model_copy(update={"manifest": manifest})
+
+            try:
+                raw_result = callback(req)
+            except (ValidationError, SkillIntegrityError, ValueError) as exc:
+                rev = self.capabilities_revision
+                return 400, {
+                    "ok": False,
+                    "capabilities_revision": rev,
+                    "manifest_revision": rev,
+                    "message": str(exc),
+                }
+            except Exception as exc:
+                rev = self.capabilities_revision
+                return 500, {
+                    "ok": False,
+                    "capabilities_revision": rev,
+                    "manifest_revision": rev,
+                    "message": f"skill reload callback error: {type(exc).__name__}: {exc}",
+                }
+
+            if isinstance(raw_result, SkillReloadResult):
+                res_dict = raw_result.model_dump(mode="json")
+            elif isinstance(raw_result, dict):
+                res_dict = dict(raw_result)
+            else:
+                rev = self.capabilities_revision
+                return 500, {
+                    "ok": False,
+                    "capabilities_revision": rev,
+                    "manifest_revision": rev,
+                    "message": "skill reload callback returned invalid result type",
+                }
+
+            if res_dict.get("ok") is not True:
+                rev = self.capabilities_revision
+                return 400, {
+                    **res_dict,
+                    "ok": False,
+                    "capabilities_revision": rev,
+                    "manifest_revision": rev,
+                }
+
+            refreshed_actions = self.actions()
+            with self._control_lock:
+                self._kinds = {td["name"]: td.get("kind", "primitive") for td in refreshed_actions}
+                self.manifest_revision += 1
+                new_rev = self.capabilities_revision
+
+            return 200, {
+                **res_dict,
+                "ok": True,
+                "capabilities_revision": new_rev,
+                "manifest_revision": new_rev,
+            }
+
 
 def build_app(node: BodyNode, cors_origins: list[str]) -> FastAPI:
     impl = node.impl
@@ -853,7 +1071,8 @@ def build_app(node: BodyNode, cors_origins: list[str]) -> FastAPI:
             meta = {"family": impl.family, "version": impl.version,
                     "robot_actions": {td["name"]: {"kind": td.get("kind", "primitive")} for td in node.actions()},
                     "sensors": impl.sensor_names(), "armed": node.armed, "epoch": node.epoch,
-                    "prepare_state": node.prepare_state, "manifest_revision": node.manifest_revision}
+                    "prepare_state": node.prepare_state, "manifest_revision": node.manifest_revision,
+                    "capabilities_revision": node.capabilities_revision}
             return [ReadResourceContents(content=json.dumps(meta), mime_type="application/json")]
         state, images = await anyio.to_thread.run_sync(impl.observe)
         state = dict(state or {})
@@ -904,6 +1123,7 @@ def build_app(node: BodyNode, cors_origins: list[str]) -> FastAPI:
                 "version": impl.version, "world": node.world, "bus": node.bus_kind,
                 "armed": node.armed, "held": bool(impl.held), "epoch": node.epoch,
                 "prepare_state": node.prepare_state, "manifest_revision": node.manifest_revision,
+                "capabilities_revision": node.capabilities_revision,
                 "protocol_major": PROTOCOL_MAJOR, "protocol_minor": PROTOCOL_MINOR, "runtime_manifest": getattr(node, "manifest", {}),
                 "control_transport": CONTROL_TRANSPORT,
                 "safe_sensor_jpeg": bool(getattr(impl, "safe_sensor_jpeg", False)),
@@ -987,7 +1207,8 @@ def build_app(node: BodyNode, cors_origins: list[str]) -> FastAPI:
                 node._kinds = {td["name"]: td.get("kind", "primitive") for td in node.actions()}
                 node.prepare_state = "ready" if result.get("ok") is True else "failed"
                 return {**result, "prepare_state": node.prepare_state,
-                        "manifest_revision": node.manifest_revision + 1, "epoch": node.epoch}
+                        "manifest_revision": node.manifest_revision + 1,
+                        "capabilities_revision": node.manifest_revision + 1, "epoch": node.epoch}
             except Exception:
                 node.prepare_state = "failed"
                 raise
@@ -1070,7 +1291,14 @@ def build_app(node: BodyNode, cors_origins: list[str]) -> FastAPI:
             target=payload.get("target"),
             latest_frame_seq=payload.get("latest_frame_seq"),
             action=payload.get("action"),
+            dof_groups=payload.get("dof_groups"),
+            lease_id=payload.get("lease_id"),
         )
+        return JSONResponse(status_code=code, content=res)
+
+    @app.post("/skills/reload")
+    def skills_reload(body: dict | None = None) -> JSONResponse:
+        code, res = node.reload_skills(body)
         return JSONResponse(status_code=code, content=res)
 
     @app.post("/supervision")

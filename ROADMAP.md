@@ -28,11 +28,11 @@ Next: qualify external Agent deployment and remote threat/connection model. Comp
 
 ## Real and simulation transfer
 
-**Status: exploration.**
+**Status: 2.0.0 open-source framework foundations implemented (`packages/nerv-runtime-sdk`, `packages/nerv-runtime-kernel`, `packages/nerv-embodiment-compiler`); physical hardware acceptance remains operator-gated.**
 
-The long-term direction includes Real2Sim, Sim2Real and multi-stage transfer. Projects, immutable asset/policy revisions and separate environment bindings provide a base for traceable comparisons. Reserved project types do not currently run transfer workflows.
+NERV 2.0.0 introduces the modular zero-ROS Ring-0 kernel (`packages/nerv-runtime-kernel`), Protocol 3.3 SDK contracts and cryptographic `LicenseFirewall` (`packages/nerv-runtime-sdk`), and a single-source `EmbodimentSpecV2` compiler (`packages/nerv-embodiment-compiler`). See [NERV 2.0.0 Architecture](guides/nerv-2.0-rua-os.md) and [Embodiment Onboarding](guides/embodiment-onboarding-v2.md).
 
-Next: select one robot/task, define calibration and observation correspondence, and establish evaluation criteria. Completion requires reproducible transforms, deployment-contract checks and separate simulation and physical results. A scene loading or a matching action dimension is not evidence of successful transfer.
+Next: expand official vendor URDF/MJCF onboarding references, release small evaluation sample packs for format inspection, and run per-robot physical acceptance trials. Simulation passing does not constitute physical hardware acceptance.
 
 ## Plugin management
 

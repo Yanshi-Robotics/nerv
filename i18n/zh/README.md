@@ -6,7 +6,7 @@
 
 **NERV 是模型无关、AI 原生的机器人平台，为外部 Agent 与多机群控编排器连接真实设备与虚拟世界。** 你可以继续使用熟悉的 Agent 或独立群控编排器；NERV 提供传感器观测、有界技能、策略执行、操作员安全控制、一次性观测回执、即时急停、Workspace MCP 自动化与可追溯运行记录。
 
-**Brain Core 随 NERV 安装，不包含 AI Agent、模型 Provider 或对话循环。** 外部 Agent（如 Gemini / Antigravity、Codex、Claude Code、自定义 Python MCP 客户端，或独立配套群控宿主 `nerv-harness`）负责理解、规划、模型调用与上下文；Brain Core 管理持久 World、Robot 和规范 Brain 身份、约 35 秒观测回执、授权与任务；模块化能力运行时（`sim-mujoco`、`driver-ros2`、`driver-lerobot`、`driver-lerobot-smolvla`）负责硬件驱动、ACT／步态推理、控制循环与本地停止。
+**Brain Core 随 NERV 安装，不包含 AI Agent、模型 Provider 或对话循环。** 外部 Agent（如 Gemini / Antigravity、Codex、自定义 Python MCP 客户端，或独立配套群控宿主 `nerv-harness`）负责理解、规划、模型调用与上下文；Brain Core 管理持久 World、Robot 和规范 Brain 身份、约 35 秒观测回执、授权与任务；模块化能力运行时（`sim-mujoco`、`driver-ros2`、`driver-lerobot`、`driver-lerobot-smolvla`）负责硬件驱动、ACT／步态推理、控制循环与本地停止。
 
 ### NERV 1.0.0 核心特性
 
@@ -128,7 +128,8 @@ G1 观测区分点射线与全身制动通行空间，提供本机关节／IMU �
 | 木鸢一号无人机（`drone-kite1`） | 3D CAD 展厅建模与旋翼动画、底置 ToF 与底置光流传感器声明、`city-sandbox` 双停机坪空域（`sim-mujoco` + `driver-ros2`） | 仅仿真路径；真机飞控接入尚未验收 |
 | 宇树 G1 仿真 | 受管 `apt` 与 `house` 世界包、手动步态／转向遥操及 Hugging Face 官方 ONNX 步态策略（`sim-mujoco`，保留 13 个 SHA-256 锁定文件） | 0.9.1 候选 25 在 Linux CPU 通过 3 轮 `apt` 客厅会合；1.0.0 实测通过 GPU 1080p/2K 视口与手动跨技能控制；真机 G1 不在本版范围 |
 | 宇树 Go2 仿真 | 适配器与 3D 展厅档案 | 完整部署契约缺失，运动被阻止；不宣称已具备公开运动能力 |
-| 外部 MCP 编排器 | 标准 stdio MCP（`nerv mcp --workspace` 与 `nerv mcp`），适配 Gemini（Antigravity）、Codex、Claude Code、Python MCP SDK 与 `nerv-harness` | 各客户端版本端到端验收独立评估；真机运行须经操作员批准 |
+| 外部 MCP 编排器 | 标准 stdio MCP（`nerv mcp --workspace` 与 `nerv mcp`），适配 Gemini（Antigravity）、Codex、Python MCP SDK 与 `nerv-harness` | 各客户端版本端到端验收独立评估；真机运行须经操作员批准 |
+| NERV 2.0.0 RUA 开源操作系统框架 | 零 ROS Ring-0 内核（`provider: kernel`）、Protocol 3.3 SDK 与 `LicenseFirewall`、单源 `EmbodimentSpecV2` 本体编译框架与 Tier-0 开源参考机型（`TIAGo Pro` / `RB-Y1` / `Unitree G1+Dex3`）及配套 `nerv-harness` | 已在 Linux CPU 框架测试套件实测通过；真机验收仍须人工单独授权；详见[NERV 2.0.0 架构](nerv-2.0-rua-os.md)与[新机型接入指南](embodiment-onboarding-v2.md) |
 
 标准 SO-101 引导依次检查电脑、安装 `driver-lerobot`、识别 follower、核对电机与标定条件、确认相机并保存配置。电机配置和新标定继续在外部完成，连接可能给电机上力，请按 [SO-101 指南](standard-so101.md) 操作。
 

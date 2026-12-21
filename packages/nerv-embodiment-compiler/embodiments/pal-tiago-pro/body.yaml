@@ -1,0 +1,71 @@
+name: pal-tiago-pro
+family: mobile_bimanual
+label: PAL Robotics TIAGo Pro (0.50 m Base + 0.35 m Lift + Dual 7-DoF Arms)
+version: 2.0.0
+tagline: Commercial wheeled lifting bimanual manipulator clearing 0.72 m residential
+  doorways with +110 mm/side margin
+tagline_zh: 0.50 m 紧凑底盘与 0.35 m 垂直升降躯干的成熟商用双臂机器人，轻松通过 0.72 m 卫生间窄门
+description: PAL Robotics TIAGo Pro commercial mobile bimanual robot featuring a 0.50
+  m wide differential-drive base, 0.35 m vertical prismatic lifting torso, dual 7-DoF
+  torque-controlled arms, parallel grippers, articulated head RGB-D camera, wrist
+  RGB-D cameras, and 3D LiDAR.
+description_zh: 成熟商用全屋移动操作主力机型，配备 0.50 m 差速底盘、0.35 m 升降立柱、双 7 自由度机械臂、平行夹爪、头部与腕部 RGB-D
+  相机及 3D 激光雷达。
+actions:
+- name: move_whole_body
+  kind: skill
+  modes:
+  - sim
+  description: Execute coordinated whole-body DoF-leased motion via NERV 2.0 kernel
+    arbiter.
+- name: stow_arms
+  kind: primitive
+  modes:
+  - sim
+  description: Move manipulators into verified narrow-doorway stow posture.
+sensors:
+- name: camera:head
+  camera: head_rgbd
+  description: head_rgbd (640x480, RGB-D)
+  width: 640
+  height: 480
+- name: camera:wrist_left
+  camera: left_wrist_rgbd
+  description: left_wrist_rgbd (640x480, RGB-D)
+  width: 640
+  height: 480
+- name: camera:wrist_right
+  camera: right_wrist_rgbd
+  description: right_wrist_rgbd (640x480, RGB-D)
+  width: 640
+  height: 480
+- name: lidar:points_3d
+  description: 3D LiDAR (32-channel)
+- name: imu:base
+  description: 6-axis IMU
+skills: {}
+actuators:
+  start_height: 0.0
+  embodiment_spec_v2: embodiment.yaml
+  compiled_bundle_dir: compiled
+  kinematic_class: diff_drive
+  always_on_groups: []
+locomotion:
+  max_linear_x_m_s: 1.0
+  max_linear_y_m_s: 0.0
+  max_angular_z_rad_s: 1.5
+buses:
+  sim:
+    enabled: true
+    kind: kernel
+    provider: kernel
+    verified: true
+    settings:
+      protocol_version: '3.3'
+      embodiment_id: pal-tiago-pro
+  real:
+    enabled: false
+    kind: vendor_sdk
+    provider: kernel
+    verified: false
+    settings: {}

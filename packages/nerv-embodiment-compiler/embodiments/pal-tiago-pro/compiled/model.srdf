@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<robot name="pal_tiago_pro">
+  <group name="base">
+    <joint name="base_left_wheel" />
+    <joint name="base_right_wheel" />
+  </group>
+  <group name="torso">
+    <joint name="torso_lift_z" />
+  </group>
+  <group name="left_arm">
+    <joint name="left_arm_1" />
+    <joint name="left_arm_2" />
+    <joint name="left_arm_3" />
+    <joint name="left_arm_4" />
+    <joint name="left_arm_5" />
+    <joint name="left_arm_6" />
+    <joint name="left_arm_7" />
+  </group>
+  <group name="left_gripper">
+    <joint name="left_gripper_finger" />
+  </group>
+  <group name="right_arm">
+    <joint name="right_arm_1" />
+    <joint name="right_arm_2" />
+    <joint name="right_arm_3" />
+    <joint name="right_arm_4" />
+    <joint name="right_arm_5" />
+    <joint name="right_arm_6" />
+    <joint name="right_arm_7" />
+  </group>
+  <group name="right_gripper">
+    <joint name="right_gripper_finger" />
+  </group>
+  <group name="head">
+    <joint name="head_pan" />
+    <joint name="head_tilt" />
+  </group>
+  <group name="whole_body">
+    <group name="base" />
+    <group name="torso" />
+    <group name="left_arm" />
+    <group name="left_gripper" />
+    <group name="right_arm" />
+    <group name="right_gripper" />
+    <group name="head" />
+  </group>
+  <group_state name="stow" group="whole_body">
+    <joint name="head_pan" value="0" />
+    <joint name="head_tilt" value="0.2" />
+    <joint name="left_arm_1" value="-0.45" />
+    <joint name="left_arm_2" value="0.02" />
+    <joint name="left_arm_3" value="0" />
+    <joint name="left_arm_4" value="-1.65" />
+    <joint name="left_arm_5" value="0" />
+    <joint name="left_arm_6" value="0" />
+    <joint name="left_arm_7" value="0" />
+    <joint name="left_gripper_finger" value="0" />
+    <joint name="right_arm_1" value="-0.45" />
+    <joint name="right_arm_2" value="-0.02" />
+    <joint name="right_arm_3" value="0" />
+    <joint name="right_arm_4" value="-1.65" />
+    <joint name="right_arm_5" value="0" />
+    <joint name="right_arm_6" value="0" />
+    <joint name="right_arm_7" value="0" />
+    <joint name="right_gripper_finger" value="0" />
+    <joint name="torso_lift_z" value="0.22" />
+  </group_state>
+  <group_state name="default" group="whole_body">
+    <joint name="head_tilt" value="0.25" />
+    <joint name="left_arm_1" value="0.25" />
+    <joint name="left_arm_2" value="0.08" />
+    <joint name="left_arm_4" value="-1.1" />
+    <joint name="right_arm_1" value="0.25" />
+    <joint name="right_arm_2" value="-0.08" />
+    <joint name="right_arm_4" value="-1.1" />
+    <joint name="torso_lift_z" value="0.15" />
+  </group_state>
+  <end_effector name="left_ee" parent_link="left_arm_7_link" group="left_gripper" parent_group="left_arm" />
+  <end_effector name="right_ee" parent_link="right_arm_7_link" group="right_gripper" parent_group="right_arm" />
+  <disable_collisions link1="base_left_wheel_link" link2="base_link" reason="Adjacent" />
+  <disable_collisions link1="base_left_wheel_link" link2="torso_lift_link" reason="Adjacent" />
+  <disable_collisions link1="base_link" link2="base_right_wheel_link" reason="Adjacent" />
+  <disable_collisions link1="base_link" link2="left_arm_1_link" reason="Adjacent" />
+  <disable_collisions link1="base_link" link2="right_arm_1_link" reason="Adjacent" />
+  <disable_collisions link1="base_link" link2="torso_lift_link" reason="Adjacent" />
+  <disable_collisions link1="base_right_wheel_link" link2="torso_lift_link" reason="Adjacent" />
+  <disable_collisions link1="head_pan_link" link2="head_tilt_link" reason="Adjacent" />
+  <disable_collisions link1="head_pan_link" link2="torso_lift_link" reason="Adjacent" />
+  <disable_collisions link1="left_arm_1_link" link2="left_arm_2_link" reason="Adjacent" />
+  <disable_collisions link1="left_arm_1_link" link2="left_arm_3_link" reason="Adjacent" />
+  <disable_collisions link1="left_arm_1_link" link2="torso_lift_link" reason="Adjacent" />
+  <disable_collisions link1="left_arm_2_link" link2="left_arm_3_link" reason="Adjacent" />
+  <disable_collisions link1="left_arm_2_link" link2="left_arm_4_link" reason="Adjacent" />
+  <disable_collisions link1="left_arm_2_link" link2="torso_lift_link" reason="Adjacent" />
+  <disable_collisions link1="left_arm_3_link" link2="left_arm_4_link" reason="Adjacent" />
+  <disable_collisions link1="left_arm_3_link" link2="left_arm_5_link" reason="Adjacent" />
+  <disable_collisions link1="left_arm_4_link" link2="left_arm_5_link" reason="Adjacent" />
+  <disable_collisions link1="left_arm_4_link" link2="left_arm_6_link" reason="Adjacent" />
+  <disable_collisions link1="left_arm_5_link" link2="left_arm_6_link" reason="Adjacent" />
+  <disable_collisions link1="left_arm_5_link" link2="left_arm_7_link" reason="Adjacent" />
+  <disable_collisions link1="left_arm_6_link" link2="left_arm_7_link" reason="Adjacent" />
+  <disable_collisions link1="left_arm_6_link" link2="left_gripper_finger_link" reason="Adjacent" />
+  <disable_collisions link1="left_arm_7_link" link2="left_gripper_finger_link" reason="Adjacent" />
+  <disable_collisions link1="right_arm_1_link" link2="right_arm_2_link" reason="Adjacent" />
+  <disable_collisions link1="right_arm_1_link" link2="right_arm_3_link" reason="Adjacent" />
+  <disable_collisions link1="right_arm_1_link" link2="torso_lift_link" reason="Adjacent" />
+  <disable_collisions link1="right_arm_2_link" link2="right_arm_3_link" reason="Adjacent" />
+  <disable_collisions link1="right_arm_2_link" link2="right_arm_4_link" reason="Adjacent" />
+  <disable_collisions link1="right_arm_2_link" link2="torso_lift_link" reason="Adjacent" />
+  <disable_collisions link1="right_arm_3_link" link2="right_arm_4_link" reason="Adjacent" />
+  <disable_collisions link1="right_arm_3_link" link2="right_arm_5_link" reason="Adjacent" />
+  <disable_collisions link1="right_arm_4_link" link2="right_arm_5_link" reason="Adjacent" />
+  <disable_collisions link1="right_arm_4_link" link2="right_arm_6_link" reason="Adjacent" />
+  <disable_collisions link1="right_arm_5_link" link2="right_arm_6_link" reason="Adjacent" />
+  <disable_collisions link1="right_arm_5_link" link2="right_arm_7_link" reason="Adjacent" />
+  <disable_collisions link1="right_arm_6_link" link2="right_arm_7_link" reason="Adjacent" />
+  <disable_collisions link1="right_arm_6_link" link2="right_gripper_finger_link" reason="Adjacent" />
+  <disable_collisions link1="right_arm_7_link" link2="right_gripper_finger_link" reason="Adjacent" />
+</robot>
