@@ -1,6 +1,6 @@
 # NERV
 
-[![Python](https://img.shields.io/badge/Python-3.12-3776AB)](pyproject.toml) [![Release](https://img.shields.io/badge/Release-v1.0.0-16a34a)](CHANGELOG.md) [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.12-3776AB)](pyproject.toml) [![Release](https://img.shields.io/badge/Release-v1.0.0-16a34a)](CHANGELOG.md) [![License](https://img.shields.io/badge/License-MITNC--1.0-blue)](LICENSE)
 
 [English](README.md) · [简体中文](i18n/zh/README.md)
 
@@ -183,4 +183,4 @@ NERV is maintained by Yanshi Robotics. **Gemini (Antigravity)**, **Codex**, and 
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md), the [Runtime SDK](packages/nerv-runtime-sdk/README.md), and [repository rules](AGENTS.md). Use [GitHub Issues](https://github.com/Yanshi-Robotics/nerv/issues) for reproducible problems and use cases. Remove credentials, personal data, and private recordings from reports.
 
-Application code uses the [MIT license](LICENSE). Robot assets, third-party packages, and policy weights retain their own licenses. The [editable diagram sources](assets/readme/diagrams/README.md) accompany the figures above.
+Application code uses the [MITNC-1.0 license](LICENSE) (see [NO_CLAUDE.md](NO_CLAUDE.md)). Robot assets, third-party packages, and policy weights retain their own licenses. The [editable diagram sources](assets/readme/diagrams/README.md) accompany the figures above.

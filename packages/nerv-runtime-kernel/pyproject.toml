@@ -7,7 +7,7 @@ name = "nerv-runtime-kernel"
 version = "1.2.3"
 description = "Ring-0 Zero-ROS embodied kernel runtime (Protocol 3.3) for NERV"
 requires-python = ">=3.11"
-license = "MIT"
+license = "LicenseRef-MITNC-1.0"
 dependencies = [
   "nerv-runtime-sdk==1.2.3",
   "pydantic>=2.6",

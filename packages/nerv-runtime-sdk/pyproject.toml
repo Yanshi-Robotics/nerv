@@ -7,7 +7,7 @@ name = "nerv-runtime-sdk"
 version = "1.2.3"
 description = "Hardware-independent runtime protocol and worker for NERV adapters"
 requires-python = ">=3.11"
-license = "MIT"
+license = "LicenseRef-MITNC-1.0"
 dependencies = ["pydantic>=2.6", "mcp>=1.30,<2", "fastapi>=0.115", "uvicorn>=0.32", "pillow>=10", "anyio>=4", "numpy>=1.26"]
 
 [project.scripts]

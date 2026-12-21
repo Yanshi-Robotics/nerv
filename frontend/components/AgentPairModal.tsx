@@ -224,7 +224,7 @@ export default function AgentPairModal({
                   onChange={(e) => setName(e.target.value)}
                   placeholder={
                     mode === "attach"
-                      ? "Claude Code / Codex / Custom MCP Agent"
+                      ? "Gemini / Codex / Custom MCP Agent"
                       : "swarm-orchestrator"
                   }
                 />

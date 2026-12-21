@@ -735,7 +735,7 @@ def test_quick_pair_mode_a_and_mode_b_and_agent_allocated_origin(tmp_path, monke
             ).json()
             qa = client.post(
                 "/api/agent-connections/quick-pair",
-                json={"name": "Claude Code", "mode": "attach", "project_id": p["id"]},
+                json={"name": "Codex", "mode": "attach", "project_id": p["id"]},
             )
             assert qa.status_code == 200, qa.text
             a_data = qa.json()

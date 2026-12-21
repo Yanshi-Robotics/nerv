@@ -83,7 +83,6 @@ Use `events` with a bounded `wait_s` or poll `task_status` to inspect progress. 
 |---|---|
 | Codex 0.162.1 | Actual app-server initialized the bridge and discovered 14 tools; model conversation, image use and continuous supervision remain unverified |
 | DeepSeek Harness | Intended stdio client; version-specific tool/image/task/stop acceptance pending |
-| Claude Code | Intended stdio client; version-specific tool/image/task/stop acceptance pending |
 
 Protocol fixtures and a local SDK client are useful software checks; they do not establish that a particular external application's model continuously supervises a task. Report the client name/version, NERV version, tools discovered, image handling, task/stop results and interruption behavior when contributing an acceptance result. Do not include private credentials or recordings.
 

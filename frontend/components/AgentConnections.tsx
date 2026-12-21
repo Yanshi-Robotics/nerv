@@ -86,7 +86,7 @@ export default function AgentConnections({
           <h1>{t("Agents")}</h1>
           <p className="muted">
             {t(
-              "Connect external MCP agents (Claude Code, Codex, custom Python clients, or swarm orchestrators) to existing projects or grant dynamic robot allocation in shared simulation worlds.",
+              "Connect external MCP agents (Gemini / Antigravity, Codex, custom Python clients, or swarm orchestrators) to existing projects or grant dynamic robot allocation in shared simulation worlds.",
             )}
           </p>
         </div>
@@ -126,7 +126,7 @@ export default function AgentConnections({
           <h2 className="text-[15px] font-semibold">{t("Attach to an existing project")}</h2>
           <p className="muted text-xs">
             {t(
-              "Best for Claude Code, Codex, or custom MCP agents controlling a specific SO-101, LeKiwi, G1, or Kite 1 project. Reserves a BrainInstance automatically.",
+              "Best for Gemini, Codex, or custom MCP agents controlling a specific SO-101, LeKiwi, G1, or Kite 1 project. Reserves a BrainInstance automatically.",
             )}
           </p>
         </div>

@@ -290,7 +290,7 @@ export default function PolicyLibrary({
       <AiPromptCard
         title={t("AI-Agent Prompt · Install or Customize Motion Policies")}
         subtitle={t(
-          "Paste directly into Claude Code, Codex, or Cursor to install pinned NERV pre-trained policies (with HF_ENDPOINT mirror support) or import your own ONNX/LeRobot checkpoint.",
+          "Paste directly into Gemini, Codex, or Cursor to install pinned NERV pre-trained policies (with HF_ENDPOINT mirror support) or import your own ONNX/LeRobot checkpoint.",
         )}
         prompt={buildPolicyInstallPrompt(lang, hostMode, catalog[0]?.id || "g1-29dof-turn")}
         fileLabel="install-policy-prompt.md"

@@ -345,7 +345,7 @@ export default function OrchestratorPage({
                 </h2>
                 <p className="muted text-[13px]">
                   {t(
-                    "Ideal for Claude Code, Codex, Cursor, or any desktop MCP host driving a single simulated or physical robot under operator supervision.",
+                    "Ideal for Gemini, Codex, Cursor, or any desktop MCP host driving a single simulated or physical robot under operator supervision.",
                   )}
                 </p>
               </div>
@@ -589,7 +589,7 @@ export default function OrchestratorPage({
             <span className="orch-arch-kicker">{t("External Orchestrator")}</span>
             <p className="text-xs text-neutral-400">
               {t(
-                "Claude Code, Codex, Python SDK, or nerv-harness — owns planning, VLM reasoning, and swarm coordination.",
+                "Gemini, Codex, Python SDK, or nerv-harness — owns planning, VLM reasoning, and swarm coordination.",
               )}
             </p>
           </div>

@@ -41,7 +41,7 @@ test("snippet generator populates live IDs in release and dev modes without reti
     connections: [
       {
         id: "agent_liveA",
-        name: "Claude Code",
+        name: "Codex",
         projects: ["p_so101"],
         permissions: ["observe", "control"],
       },

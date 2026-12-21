@@ -448,7 +448,7 @@ export default function HomePage({
             <h3>{t("MCP Agent Orchestration")}</h3>
             <p className="muted">
               {t(
-                "Connect Claude Code, Codex, custom Python MCP clients, or multi-robot swarm orchestrators with zero-placeholder snippets.",
+                "Connect Gemini / Antigravity, Codex, custom Python MCP clients, or multi-robot swarm orchestrators with zero-placeholder snippets.",
               )}
             </p>
             <span className="feature-cta">{t("Open Orchestrator")} →</span>

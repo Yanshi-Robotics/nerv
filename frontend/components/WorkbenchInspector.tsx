@@ -465,7 +465,7 @@ export default function WorkbenchInspector({
                 <div className="space-y-2.5">
                   <p className="muted text-[11px]">
                     {t(
-                      "Pair Claude Code, Codex, a swarm orchestrator, or another MCP client to observe and control this robot.",
+                      "Pair Gemini, Codex, a swarm orchestrator, or another MCP client to observe and control this robot.",
                     )}
                   </p>
                   <button

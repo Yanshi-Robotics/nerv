@@ -126,7 +126,7 @@ export default function ForAiPage({
         `nerv ui focus project/<PROJECT_ID>${homeFlag}`,
         ``,
         `# Pair an external Robot Brain MCP agent (token stays safely on disk)`,
-        `nerv pair --name "claude-driver" --project <PROJECT_ID>${homeFlag}`,
+        `nerv pair --name "gemini-driver" --project <PROJECT_ID>${homeFlag}`,
         ``,
         `# Install a pinned NERV pre-trained motion policy (honors HF_ENDPOINT mirror)`,
         `nerv policy catalog`,
@@ -403,7 +403,7 @@ export default function ForAiPage({
           <h2 className="section-title">{t("Copyable AI-Agent Setup & Customization Prompts")}</h2>
           <p className="muted text-xs mt-0.5">
             {t(
-              "Hand any prompt below directly to Claude Code, Codex, or Cursor to install policies, add new maps, or extend NERV safely.",
+              "Hand any prompt below directly to Gemini, Codex, or Cursor to install policies, add new maps, or extend NERV safely.",
             )}
           </p>
         </div>

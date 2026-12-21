@@ -1,6 +1,6 @@
 # NERV
 
-[![Python](https://img.shields.io/badge/Python-3.12-3776AB)](../../pyproject.toml) [![Release](https://img.shields.io/badge/Release-v1.0.0-16a34a)](../../CHANGELOG.md) [![License](https://img.shields.io/badge/License-MIT-blue)](../../LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.12-3776AB)](../../pyproject.toml) [![Release](https://img.shields.io/badge/Release-v1.0.0-16a34a)](../../CHANGELOG.md) [![License](https://img.shields.io/badge/License-MITNC--1.0-blue)](../../LICENSE)
 
 [English](../../README.md) · [简体中文](README.md)
 
@@ -183,4 +183,4 @@ NERV 由 Yanshi Robotics 维护，**Gemini (Antigravity)**、**Codex** 与 **Dee
 
 开发入口包括[贡献说明](../../CONTRIBUTING.md)、[Runtime SDK](../../packages/nerv-runtime-sdk/README.md) 和[仓库规则](../../AGENTS.md)。欢迎通过 [GitHub Issues](https://github.com/Yanshi-Robotics/nerv/issues) 提交可复现问题和使用场景；报告中不要包含凭据、个人信息和私有录像。
 
-应用代码使用 [MIT 许可证](../../LICENSE)，机器人资产、第三方包和策略权重保留各自许可。上述架构图附有[可编辑源文件](../../assets/readme/diagrams/README.md)。
+应用代码使用 [MITNC-1.0 许可证](../../LICENSE)（详见 [NO_CLAUDE.md](../../NO_CLAUDE.md)），机器人资产、第三方包和策略权重保留各自许可。上述架构图附有[可编辑源文件](../../assets/readme/diagrams/README.md)。

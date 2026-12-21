@@ -90,7 +90,7 @@ export default function HarnessPage({
             </div>
             <p className="muted text-xs leading-relaxed">
               {t(
-                "A NERV-native multi-agent Swarm host built alongside NERV Core so heterogeneous AI models (OpenAI, DeepSeek, Anthropic, or local VLMs) can safely coordinate multiple robots in one shared physics or physical world over standard nerv mcp.",
+                "A NERV-native multi-agent Swarm host built alongside NERV Core so heterogeneous AI models (OpenAI, Gemini, DeepSeek, or local VLMs) can safely coordinate multiple robots in one shared physics or physical world over standard nerv mcp.",
               )}
             </p>
           </div>
@@ -122,7 +122,7 @@ export default function HarnessPage({
             </div>
             <p className="muted">
               {t(
-                "A NERV-native multi-agent Swarm host built alongside NERV Core so heterogeneous AI models (OpenAI, DeepSeek, Anthropic, or local VLMs) can safely coordinate multiple robots in one shared physics or physical world over standard nerv mcp.",
+                "A NERV-native multi-agent Swarm host built alongside NERV Core so heterogeneous AI models (OpenAI, Gemini, DeepSeek, or local VLMs) can safely coordinate multiple robots in one shared physics or physical world over standard nerv mcp.",
               )}
             </p>
           </div>
@@ -199,7 +199,7 @@ export default function HarnessPage({
               <span className="orch-arch-kicker">{t("Heterogeneous Robot Workers")}</span>
               <p className="text-xs text-neutral-400 leading-relaxed">
                 {t(
-                  "Mix GPT, DeepSeek, Claude, or local endpoints on different robots in one run. Built-in 35s receipt-TTL watchdog, k-turn sliding vision window, and local capabilities() argument clamping.",
+                  "Mix GPT, Gemini, DeepSeek, or local endpoints on different robots in one run. Built-in 35s receipt-TTL watchdog, k-turn sliding vision window, and local capabilities() argument clamping.",
                 )}
               </p>
             </div>
@@ -500,7 +500,7 @@ export default function HarnessPage({
             <h3>{t("5. Heterogeneous Router & Sliding Vision")}</h3>
             <p>
               {t(
-                "Mix OpenAI, DeepSeek, Anthropic, or OpenAI-compatible local models in one swarm while keeping raw PNG frames only for the newest k turns and compressing older steps into text.",
+                "Mix OpenAI, Gemini, DeepSeek, or OpenAI-compatible local models in one swarm while keeping raw PNG frames only for the newest k turns and compressing older steps into text.",
               )}
             </p>
           </div>
