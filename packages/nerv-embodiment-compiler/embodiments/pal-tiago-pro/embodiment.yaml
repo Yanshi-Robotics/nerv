@@ -1,357 +1,1488 @@
 schema_version: 2
 embodiment_id: pal-tiago-pro
 family: mobile_bimanual
-label: "PAL Robotics TIAGo Pro (0.50 m Base + 0.35 m Lift + Dual 7-DoF Arms)"
-label_zh: "PAL TIAGo Pro 轮式升降双臂机器人"
-version: "2.0.0"
+label: PAL Robotics TIAGo Pro (0.497 m 4-Wheel omni_base + 0.35 m Lift + Dual 7-DoF
+  SEA Arms)
+label_zh: PAL TIAGo Pro 全向轮式升降双臂机器人
+version: 2.0.0
 tier: tier0
-tagline: "Commercial wheeled lifting bimanual manipulator clearing 0.72 m residential doorways with +110 mm/side margin"
-tagline_zh: "0.50 m 紧凑底盘与 0.35 m 垂直升降躯干的成熟商用双臂机器人，轻松通过 0.72 m 卫生间窄门"
-description: "PAL Robotics TIAGo Pro commercial mobile bimanual robot featuring a 0.50 m wide differential-drive base, 0.35 m vertical prismatic lifting torso, dual 7-DoF torque-controlled arms, parallel grippers, articulated head RGB-D camera, wrist RGB-D cameras, and 3D LiDAR."
-description_zh: "成熟商用全屋移动操作主力机型，配备 0.50 m 差速底盘、0.35 m 升降立柱、双 7 自由度机械臂、平行夹爪、头部与腕部 RGB-D 相机及 3D 激光雷达。"
-
+tagline: Official PAL TIAGo Pro with 4-wheel holonomic omni_base (0.497 m wide, +111.5
+  mm/side in 0.72 m doorway), 0.35 m lift, and dual 7-DoF SEA arms
+tagline_zh: 官方原版 PAL TIAGo Pro，搭载 0.497 m 四轮全向底盘、0.35 m 升降立柱与双 7 自由度 SEA 机械臂
+description: Compiled directly from the official PAL Robotics humble-devel 7-repository
+  URDF xacro suite (omni_base_robot, tiago_pro_robot, pal_sea_arm, tiago_pro_head_robot,
+  pal_pro_gripper, pal_urdf_utils, realsense-ros).
+description_zh: 直接编译自 PAL Robotics 官方 humble-devel 七仓库 URDF 套件与真实官方 CAD 模型。
 conventions:
   base_frame: base_link
   axes: FLU
   quaternion_order: wxyz
-
 base:
-  module: base/pal_tiago_pro_diff_drive
-  kinematic_class: diff_drive
+  module: base/pal_omni_base_4wheel
+  kinematic_class: holonomic_omni
   root_link_name: base_link
   floating_base: true
-  start_height_m: 0.0
-  length_m: 0.54
-  width_m: 0.50
-  height_m: 0.28
-  mass_kg: 38.0
+  start_height_m: 0.0772
+  length_m: 0.7
+  width_m: 0.497
+  height_m: 0.3
+  mass_kg: 40.8577
   com_z_m: 0.14
-  wheel_radius_m: 0.0985
-  wheel_track_m: 0.404
-  wheel_width_m: 0.044
-  wheel_friction: [0.95, 0.005, 0.0005]
-  caster_positions_xy_m:
-    - [0.19, 0.16]
-    - [0.19, -0.16]
-    - [-0.19, 0.16]
-    - [-0.19, -0.16]
-  caster_radius_m: 0.032
-  caster_friction: [0.02, 0.001, 0.0005]
+  wheel_radius_m: 0.0762
+  wheel_track_m: 0.436
+  wheel_width_m: 0.06
+  wheel_friction:
+  - 0.95
+  - 0.005
+  - 0.0005
   max_linear_x_m_s: 1.0
-  max_linear_y_m_s: 0.0
+  max_linear_y_m_s: 0.8
   max_angular_z_rad_s: 1.5
-  visual_color_rgba: [0.92, 0.93, 0.95, 1.0]
-  accent_color_rgba: [0.12, 0.42, 0.68, 1.0]
   wheel_joints:
-    - name: base_left_wheel
-      joint_type: continuous
-      axis: [0.0, 1.0, 0.0]
-      pos_m: [0.0, 0.202, 0.0985]
-      limits_si: [-1000.0, 1000.0]
-      velocity_limit_si: 12.0
-      effort_limit_si: 45.0
-      damping: 0.5
-      armature: 0.02
-      frictionloss: 0.05
-      drive_mode: velocity_wheel
-      kp: 0.0
-      kd: 12.0
-      link_name: base_left_wheel_link
-      link_length_m: 0.044
-      link_radius_m: 0.0985
-      link_mass_kg: 1.6
-    - name: base_right_wheel
-      joint_type: continuous
-      axis: [0.0, 1.0, 0.0]
-      pos_m: [0.0, -0.202, 0.0985]
-      limits_si: [-1000.0, 1000.0]
-      velocity_limit_si: 12.0
-      effort_limit_si: 45.0
-      damping: 0.5
-      armature: 0.02
-      frictionloss: 0.05
-      drive_mode: velocity_wheel
-      kp: 0.0
-      kd: 12.0
-      link_name: base_right_wheel_link
-      link_length_m: 0.044
-      link_radius_m: 0.0985
-      link_mass_kg: 1.6
-
+  - name: wheel_front_left_joint
+    joint_type: continuous
+    axis:
+    - 0.0
+    - 0.0
+    - 1.0
+    pos_m:
+    - 0.244
+    - 0.223175
+    - 0.0
+    limits_si:
+    - -1000.0
+    - 1000.0
+    velocity_limit_si: 20.0
+    effort_limit_si: 40.0
+    default_pos_si: 0.0
+    damping: 1.0
+    armature: 0.01
+    frictionloss: 2.0
+    drive_mode: velocity_wheel
+    kp: 0.0
+    kd: 12.0
+    link_name: wheel_front_left_link
+    link_length_m: 0.15
+    link_radius_m: 0.035
+    link_mass_kg: 0.70767
+    link_dir:
+    - 0.0
+    - 0.0
+    - -1.0
+  - name: wheel_front_right_joint
+    joint_type: continuous
+    axis:
+    - 0.0
+    - 0.0
+    - 1.0
+    pos_m:
+    - 0.244
+    - -0.223175
+    - 0.0
+    limits_si:
+    - -1000.0
+    - 1000.0
+    velocity_limit_si: 20.0
+    effort_limit_si: 40.0
+    default_pos_si: 0.0
+    damping: 1.0
+    armature: 0.01
+    frictionloss: 2.0
+    drive_mode: velocity_wheel
+    kp: 0.0
+    kd: 12.0
+    link_name: wheel_front_right_link
+    link_length_m: 0.15
+    link_radius_m: 0.035
+    link_mass_kg: 0.70767
+    link_dir:
+    - 0.0
+    - 0.0
+    - -1.0
+  - name: wheel_rear_left_joint
+    joint_type: continuous
+    axis:
+    - 0.0
+    - 0.0
+    - 1.0
+    pos_m:
+    - -0.244
+    - 0.223175
+    - 0.0
+    limits_si:
+    - -1000.0
+    - 1000.0
+    velocity_limit_si: 20.0
+    effort_limit_si: 40.0
+    default_pos_si: 0.0
+    damping: 1.0
+    armature: 0.01
+    frictionloss: 2.0
+    drive_mode: velocity_wheel
+    kp: 0.0
+    kd: 12.0
+    link_name: wheel_rear_left_link
+    link_length_m: 0.15
+    link_radius_m: 0.035
+    link_mass_kg: 0.70767
+    link_dir:
+    - 0.0
+    - 0.0
+    - -1.0
+  - name: wheel_rear_right_joint
+    joint_type: continuous
+    axis:
+    - 0.0
+    - 0.0
+    - 1.0
+    pos_m:
+    - -0.244
+    - -0.223175
+    - 0.0
+    limits_si:
+    - -1000.0
+    - 1000.0
+    velocity_limit_si: 20.0
+    effort_limit_si: 40.0
+    default_pos_si: 0.0
+    damping: 1.0
+    armature: 0.01
+    frictionloss: 2.0
+    drive_mode: velocity_wheel
+    kp: 0.0
+    kd: 12.0
+    link_name: wheel_rear_right_link
+    link_length_m: 0.15
+    link_radius_m: 0.035
+    link_mass_kg: 0.70767
+    link_dir:
+    - 0.0
+    - 0.0
+    - -1.0
 torso:
   module: torso/pal_tiago_pro_lift_350mm
   kind: prismatic_lift
-  mount_pos_m: [-0.04, 0.0, 0.34]
-  dimensions_lwh_m: [0.24, 0.28, 0.44]
-  mass_kg: 12.5
-  max_payload_kg: 38.0
+  mount_pos_m:
+  - 0.0
+  - 0.0
+  - 0.3
+  dimensions_lwh_m:
+  - 0.24
+  - 0.28
+  - 0.5
+  mass_kg: 3.4381
+  max_payload_kg: 45.0
   lift_stroke_m: 0.35
-  arm_mount_left_pos_m: [0.04, 0.19, 0.36]
-  arm_mount_right_pos_m: [0.04, -0.19, 0.36]
-  head_mount_pos_m: [0.02, 0.0, 0.46]
-  visual_color_rgba: [0.89, 0.91, 0.93, 1.0]
+  arm_mount_left_pos_m:
+  - 0.08976
+  - 0.15918
+  - -0.092008
+  arm_mount_right_pos_m:
+  - 0.08976
+  - -0.15918
+  - -0.092008
+  head_mount_pos_m:
+  - 0.0
+  - 0.0
+  - 0.36
   joints:
-    - name: torso_lift_z
-      joint_type: slide
-      axis: [0.0, 0.0, 1.0]
-      pos_m: [-0.04, 0.0, 0.34]
-      limits_si: [0.0, 0.35]
-      velocity_limit_si: 0.15
-      effort_limit_si: 600.0
-      default_pos_si: 0.15
-      damping: 40.0
-      armature: 0.25
-      frictionloss: 480.0
-      drive_mode: position_actuator
-      kp: 2400.0
-      kd: 120.0
-      link_name: torso_lift_link
-      link_length_m: 0.44
-      link_radius_m: 0.12
-      link_mass_kg: 12.5
-
+  - name: torso_lift_joint
+    joint_type: slide
+    axis:
+    - 0.0
+    - 0.0
+    - 1.0
+    pos_m:
+    - -0.0245
+    - 0.0
+    - 0.7695
+    limits_si:
+    - 0.0
+    - 0.35
+    velocity_limit_si: 0.15
+    effort_limit_si: 1000.0
+    default_pos_si: 0.15
+    damping: 40.0
+    armature: 0.25
+    frictionloss: 480.0
+    drive_mode: position_actuator
+    kp: 2600.0
+    kd: 140.0
+    link_name: torso_lift_link
+    link_length_m: 0.15
+    link_radius_m: 0.035
+    link_mass_kg: 3.43808
+    link_dir:
+    - 0.0
+    - 0.0
+    - -1.0
 arms:
   left:
-    module: arm/pal_7dof_left
+    module: arm/pal_sea_arm_left
     side: left
-    prefix: left_
+    prefix: arm_left_
     mount_flange: torso:arm_left
     rated_payload_kg: 3.0
     ee_site_name: left_gripperframe
-    ee_site_offset_m: [0.0, 0.0, -0.10]
+    ee_site_offset_m:
+    - 0.0
+    - 0.0
+    - 0.24
     joints:
-      - {name: left_arm_1, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.04, 0.19, 0.36], limits_si: [-2.6, 2.6], velocity_limit_si: 2.2, effort_limit_si: 45.0, default_pos_si: 0.2, damping: 2.0, armature: 0.02, frictionloss: 0.2, drive_mode: position_actuator, kp: 180.0, kd: 14.0, link_name: left_arm_1_link, link_length_m: 0.08, link_radius_m: 0.042, link_mass_kg: 1.4, link_dir: [0, 0, -1], color_rgba: [0.88, 0.90, 0.92, 1.0]}
-      - {name: left_arm_2, joint_type: hinge, axis: [1, 0, 0], pos_m: [0.0, 0.0, -0.08], limits_si: [-0.35, 2.2], velocity_limit_si: 2.2, effort_limit_si: 45.0, default_pos_si: 0.15, damping: 2.0, armature: 0.02, frictionloss: 0.2, drive_mode: position_actuator, kp: 180.0, kd: 14.0, link_name: left_arm_2_link, link_length_m: 0.16, link_radius_m: 0.038, link_mass_kg: 1.5, link_dir: [0, 0, -1], color_rgba: [0.88, 0.90, 0.92, 1.0]}
-      - {name: left_arm_3, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.0, 0.0, -0.16], limits_si: [-2.8, 2.8], velocity_limit_si: 2.5, effort_limit_si: 30.0, default_pos_si: 0.0, damping: 1.5, armature: 0.015, frictionloss: 0.15, drive_mode: position_actuator, kp: 140.0, kd: 10.0, link_name: left_arm_3_link, link_length_m: 0.16, link_radius_m: 0.035, link_mass_kg: 1.2, link_dir: [0, 0, -1], color_rgba: [0.22, 0.26, 0.31, 1.0]}
-      - {name: left_arm_4, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.16], limits_si: [-2.35, 0.35], velocity_limit_si: 2.5, effort_limit_si: 30.0, default_pos_si: -0.95, damping: 1.5, armature: 0.015, frictionloss: 0.15, drive_mode: position_actuator, kp: 140.0, kd: 10.0, link_name: left_arm_4_link, link_length_m: 0.16, link_radius_m: 0.033, link_mass_kg: 1.1, link_dir: [0, 0, -1], color_rgba: [0.88, 0.90, 0.92, 1.0]}
-      - {name: left_arm_5, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.0, 0.0, -0.16], limits_si: [-2.8, 2.8], velocity_limit_si: 3.0, effort_limit_si: 18.0, default_pos_si: 0.0, damping: 1.0, armature: 0.01, frictionloss: 0.1, drive_mode: position_actuator, kp: 100.0, kd: 8.0, link_name: left_arm_5_link, link_length_m: 0.14, link_radius_m: 0.030, link_mass_kg: 0.85, link_dir: [0, 0, -1], color_rgba: [0.88, 0.90, 0.92, 1.0]}
-      - {name: left_arm_6, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.14], limits_si: [-1.75, 1.75], velocity_limit_si: 3.0, effort_limit_si: 15.0, default_pos_si: 0.0, damping: 0.8, armature: 0.01, frictionloss: 0.1, drive_mode: position_actuator, kp: 90.0, kd: 6.0, link_name: left_arm_6_link, link_length_m: 0.08, link_radius_m: 0.028, link_mass_kg: 0.65, link_dir: [0, 0, -1], color_rgba: [0.22, 0.26, 0.31, 1.0]}
-      - {name: left_arm_7, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.0, 0.0, -0.08], limits_si: [-2.8, 2.8], velocity_limit_si: 3.5, effort_limit_si: 12.0, default_pos_si: 0.0, damping: 0.6, armature: 0.008, frictionloss: 0.08, drive_mode: position_actuator, kp: 80.0, kd: 5.0, link_name: left_arm_7_link, link_length_m: 0.06, link_radius_m: 0.026, link_mass_kg: 0.45, link_dir: [0, 0, -1], color_rgba: [0.22, 0.26, 0.31, 1.0]}
+    - name: arm_left_1_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.08976
+      - 0.15918
+      - -0.092008
+      limits_si:
+      - -0.523599
+      - 4.712389
+      velocity_limit_si: 1.95
+      effort_limit_si: 43.0
+      default_pos_si: 0.35
+      damping: 1.0
+      armature: 0.01
+      frictionloss: 1.0
+      drive_mode: position_actuator
+      kp: 180.0
+      kd: 14.0
+      link_name: arm_left_1_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 1.1325
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: arm_left_2_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.03711
+      - 0.02
+      - 0.18
+      limits_si:
+      - -2.443461
+      - 1.134464
+      velocity_limit_si: 1.95
+      effort_limit_si: 43.0
+      default_pos_si: -0.35
+      damping: 1.0
+      armature: 0.01
+      frictionloss: 1.0
+      drive_mode: position_actuator
+      kp: 180.0
+      kd: 14.0
+      link_name: arm_left_2_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.9976
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: arm_left_3_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.02
+      - -0.17011
+      - -0.03711
+      limits_si:
+      - -2.617994
+      - 2.617994
+      velocity_limit_si: 3.95
+      effort_limit_si: 26.0
+      default_pos_si: 0.0
+      damping: 1.0
+      armature: 0.01
+      frictionloss: 1.0
+      drive_mode: position_actuator
+      kp: 130.0
+      kd: 10.0
+      link_name: arm_left_3_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 1.0865
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: arm_left_4_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.02
+      - -0.03711
+      - 0.15989
+      limits_si:
+      - -2.443461
+      - 1.134464
+      velocity_limit_si: 3.95
+      effort_limit_si: 26.0
+      default_pos_si: -1.2
+      damping: 1.0
+      armature: 0.01
+      frictionloss: 1.0
+      drive_mode: position_actuator
+      kp: 130.0
+      kd: 10.0
+      link_name: arm_left_4_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.9976
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: arm_left_5_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - -0.02
+      - 0.17011
+      - -0.03711
+      limits_si:
+      - -3.665191
+      - 1.570796
+      velocity_limit_si: 3.95
+      effort_limit_si: 26.0
+      default_pos_si: 0.0
+      damping: 1.0
+      armature: 0.01
+      frictionloss: 1.0
+      drive_mode: position_actuator
+      kp: 80.0
+      kd: 6.0
+      link_name: arm_left_5_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.34802
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: arm_left_6_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - -1.0
+      pos_m:
+      - 0.0
+      - -0.0422
+      - 0.1654
+      limits_si:
+      - -1.884956
+      - 3.001966
+      velocity_limit_si: 3.95
+      effort_limit_si: 26.0
+      default_pos_si: 0.0
+      damping: 1.0
+      armature: 0.01
+      frictionloss: 1.0
+      drive_mode: position_actuator
+      kp: 80.0
+      kd: 6.0
+      link_name: arm_left_6_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 1.378
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: arm_left_7_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.07
+      - -0.0534
+      - -0.0422
+      limits_si:
+      - -2.443461
+      - 2.443461
+      velocity_limit_si: 3.95
+      effort_limit_si: 26.0
+      default_pos_si: 0.0
+      damping: 1.0
+      armature: 0.01
+      frictionloss: 1.0
+      drive_mode: position_actuator
+      kp: 80.0
+      kd: 6.0
+      link_name: arm_left_7_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.77212
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
   right:
-    module: arm/pal_7dof_right
+    module: arm/pal_sea_arm_right
     side: right
-    prefix: right_
+    prefix: arm_right_
     mount_flange: torso:arm_right
     rated_payload_kg: 3.0
     ee_site_name: right_gripperframe
-    ee_site_offset_m: [0.0, 0.0, -0.10]
+    ee_site_offset_m:
+    - 0.0
+    - 0.0
+    - 0.24
     joints:
-      - {name: right_arm_1, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.04, -0.19, 0.36], limits_si: [-2.6, 2.6], velocity_limit_si: 2.2, effort_limit_si: 45.0, default_pos_si: 0.2, damping: 2.0, armature: 0.02, frictionloss: 0.2, drive_mode: position_actuator, kp: 180.0, kd: 14.0, link_name: right_arm_1_link, link_length_m: 0.08, link_radius_m: 0.042, link_mass_kg: 1.4, link_dir: [0, 0, -1], color_rgba: [0.88, 0.90, 0.92, 1.0]}
-      - {name: right_arm_2, joint_type: hinge, axis: [1, 0, 0], pos_m: [0.0, 0.0, -0.08], limits_si: [-2.2, 0.35], velocity_limit_si: 2.2, effort_limit_si: 45.0, default_pos_si: -0.15, damping: 2.0, armature: 0.02, frictionloss: 0.2, drive_mode: position_actuator, kp: 180.0, kd: 14.0, link_name: right_arm_2_link, link_length_m: 0.16, link_radius_m: 0.038, link_mass_kg: 1.5, link_dir: [0, 0, -1], color_rgba: [0.88, 0.90, 0.92, 1.0]}
-      - {name: right_arm_3, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.0, 0.0, -0.16], limits_si: [-2.8, 2.8], velocity_limit_si: 2.5, effort_limit_si: 30.0, default_pos_si: 0.0, damping: 1.5, armature: 0.015, frictionloss: 0.15, drive_mode: position_actuator, kp: 140.0, kd: 10.0, link_name: right_arm_3_link, link_length_m: 0.16, link_radius_m: 0.035, link_mass_kg: 1.2, link_dir: [0, 0, -1], color_rgba: [0.22, 0.26, 0.31, 1.0]}
-      - {name: right_arm_4, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.16], limits_si: [-2.35, 0.35], velocity_limit_si: 2.5, effort_limit_si: 30.0, default_pos_si: -0.95, damping: 1.5, armature: 0.015, frictionloss: 0.15, drive_mode: position_actuator, kp: 140.0, kd: 10.0, link_name: right_arm_4_link, link_length_m: 0.16, link_radius_m: 0.033, link_mass_kg: 1.1, link_dir: [0, 0, -1], color_rgba: [0.88, 0.90, 0.92, 1.0]}
-      - {name: right_arm_5, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.0, 0.0, -0.16], limits_si: [-2.8, 2.8], velocity_limit_si: 3.0, effort_limit_si: 18.0, default_pos_si: 0.0, damping: 1.0, armature: 0.01, frictionloss: 0.1, drive_mode: position_actuator, kp: 100.0, kd: 8.0, link_name: right_arm_5_link, link_length_m: 0.14, link_radius_m: 0.030, link_mass_kg: 0.85, link_dir: [0, 0, -1], color_rgba: [0.88, 0.90, 0.92, 1.0]}
-      - {name: right_arm_6, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.14], limits_si: [-1.75, 1.75], velocity_limit_si: 3.0, effort_limit_si: 15.0, default_pos_si: 0.0, damping: 0.8, armature: 0.01, frictionloss: 0.1, drive_mode: position_actuator, kp: 90.0, kd: 6.0, link_name: right_arm_6_link, link_length_m: 0.08, link_radius_m: 0.028, link_mass_kg: 0.65, link_dir: [0, 0, -1], color_rgba: [0.22, 0.26, 0.31, 1.0]}
-      - {name: right_arm_7, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.0, 0.0, -0.08], limits_si: [-2.8, 2.8], velocity_limit_si: 3.5, effort_limit_si: 12.0, default_pos_si: 0.0, damping: 0.6, armature: 0.008, frictionloss: 0.08, drive_mode: position_actuator, kp: 80.0, kd: 5.0, link_name: right_arm_7_link, link_length_m: 0.06, link_radius_m: 0.026, link_mass_kg: 0.45, link_dir: [0, 0, -1], color_rgba: [0.22, 0.26, 0.31, 1.0]}
-
+    - name: arm_right_1_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.08976
+      - -0.15918
+      - -0.092008
+      limits_si:
+      - -4.712389
+      - 0.523599
+      velocity_limit_si: 1.95
+      effort_limit_si: 43.0
+      default_pos_si: -0.35
+      damping: 1.0
+      armature: 0.01
+      frictionloss: 1.0
+      drive_mode: position_actuator
+      kp: 180.0
+      kd: 14.0
+      link_name: arm_right_1_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 1.1325
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: arm_right_2_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.03711
+      - 0.02
+      - 0.18
+      limits_si:
+      - -2.443461
+      - 1.134464
+      velocity_limit_si: 1.95
+      effort_limit_si: 43.0
+      default_pos_si: -0.35
+      damping: 1.0
+      armature: 0.01
+      frictionloss: 1.0
+      drive_mode: position_actuator
+      kp: 180.0
+      kd: 14.0
+      link_name: arm_right_2_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.9976
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: arm_right_3_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.02
+      - -0.17011
+      - -0.03711
+      limits_si:
+      - -2.617994
+      - 2.617994
+      velocity_limit_si: 3.95
+      effort_limit_si: 26.0
+      default_pos_si: 0.0
+      damping: 1.0
+      armature: 0.01
+      frictionloss: 1.0
+      drive_mode: position_actuator
+      kp: 130.0
+      kd: 10.0
+      link_name: arm_right_3_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 1.0865
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: arm_right_4_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.02
+      - -0.03711
+      - 0.15989
+      limits_si:
+      - -2.443461
+      - 1.134464
+      velocity_limit_si: 3.95
+      effort_limit_si: 26.0
+      default_pos_si: -1.2
+      damping: 1.0
+      armature: 0.01
+      frictionloss: 1.0
+      drive_mode: position_actuator
+      kp: 130.0
+      kd: 10.0
+      link_name: arm_right_4_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.9976
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: arm_right_5_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - -0.02
+      - 0.17011
+      - -0.03711
+      limits_si:
+      - -1.570796
+      - 3.665191
+      velocity_limit_si: 3.95
+      effort_limit_si: 26.0
+      default_pos_si: 0.0
+      damping: 1.0
+      armature: 0.01
+      frictionloss: 1.0
+      drive_mode: position_actuator
+      kp: 80.0
+      kd: 6.0
+      link_name: arm_right_5_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.34802
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: arm_right_6_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - -1.0
+      pos_m:
+      - 0.0
+      - -0.0422
+      - 0.1654
+      limits_si:
+      - -1.884956
+      - 3.001966
+      velocity_limit_si: 3.95
+      effort_limit_si: 26.0
+      default_pos_si: 0.0
+      damping: 1.0
+      armature: 0.01
+      frictionloss: 1.0
+      drive_mode: position_actuator
+      kp: 80.0
+      kd: 6.0
+      link_name: arm_right_6_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 1.378
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: arm_right_7_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.07
+      - -0.0534
+      - -0.0422
+      limits_si:
+      - -2.443461
+      - 2.443461
+      velocity_limit_si: 3.95
+      effort_limit_si: 26.0
+      default_pos_si: 0.0
+      damping: 1.0
+      armature: 0.01
+      frictionloss: 1.0
+      drive_mode: position_actuator
+      kp: 80.0
+      kd: 6.0
+      link_name: arm_right_7_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.77212
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
 end_effectors:
   left:
-    module: gripper/pal_parallel_gripper
+    module: gripper/pal_pro_gripper_left
     side: left
     kind: parallel_gripper
-    prefix: left_
+    prefix: gripper_left_
     mount_flange: arms.left:tool_flange
     closed_q_rad: 0.0
-    open_q_rad: 0.044
-    max_opening_m: 0.088
+    open_q_rad: 0.07
+    max_opening_m: 0.09
     finger_length_m: 0.085
-    grip_friction: [1.15, 0.008, 0.0005]
+    grip_friction:
+    - 1.15
+    - 0.008
+    - 0.0005
     condim: 6
     joints:
-      - {name: left_gripper_finger, joint_type: slide, axis: [0, 1, 0], pos_m: [0.0, 0.02, -0.06], limits_si: [0.0, 0.044], velocity_limit_si: 0.25, effort_limit_si: 60.0, default_pos_si: 0.02, damping: 2.0, armature: 0.005, frictionloss: 0.1, drive_mode: position_actuator, kp: 200.0, kd: 10.0, link_name: left_gripper_finger_link, link_length_m: 0.085, link_radius_m: 0.011, link_mass_kg: 0.18, link_dir: [0, 0, -1]}
+    - name: gripper_left_finger_joint
+      joint_type: slide
+      axis:
+      - 0.0
+      - 1.0
+      - 0.0
+      pos_m:
+      - 0.0
+      - -0.011
+      - 0.10145
+      limits_si:
+      - 0.0
+      - 0.07
+      velocity_limit_si: 2.0
+      effort_limit_si: 40.0
+      default_pos_si: 0.025
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.1
+      drive_mode: position_actuator
+      kp: 240.0
+      kd: 12.0
+      link_name: gripper_left_screw_left_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.02
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
   right:
-    module: gripper/pal_parallel_gripper
+    module: gripper/pal_pro_gripper_right
     side: right
     kind: parallel_gripper
-    prefix: right_
+    prefix: gripper_right_
     mount_flange: arms.right:tool_flange
     closed_q_rad: 0.0
-    open_q_rad: 0.044
-    max_opening_m: 0.088
+    open_q_rad: 0.07
+    max_opening_m: 0.09
     finger_length_m: 0.085
-    grip_friction: [1.15, 0.008, 0.0005]
+    grip_friction:
+    - 1.15
+    - 0.008
+    - 0.0005
     condim: 6
     joints:
-      - {name: right_gripper_finger, joint_type: slide, axis: [0, -1, 0], pos_m: [0.0, -0.02, -0.06], limits_si: [0.0, 0.044], velocity_limit_si: 0.25, effort_limit_si: 60.0, default_pos_si: 0.02, damping: 2.0, armature: 0.005, frictionloss: 0.1, drive_mode: position_actuator, kp: 200.0, kd: 10.0, link_name: right_gripper_finger_link, link_length_m: 0.085, link_radius_m: 0.011, link_mass_kg: 0.18, link_dir: [0, 0, -1]}
-
+    - name: gripper_right_finger_joint
+      joint_type: slide
+      axis:
+      - 0.0
+      - 1.0
+      - 0.0
+      pos_m:
+      - 0.0
+      - -0.011
+      - 0.10145
+      limits_si:
+      - 0.0
+      - 0.07
+      velocity_limit_si: 2.0
+      effort_limit_si: 40.0
+      default_pos_si: 0.025
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.1
+      drive_mode: position_actuator
+      kp: 240.0
+      kd: 12.0
+      link_name: gripper_right_screw_left_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.02
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
 head_sensor_slot:
   module: head/pal_tiago_pro_rgbd_head
   mount_flange: torso:head_mount
-  dimensions_lwh_m: [0.18, 0.22, 0.15]
-  mass_kg: 1.6
-  eye_height_z_m: 1.25
+  dimensions_lwh_m:
+  - 0.18
+  - 0.22
+  - 0.16
+  mass_kg: 1.3935
+  eye_height_z_m: 1.32
   joints:
-    - {name: head_pan, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.02, 0.0, 0.46], limits_si: [-1.3, 1.3], velocity_limit_si: 2.0, effort_limit_si: 8.0, default_pos_si: 0.0, damping: 0.5, armature: 0.005, frictionloss: 0.05, drive_mode: position_actuator, kp: 45.0, kd: 4.0, link_name: head_pan_link, link_length_m: 0.08, link_radius_m: 0.04, link_mass_kg: 0.4}
-    - {name: head_tilt, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, 0.08], limits_si: [-0.9, 0.7], velocity_limit_si: 2.0, effort_limit_si: 8.0, default_pos_si: 0.25, damping: 0.5, armature: 0.005, frictionloss: 0.05, drive_mode: position_actuator, kp: 45.0, kd: 4.0, link_name: head_tilt_link, link_length_m: 0.14, link_radius_m: 0.07, link_mass_kg: 1.2}
+  - name: head_1_joint
+    joint_type: hinge
+    axis:
+    - 0.0
+    - 0.0
+    - 1.0
+    pos_m:
+    - 0.0
+    - 0.0
+    - 0.04
+    limits_si:
+    - -1.309
+    - 1.309
+    velocity_limit_si: 3.0
+    effort_limit_si: 5.197
+    default_pos_si: 0.0
+    damping: 0.5
+    armature: 0.01
+    frictionloss: 1.0
+    drive_mode: position_actuator
+    kp: 45.0
+    kd: 4.0
+    link_name: head_1_link
+    link_length_m: 0.15
+    link_radius_m: 0.035
+    link_mass_kg: 0.15566
+    link_dir:
+    - 0.0
+    - 0.0
+    - -1.0
+  - name: head_2_joint
+    joint_type: hinge
+    axis:
+    - 0.0
+    - 0.0
+    - -1.0
+    pos_m:
+    - 0.0425
+    - 0.0
+    - 0.10585
+    limits_si:
+    - -1.0472
+    - 0.34907
+    velocity_limit_si: 3.0
+    effort_limit_si: 2.77
+    default_pos_si: -0.25
+    damping: 0.5
+    armature: 0.01
+    frictionloss: 1.0
+    drive_mode: position_actuator
+    kp: 45.0
+    kd: 4.0
+    link_name: head_2_link
+    link_length_m: 0.15
+    link_radius_m: 0.035
+    link_mass_kg: 1.39353
+    link_dir:
+    - 0.0
+    - 0.0
+    - -1.0
   lidar_3d:
     sensor_id: lidar:points_3d
     module: sensor/lidar_3d_mid360
     parent_link: base_link
-    pos_m: [0.22, 0.0, 0.30]
-    range_m: [0.10, 40.0]
+    pos_m:
+    - 0.24
+    - 0.0
+    - 0.26
+    range_m:
+    - 0.1
+    - 40.0
     scan_hz: 10.0
     channels: 32
   imu:
     sensor_id: imu:base
     parent_link: base_link
-    pos_m: [0.0, 0.0, 0.14]
+    pos_m:
+    - 0.0
+    - 0.0
+    - 0.14
     rate_hz: 200.0
-
 cameras:
-  - sensor_id: "camera:head"
-    stream_key: head_rgbd
-    mjcf_camera: head_rgbd
-    parent_link: head_tilt_link
-    is_articulated_mount: true
-    optical_frame: opencv_rdf
-    native_sim_optical_frame: opengl_rub
-    resolution_px: [640, 480]
-    fps: 30
-    fovy_deg: 60.0
-    pos_m: [0.10, 0.0, 0.08]
-    quat_wxyz: [0.5, 0.5, -0.5, -0.5]
-    has_hardware_depth: true
-    depth_range_m: [0.25, 6.0]
-  - sensor_id: "camera:wrist_left"
-    stream_key: left_wrist_rgbd
-    mjcf_camera: left_wrist_rgbd
-    parent_link: left_arm_7_link
-    is_articulated_mount: true
-    optical_frame: opencv_rdf
-    native_sim_optical_frame: opengl_rub
-    resolution_px: [640, 480]
-    fps: 30
-    fovy_deg: 65.0
-    pos_m: [0.04, 0.0, -0.02]
-    quat_wxyz: [1.0, 0.0, 0.0, 0.0]
-    has_hardware_depth: true
-    depth_range_m: [0.10, 3.0]
-  - sensor_id: "camera:wrist_right"
-    stream_key: right_wrist_rgbd
-    mjcf_camera: right_wrist_rgbd
-    parent_link: right_arm_7_link
-    is_articulated_mount: true
-    optical_frame: opencv_rdf
-    native_sim_optical_frame: opengl_rub
-    resolution_px: [640, 480]
-    fps: 30
-    fovy_deg: 65.0
-    pos_m: [0.04, 0.0, -0.02]
-    quat_wxyz: [1.0, 0.0, 0.0, 0.0]
-    has_hardware_depth: true
-    depth_range_m: [0.10, 3.0]
-
+- sensor_id: camera:head
+  stream_key: head_rgbd
+  mjcf_camera: head_rgbd
+  parent_link: head_2_link
+  is_articulated_mount: true
+  optical_frame: opencv_rdf
+  native_sim_optical_frame: opengl_rub
+  resolution_px:
+  - 640
+  - 480
+  fps: 30
+  fovy_deg: 60.0
+  pos_m:
+  - 0.1
+  - 0.0
+  - 0.08
+  quat_wxyz:
+  - 0.5
+  - 0.5
+  - -0.5
+  - -0.5
+  has_hardware_depth: true
+  depth_range_m:
+  - 0.25
+  - 6.0
+- sensor_id: camera:wrist_left
+  stream_key: left_wrist_rgbd
+  mjcf_camera: left_wrist_rgbd
+  parent_link: arm_left_7_link
+  is_articulated_mount: true
+  optical_frame: opencv_rdf
+  native_sim_optical_frame: opengl_rub
+  resolution_px:
+  - 640
+  - 480
+  fps: 30
+  fovy_deg: 65.0
+  pos_m:
+  - 0.04
+  - 0.0
+  - 0.05
+  quat_wxyz:
+  - 0.0
+  - 1.0
+  - 0.0
+  - 0.0
+  has_hardware_depth: true
+  depth_range_m:
+  - 0.1
+  - 3.0
+- sensor_id: camera:wrist_right
+  stream_key: right_wrist_rgbd
+  mjcf_camera: right_wrist_rgbd
+  parent_link: arm_right_7_link
+  is_articulated_mount: true
+  optical_frame: opencv_rdf
+  native_sim_optical_frame: opengl_rub
+  resolution_px:
+  - 640
+  - 480
+  fps: 30
+  fovy_deg: 65.0
+  pos_m:
+  - 0.04
+  - 0.0
+  - 0.05
+  quat_wxyz:
+  - 0.0
+  - 1.0
+  - 0.0
+  - 0.0
+  has_hardware_depth: true
+  depth_range_m:
+  - 0.1
+  - 3.0
 dof_partitions:
   schema_version: 2
   embodiment_id: pal-tiago-pro
-  kinematic_class: diff_drive
+  kinematic_class: holonomic_omni
   always_on_groups: []
   coupled_pairs:
-    - [left_arm, left_gripper, ee_tool_mount]
-    - [right_arm, right_gripper, ee_tool_mount]
+  - - left_arm
+    - left_gripper
+    - ee_tool_mount
+  - - right_arm
+    - right_gripper
+    - ee_tool_mount
   groups:
     base:
-      joints: [base_left_wheel, base_right_wheel]
-      control_modes: [base_twist_2d, joint_vel]
+      joints:
+      - wheel_front_left_joint
+      - wheel_front_right_joint
+      - wheel_rear_left_joint
+      - wheel_rear_right_joint
+      control_modes:
+      - base_twist_2d
+      - joint_vel
       always_on: false
-      non_holonomic: true
+      non_holonomic: false
     torso:
-      joints: [torso_lift_z]
-      control_modes: [torso_z, joint_pos]
+      joints:
+      - torso_lift_joint
+      control_modes:
+      - torso_z
+      - joint_pos
       always_on: false
     left_arm:
-      joints: [left_arm_1, left_arm_2, left_arm_3, left_arm_4, left_arm_5, left_arm_6, left_arm_7]
-      control_modes: [joint_pos, ee_pose_se3, ee_delta_se3]
+      joints:
+      - arm_left_1_joint
+      - arm_left_2_joint
+      - arm_left_3_joint
+      - arm_left_4_joint
+      - arm_left_5_joint
+      - arm_left_6_joint
+      - arm_left_7_joint
+      control_modes:
+      - joint_pos
+      - ee_pose_se3
+      - ee_delta_se3
       ee_site: left_gripperframe
     left_gripper:
-      joints: [left_gripper_finger]
-      control_modes: [gripper_norm, joint_pos]
+      joints:
+      - gripper_left_finger_joint
+      control_modes:
+      - gripper_norm
+      - joint_pos
       ee_site: left_gripperframe
       closed_q_rad: 0.0
-      open_q_rad: 0.044
+      open_q_rad: 0.07
     right_arm:
-      joints: [right_arm_1, right_arm_2, right_arm_3, right_arm_4, right_arm_5, right_arm_6, right_arm_7]
-      control_modes: [joint_pos, ee_pose_se3, ee_delta_se3]
+      joints:
+      - arm_right_1_joint
+      - arm_right_2_joint
+      - arm_right_3_joint
+      - arm_right_4_joint
+      - arm_right_5_joint
+      - arm_right_6_joint
+      - arm_right_7_joint
+      control_modes:
+      - joint_pos
+      - ee_pose_se3
+      - ee_delta_se3
       ee_site: right_gripperframe
     right_gripper:
-      joints: [right_gripper_finger]
-      control_modes: [gripper_norm, joint_pos]
+      joints:
+      - gripper_right_finger_joint
+      control_modes:
+      - gripper_norm
+      - joint_pos
       ee_site: right_gripperframe
       closed_q_rad: 0.0
-      open_q_rad: 0.044
+      open_q_rad: 0.07
     head:
-      joints: [head_pan, head_tilt]
-      control_modes: [joint_pos]
-
+      joints:
+      - head_1_joint
+      - head_2_joint
+      control_modes:
+      - joint_pos
 kinematics:
-  standing_height_m: 1.45
-  arm_reach_nominal_m: 0.86
+  standing_height_m: 1.48
+  arm_reach_nominal_m: 0.88
   workspace_samples: 512
   supports_wbc_squat: false
   squat_z_drop_m: 0.0
   default_posture_rad:
-    torso_lift_z: 0.15
-    left_arm_1: 0.25
-    left_arm_2: 0.08
-    left_arm_4: -1.10
-    right_arm_1: 0.25
-    right_arm_2: -0.08
-    right_arm_4: -1.10
-    head_tilt: 0.25
+    torso_lift_joint: 0.15
+    head_1_joint: 0.0
+    head_2_joint: -0.25
+    arm_left_1_joint: 0.35
+    arm_left_2_joint: -0.35
+    arm_left_3_joint: 0.0
+    arm_left_4_joint: -1.2
+    arm_left_5_joint: 0.0
+    arm_left_6_joint: 0.0
+    arm_left_7_joint: 0.0
+    gripper_left_finger_joint: 0.025
+    arm_right_1_joint: -0.35
+    arm_right_2_joint: -0.35
+    arm_right_3_joint: 0.0
+    arm_right_4_joint: -1.2
+    arm_right_5_joint: 0.0
+    arm_right_6_joint: 0.0
+    arm_right_7_joint: 0.0
+    gripper_right_finger_joint: 0.025
   stow_posture_rad:
-    torso_lift_z: 0.22
-    left_arm_1: -0.45
-    left_arm_2: 0.02
-    left_arm_3: 0.0
-    left_arm_4: -1.65
-    left_arm_5: 0.0
-    left_arm_6: 0.0
-    left_arm_7: 0.0
-    left_gripper_finger: 0.0
-    right_arm_1: -0.45
-    right_arm_2: -0.02
-    right_arm_3: 0.0
-    right_arm_4: -1.65
-    right_arm_5: 0.0
-    right_arm_6: 0.0
-    right_arm_7: 0.0
-    right_gripper_finger: 0.0
-    head_pan: 0.0
-    head_tilt: 0.20
-
+    torso_lift_joint: 0.25
+    head_1_joint: 0.0
+    head_2_joint: -0.15
+    arm_left_1_joint: 4.535
+    arm_left_2_joint: -0.576
+    arm_left_3_joint: 2.146
+    arm_left_4_joint: 0.396
+    arm_left_5_joint: -3.358
+    arm_left_6_joint: 0.212
+    arm_left_7_joint: 0.969
+    gripper_left_finger_joint: 0.0
+    arm_right_1_joint: -4.535
+    arm_right_2_joint: -0.576
+    arm_right_3_joint: -2.146
+    arm_right_4_joint: 0.396
+    arm_right_5_joint: 3.358
+    arm_right_6_joint: 0.212
+    arm_right_7_joint: -0.969
+    gripper_right_finger_joint: 0.0
 clearance_envelope:
-  nominal_lwh_m: [0.54, 0.50, 1.45]
-  swept_width_m: 0.50
-  stowed_arm_max_width_m: 0.50
-  inscribed_radius_m: 0.25
-  circumscribed_radius_m: 0.368
-  min_doorway_straight_m: 0.58
-  estimated_total_mass_kg: 70.0
-
+  nominal_lwh_m:
+  - 0.7
+  - 0.497
+  - 1.48
+  swept_width_m: 0.497
+  stowed_arm_max_width_m: 0.56
+  inscribed_radius_m: 0.2485
+  circumscribed_radius_m: 0.429
+  min_doorway_straight_m: 0.57
+  estimated_total_mass_kg: 62.453
 provenance:
   spdx_license: Apache-2.0
   license_tier: commercial_clean
   license_file: LICENSE
-  physical_calibration_status: datasheet_kinematics_verified
+  physical_calibration_status: official_upstream_urdf_cad_verified
   upstream_sources:
-    - name: pal-robotics/tiago_pro_robot
-      repo: https://github.com/pal-robotics/tiago_pro_robot
-      commit: canonical-tier0-v2
-      spdx_license: Apache-2.0
+  - name: pal-robotics/tiago_pro_robot
+    repo: https://github.com/pal-robotics/tiago_pro_robot
+    commit: 9a1fb8e48e7da22fe932c2dc1f8fc2528571c094
+    spdx_license: Apache-2.0
+  - name: pal-robotics/omni_base_robot
+    repo: https://github.com/pal-robotics/omni_base_robot
+    commit: b52da1405031e39b99c2df6fb5f68c7b6b33a6ed
+    spdx_license: Apache-2.0
+  - name: pal-robotics/pal_sea_arm
+    repo: https://github.com/pal-robotics/pal_sea_arm
+    commit: d23230ebe7105e9bd98e7da6e29cb7f4e0bcaf99
+    spdx_license: Apache-2.0
+  - name: pal-robotics/tiago_pro_head_robot
+    repo: https://github.com/pal-robotics/tiago_pro_head_robot
+    commit: fe6c976eb7a5ece1b449ca2afb268f9bfcb48e11
+    spdx_license: Apache-2.0
+  - name: pal-robotics/pal_pro_gripper
+    repo: https://github.com/pal-robotics/pal_pro_gripper
+    commit: 5c27e306a582090e45238fe22e7a479b0daade77
+    spdx_license: Apache-2.0
+  - name: pal-robotics/pal_urdf_utils
+    repo: https://github.com/pal-robotics/pal_urdf_utils
+    commit: f5871001173e140b48d7a41debf04cc76babf1d2
+    spdx_license: Apache-2.0
+  - name: IntelRealSense/realsense-ros
+    repo: https://github.com/IntelRealSense/realsense-ros
+    commit: 960306819f45006ca3f903aa046bed32c509679a
+    spdx_license: Apache-2.0
   per_mesh_licenses:
-    - mesh_id: tiago_pro_base_shell
-      source: pal-robotics/tiago_pro_robot
-      spdx_license: Apache-2.0
-      sha256: "f02b707fc92f0ef501c590bc9f42a92ab821e3927b765bf0c23bade6dcf43e52"
-      file_path: meshes/tiago_pro_base_shell.obj
-      attach_link: base_link
-      upstream_url: https://github.com/pal-robotics/tiago_pro_robot
-      audited_by: gate1_per_mesh_spdx_verified
-    - mesh_id: tiago_pro_torso_lift_column
-      source: pal-robotics/tiago_pro_robot
-      spdx_license: Apache-2.0
-      sha256: "c44b8265f65344e57266645901ed40c4b306f79b4fb779924bbb5f3e668daa4d"
-      file_path: meshes/tiago_pro_torso_lift_column.obj
-      attach_link: torso_lift_link
-      upstream_url: https://github.com/pal-robotics/tiago_pro_robot
-      audited_by: gate1_per_mesh_spdx_verified
+  - mesh_id: arm_1_link
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 8f3672dbbb71d5ff9a158f687eb4438de0455b8aa73c92e9bb64f6aa50cfcd38
+    file_path: meshes/arm_1_link.stl
+    attach_link: arm_left_1_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: arm_1_link_collision
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: f911e6d2a6f9383c30183183962648c7e3872116bc29225f1bf10c8cd0491487
+    file_path: meshes/arm_1_link_collision.stl
+    attach_link: null
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: arm_2_link
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 96ce7ed57708af6d2b3586dc4ec07d175a7d6025e9848f75539ef80d99b59375
+    file_path: meshes/arm_2_link.stl
+    attach_link: arm_left_2_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: arm_2_link_collision
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 5dd1d5f0843169ef66d4a05ff34e664e161bbb832917a80f939cd2766430e9f4
+    file_path: meshes/arm_2_link_collision.stl
+    attach_link: null
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: arm_3_link
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 30ece623c4d71cba0eae5ebb4e96c56fd85552eca388cd46cfe1fe5263f6a4d5
+    file_path: meshes/arm_3_link.stl
+    attach_link: arm_left_3_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: arm_3_link_collision
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 4d9d8428b84d4511e95ac362c541a951c83efcfe47b0db958e35e231e944f9ff
+    file_path: meshes/arm_3_link_collision.stl
+    attach_link: null
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: arm_4_link
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 3b37e8c6d1ee5498e22f34491dc83fa08f0cfb0f1309cd4e00eff79365f167a9
+    file_path: meshes/arm_4_link.stl
+    attach_link: arm_left_4_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: arm_4_link_collision
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 8f86c50cda3e2c351c7b76c7f049fa28352e08ceabcae9b5eceaf58f204ff6c3
+    file_path: meshes/arm_4_link_collision.stl
+    attach_link: null
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: arm_5_link
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 8695a8df814a4e375a13201a24dd5f6cd1b640f7e568defd164637e77ed41a5a
+    file_path: meshes/arm_5_link.stl
+    attach_link: arm_left_5_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: arm_5_link_collision
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 8d12d72d6114b807b2e7a20910672f06d64be64e1a760b3c6ec1ed774a59c6be
+    file_path: meshes/arm_5_link_collision.stl
+    attach_link: null
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: arm_6_link
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: b17826b37b80a57831ff11da67adbb539b5144d8213a43bf8dac34749a4b878a
+    file_path: meshes/arm_6_link.stl
+    attach_link: arm_left_6_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: arm_6_link_collision
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: b50fe52fd99bf91ed25de5988156ce3fa846fb68357c745afed0663d5242596a
+    file_path: meshes/arm_6_link_collision.stl
+    attach_link: null
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: arm_7_link
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 5c4ce3f61cc50d55f2d10ba78443c2453b6c9e5c0caba587f4d80a2ef26a6fe5
+    file_path: meshes/arm_7_link.stl
+    attach_link: arm_left_7_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: arm_7_link_collision
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 5c4ce3f61cc50d55f2d10ba78443c2453b6c9e5c0caba587f4d80a2ef26a6fe5
+    file_path: meshes/arm_7_link_collision.stl
+    attach_link: null
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: base_antenna_link
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 736b08ffb56bb2d461209bce857b9a0ad0411e49447329ff8d0d8fa7310b92be
+    file_path: meshes/base_antenna_link.stl
+    attach_link: base_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: base_antenna_link_reflected
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 3c2c1d46198029ce11fcd4165465046ffa09f91f9f53abe14494b6bd6210471f
+    file_path: meshes/base_antenna_link_reflected.stl
+    attach_link: base_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: base_dock_link
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: d13ab33c5a39f9daa7f34a1b728c6b8afa2b105671846af29eb9f2d8c617cd0c
+    file_path: meshes/base_dock_link.stl
+    attach_link: base_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: base_link
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 35cb915a06d5c78f4e80c41ac24a5b2376a7072502f9b1e144873db1dfe0cd48
+    file_path: meshes/base_link.stl
+    attach_link: base_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: base_link_tc
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: e438c3363a7ad819b5ee44520f2b8e6a6e9636a0cc44afefacd98ae3f8a0ab2e
+    file_path: meshes/base_link_tc.stl
+    attach_link: arm_left_7_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: cc0_tiago_inner_column
+    source: nerv-cc0-blender-tiago-column
+    spdx_license: CC0-1.0
+    sha256: 0fef0767f5224368aaca71b66449e9aa94cf13e49dcb859714f9538ff981c11a
+    file_path: meshes/cc0_tiago_inner_column.obj
+    attach_link: torso_lift_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: cc0_tiago_outer_column
+    source: nerv-cc0-blender-tiago-column
+    spdx_license: CC0-1.0
+    sha256: 27cad67037e29f7d452ccacd6e9410da457c2fcdd79fb3fa2351c53a8c10aa20
+    file_path: meshes/cc0_tiago_outer_column.obj
+    attach_link: base_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: fingertip
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: aef403084be21aa0fbc5ad411e4bf22c796a044a70b906834539453a5637df83
+    file_path: meshes/fingertip.stl
+    attach_link: gripper_left_fingertip_left_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: head_1_link
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 8912a5c065cddb61267801db4c49f35c32213e1d3f3be9c1a48c13f3bfcca5fb
+    file_path: meshes/head_1_link.stl
+    attach_link: head_1_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: head_1_link_collision
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: bf984aed7be282270a78b2ed0f751e9910e6db9500f769956b95bd0c3522983e
+    file_path: meshes/head_1_link_collision.stl
+    attach_link: null
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: head_2_link
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 934da0461c8a633a119ed6362ab34d9b02dc0fc0c8a246e2a563bf5b2cd3736a
+    file_path: meshes/head_2_link.stl
+    attach_link: head_2_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: head_2_link_collision
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: bdc70cb83ec4c699b70edcef550a635b66e3e2ad426ef517ba8d2b9a46abb098
+    file_path: meshes/head_2_link_collision.stl
+    attach_link: null
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: inner_finger
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: ac2ec34c8b0cefe1d4637122553a8c9409a2ed6d389a90050962eed5a41cc5a3
+    file_path: meshes/inner_finger.stl
+    attach_link: gripper_left_inner_finger_left_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: laptop_tray_collision
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 849b78bbe967caf550ba918b02e274770f9652094fdf6aaff23c5c24358230a2
+    file_path: meshes/laptop_tray_collision.stl
+    attach_link: null
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: outer_finger
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: f6b296645c242878eaba955b30bd9b932aae88491bb9a627383f4a41e79f3dcc
+    file_path: meshes/outer_finger.stl
+    attach_link: gripper_left_outer_finger_left_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: realsense_d435_cover_link
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 610e506d141ce723c2bd76eea5d5657f6bfb07d7873bdfc41b021e0143327e70
+    file_path: meshes/realsense_d435_cover_link.stl
+    attach_link: head_2_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: sick_tim551
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 9e0184e01a67754bce3a008fb1f52b292dbda69857ed9092909d211817915cf2
+    file_path: meshes/sick_tim551.stl
+    attach_link: base_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: suspension_front_link
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 9a2f26924de595e4c6e2b0ef7465c7af1d09ee3070e9f7173523113b545119d5
+    file_path: meshes/suspension_front_link.stl
+    attach_link: base_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: suspension_front_link_reflected
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 8085d4a3a665d641ed5a002f1afa7c5489c5a12c7fe8c91f876b37a96f099a3e
+    file_path: meshes/suspension_front_link_reflected.stl
+    attach_link: base_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: suspension_rear_link
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 382922eaf317749b749ff3dd84c04e9f4dc206a2e7227a7a62c79f097f665c4c
+    file_path: meshes/suspension_rear_link.stl
+    attach_link: base_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: suspension_rear_link_reflected
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 6c2d0011eac2b5d27902dfd4b0e6cee943b9e68327ca27d937d1d7a24f87c717
+    file_path: meshes/suspension_rear_link_reflected.stl
+    attach_link: base_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: torso_fixed
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 1f2adfb0ff0fd6d705cee85ff4b95a6f988f39fcfff3dfa9f95baf4477fa3553
+    file_path: meshes/torso_fixed.stl
+    attach_link: base_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: torso_fixed_collision
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 9416fd904ee19b189c2b58475050c830f4b846b8234f364627c0aae4df6921a3
+    file_path: meshes/torso_fixed_collision.stl
+    attach_link: null
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: torso_lift_link
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 98922a8c4c2b4e2ba57e9109faef69fa2a8288fd403912935da67ddf07df759c
+    file_path: meshes/torso_lift_link.stl
+    attach_link: torso_lift_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: torso_lift_link_collision
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 6c45a1e2778576ad7ef2d6ced8ffbbf6a4aaf2a2de8aecb59f7b44329b758d0b
+    file_path: meshes/torso_lift_link_collision.stl
+    attach_link: null
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: wheel_link
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: 00e72531f701fe9571fc7f27fff061b212ef5b6390ffb4bddd9a519c3e931b4e
+    file_path: meshes/wheel_link.stl
+    attach_link: wheel_front_right_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+  - mesh_id: wheel_link_reflected
+    source: pal-robotics/tiago_pro_robot
+    spdx_license: Apache-2.0
+    sha256: eb51f06c02c3607a17fb6d135a0538d4872b904a7920d8ce05c0d1f61f06c2a9
+    file_path: meshes/wheel_link_reflected.stl
+    attach_link: wheel_front_left_link
+    upstream_url: https://github.com/pal-robotics/tiago_pro_robot
+    audited_by: official_vendor_cad_audit
+upstream_ingest:
+  mode: hybrid_urdf_mjcf
+  mjcf_source: source/model.xml
+  urdf_source: source/model.urdf
+  require_official_cad: true
+  passive_mimic_joints:
+    gripper_left_finger_right_joint:
+      driver: gripper_left_finger_joint
+      multiplier: 0.22
+      offset: 0.0
+    gripper_left_fingertip_left_joint:
+      driver: gripper_left_finger_joint
+      multiplier: 8.28
+      offset: 0.0
+    gripper_left_fingertip_right_joint:
+      driver: gripper_left_finger_joint
+      multiplier: 8.28
+      offset: 0.0
+    gripper_left_inner_finger_left_joint:
+      driver: gripper_left_finger_joint
+      multiplier: -8.28
+      offset: 0.0
+    gripper_left_inner_finger_right_joint:
+      driver: gripper_left_finger_joint
+      multiplier: -8.28
+      offset: 0.0
+    gripper_left_outer_finger_left_joint:
+      driver: gripper_left_finger_joint
+      multiplier: -8.28
+      offset: 0.0
+    gripper_left_outer_finger_right_joint:
+      driver: gripper_left_finger_joint
+      multiplier: -8.28
+      offset: 0.0
+    gripper_right_finger_right_joint:
+      driver: gripper_right_finger_joint
+      multiplier: 0.22
+      offset: 0.0
+    gripper_right_fingertip_left_joint:
+      driver: gripper_right_finger_joint
+      multiplier: 8.28
+      offset: 0.0
+    gripper_right_fingertip_right_joint:
+      driver: gripper_right_finger_joint
+      multiplier: 8.28
+      offset: 0.0
+    gripper_right_inner_finger_left_joint:
+      driver: gripper_right_finger_joint
+      multiplier: -8.28
+      offset: 0.0
+    gripper_right_inner_finger_right_joint:
+      driver: gripper_right_finger_joint
+      multiplier: -8.28
+      offset: 0.0
+    gripper_right_outer_finger_left_joint:
+      driver: gripper_right_finger_joint
+      multiplier: -8.28
+      offset: 0.0
+    gripper_right_outer_finger_right_joint:
+      driver: gripper_right_finger_joint
+      multiplier: -8.28
+      offset: 0.0

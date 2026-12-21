@@ -92,7 +92,7 @@ def test_arbiter_tiago_pro_hybrid_velocity_wheels_and_position_arms():
                 dof_group=DoFGroup.BASE,
                 timestamp_ns=t_now[0],
                 mode="base_twist_2d",
-                values=[0.4, 0.99, 0.5],  # non_holonomic must zero vy=0.99!
+                values=[0.4, 0.25, 0.5],  # Official PAL omni_base is 4-wheel holonomic: preserves vy=0.25!
             ),
             DoFGroup.TORSO: GroupCommand(
                 lease_id=grant.lease_id,
@@ -120,22 +120,58 @@ def test_arbiter_tiago_pro_hybrid_velocity_wheels_and_position_arms():
     frame = arbiter.synthesize(_zero_sensor_bundle(arbiter, t_now[0]), t_now[0])
     idx = {n: i for i, n in enumerate(frame.joint_names)}
 
-    # Non-holonomic base strictly zeroes vy and emits NaN position + non-zero velocity on wheel joints.
-    assert frame.base_twist_cmd == pytest.approx((0.4, 0.0, 0.5))
-    assert frame.drive_modes[idx["base_left_wheel"]] == DriveMode.VELOCITY_WHEEL
-    assert frame.drive_modes[idx["base_right_wheel"]] == DriveMode.VELOCITY_WHEEL
-    assert math.isnan(frame.q_target_rad[idx["base_left_wheel"]])
-    assert math.isnan(frame.q_target_rad[idx["base_right_wheel"]])
-    assert frame.qd_target_rad_s[idx["base_right_wheel"]] > frame.qd_target_rad_s[idx["base_left_wheel"]] > 0.0
+    # 4-wheel holonomic omni_base preserves lateral vy and emits NaN position + non-zero velocity on all 4 wheels.
+    assert frame.base_twist_cmd == pytest.approx((0.4, 0.25, 0.5))
+    wheel_names = (
+        "wheel_front_left_joint",
+        "wheel_front_right_joint",
+        "wheel_rear_left_joint",
+        "wheel_rear_right_joint",
+    )
+    for wn in wheel_names:
+        assert frame.drive_modes[idx[wn]] == DriveMode.VELOCITY_WHEEL
+        assert math.isnan(frame.q_target_rad[idx[wn]])
+    assert frame.qd_target_rad_s[idx["wheel_front_right_joint"]] > frame.qd_target_rad_s[idx["wheel_front_left_joint"]]
 
     # Torso and gripper use position_actuator targets.
-    assert frame.drive_modes[idx["torso_lift_z"]] == DriveMode.POSITION_ACTUATOR
-    assert frame.q_target_rad[idx["torso_lift_z"]] == pytest.approx(0.25)
-    assert frame.q_target_rad[idx["left_gripper_finger"]] == pytest.approx(0.022)
+    assert frame.drive_modes[idx["torso_lift_joint"]] == DriveMode.POSITION_ACTUATOR
+    assert frame.q_target_rad[idx["torso_lift_joint"]] == pytest.approx(0.25)
+    assert frame.q_target_rad[idx["gripper_left_finger_joint"]] == pytest.approx(0.035)
 
     # Unleased right arm remains safely at default posture with zero velocity.
     assert DoFGroup.RIGHT_ARM not in frame.source_leases
-    assert frame.qd_target_rad_s[idx["right_arm_1"]] == 0.0
+    assert frame.qd_target_rad_s[idx["arm_right_1_joint"]] == 0.0
+
+    # Verify diff_drive non-holonomic base (rainbow-rby1) still strictly zeroes lateral vy=0.99.
+    rby_part, rby_jmap, _ = _load_compiled_embodiment("rainbow-rby1")
+    rby_lm = DoFLeaseManager(partition_spec=rby_part, clock_ns=lambda: t_now[0])
+    rby_arb = WholeBodyArbiter(rby_part, rby_lm, joint_map=rby_jmap, config=ArbiterConfig(blend_duration_s=0.0))
+    rby_grant = rby_lm.acquire(
+        LeaseRequest(
+            owner_id="skill:rby_drive",
+            dof_groups=[DoFGroup.BASE],
+            control_generation=1,
+            priority=LeasePriority.USER_SKILL,
+            ttl_ms=500.0,
+        ),
+        now_mono_ns=t_now[0],
+    )
+    assert rby_arb.submit(
+        GroupCommand(
+            lease_id=rby_grant.lease_id,
+            control_generation=1,
+            lease_epoch=rby_grant.lease_epoch,
+            dof_group=DoFGroup.BASE,
+            timestamp_ns=t_now[0],
+            mode="base_twist_2d",
+            values=[0.4, 0.99, 0.5],
+        ),
+        now_mono_ns=t_now[0],
+    )
+    rby_frame = rby_arb.synthesize(_zero_sensor_bundle(rby_arb, t_now[0]), t_now[0])
+    rby_idx = {n: i for i, n in enumerate(rby_frame.joint_names)}
+    assert rby_frame.base_twist_cmd == pytest.approx((0.4, 0.0, 0.5))
+    assert rby_frame.qd_target_rad_s[rby_idx["right_wheel"]] > rby_frame.qd_target_rad_s[rby_idx["left_wheel"]] > 0.0
 
 
 def test_arbiter_rejects_expired_spoofed_timestamp_and_falls_back_to_safe_hold():
@@ -171,8 +207,8 @@ def test_arbiter_rejects_expired_spoofed_timestamp_and_falls_back_to_safe_hold()
     frame = arbiter.synthesize(_zero_sensor_bundle(arbiter, clock[0]), clock[0])
     assert frame.base_twist_cmd == (0.0, 0.0, 0.0)
     idx = {n: i for i, n in enumerate(frame.joint_names)}
-    assert frame.qd_target_rad_s[idx["base_left_wheel"]] == 0.0
-    assert frame.qd_target_rad_s[idx["base_right_wheel"]] == 0.0
+    assert frame.qd_target_rad_s[idx["left_wheel"]] == 0.0
+    assert frame.qd_target_rad_s[idx["right_wheel"]] == 0.0
 
 
 def test_arbiter_holonomic_4wheel_omni_preserves_lateral_velocity():
@@ -594,7 +630,10 @@ def test_arbiter_unleased_joints_hold_measured_pose_and_stale_command_trips_dead
     assert arbiter.submit(base_cmd, now_mono_ns=t0) is True
 
     names = tuple(s.name for s in arbiter.joint_specs)
-    q_meas_vec = [1.25 if n == "left_arm_1" else s.default_pos_si for n, s in zip(names, arbiter.joint_specs, strict=True)]
+    q_meas_vec = [
+        1.25 if n == "arm_left_1_joint" else s.default_pos_si
+        for n, s in zip(names, arbiter.joint_specs, strict=True)
+    ]
     bundle = SensorBundle(
         timestamp_ns=t0,
         step_index=1,
@@ -604,11 +643,11 @@ def test_arbiter_unleased_joints_hold_measured_pose_and_stale_command_trips_dead
         joint_velocities_rad_s=[0.0] * len(names),
     )
 
-    # Unleased left_arm_1 MUST hold 1.25 rad (never snap to default 0.0 rad)!
+    # Unleased arm_left_1_joint MUST hold 1.25 rad (never snap to default posture)!
     cmd_fresh = arbiter.synthesize_command(bundle, t0, safety_shield=shield)
     idx = {n: i for i, n in enumerate(cmd_fresh.actuator_frame.joint_names)}
     assert cmd_fresh.hold_active is False
-    assert cmd_fresh.actuator_frame.q_target_rad[idx["left_arm_1"]] == pytest.approx(1.25)
+    assert cmd_fresh.actuator_frame.q_target_rad[idx["arm_left_1_joint"]] == pytest.approx(1.25)
 
     # 2.0 s later (lease still active for 5.0 s, NO manual record_heartbeat() call):
     # stale pending base command MUST trip < 1 cycle deadman hold immediately!
@@ -618,5 +657,10 @@ def test_arbiter_unleased_joints_hold_measured_pose_and_stale_command_trips_dead
     assert cmd_stale.hold_active is True
     assert shield.last_telemetry().deadman_triggered is True
     assert cmd_stale.actuator_frame.base_twist_cmd == (0.0, 0.0, 0.0)
-    assert cmd_stale.actuator_frame.qd_target_rad_s[idx["base_left_wheel"]] == 0.0
-    assert cmd_stale.actuator_frame.qd_target_rad_s[idx["base_right_wheel"]] == 0.0
+    for wn in (
+        "wheel_front_left_joint",
+        "wheel_front_right_joint",
+        "wheel_rear_left_joint",
+        "wheel_rear_right_joint",
+    ):
+        assert cmd_stale.actuator_frame.qd_target_rad_s[idx[wn]] == 0.0

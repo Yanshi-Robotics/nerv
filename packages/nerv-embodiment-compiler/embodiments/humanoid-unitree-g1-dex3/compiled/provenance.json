@@ -7,107 +7,1088 @@
   "firewall_audit": {
     "ok": true,
     "target_pool": "commercial_clean",
-    "checked_count": 8,
-    "verified_hashes": 8,
+    "checked_count": 57,
+    "verified_hashes": 57,
     "violations": []
   },
-  "source_yaml_sha256": "ae39748ecb50acddce0fef6f3a72689fa0874b2e9e9a97b40e6dbfd528337ff7",
-  "license_file_sha256": "64069f4ed116fbe432d7ab64f5f2d1da08aa7294d6020a8a6fd927b4ef29e77a",
+  "source_yaml_sha256": "8127041447e2238d2812b1054a540f78a56383dbcda1df5d52ace6693ce0ee3b",
+  "license_file_sha256": "98335465f43a20b5850e4651db6e74c4aa1e9fc8e8813d38f345178045c0da50",
   "upstream_sources": [
     {
-      "name": "google-deepmind/mujoco_menagerie/unitree_g1",
-      "repo": "https://github.com/google-deepmind/mujoco_menagerie",
-      "commit": "canonical-tier0-v2",
+      "name": "unitreerobotics/unitree_ros/g1_description+dex3_1",
+      "repo": "https://github.com/unitreerobotics/unitree_ros",
+      "commit": "37e8cf528f1e2bded0cd615b63b7b66b6881b3cc",
       "spdx_license": "BSD-3-Clause"
     },
     {
-      "name": "unitreerobotics/unitree_ros/dex3_1",
-      "repo": "https://github.com/unitreerobotics/unitree_ros",
-      "commit": "canonical-tier0-v2",
+      "name": "google-deepmind/mujoco_menagerie/unitree_g1",
+      "repo": "https://github.com/google-deepmind/mujoco_menagerie",
+      "commit": "c78175e250ba36b0c131b8886bdce64eb77bb22a",
       "spdx_license": "BSD-3-Clause"
     }
   ],
-  "per_mesh_licenses": [],
+  "per_mesh_licenses": [
+    {
+      "mesh_id": "head_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "005fb67fbd3eff94aa8bf4a6e83238174e9f91b6721f7111594322f223724411",
+      "file_path": "meshes/head_link.stl",
+      "attach_link": "torso_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "left_ankle_pitch_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "d49e3abc6f5b12e532062cd575b87b5ef40cd2a3fc18f54a1ca5bba4f773d51d",
+      "file_path": "meshes/left_ankle_pitch_link.stl",
+      "attach_link": "left_ankle_pitch_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "left_ankle_roll_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "c4092af943141d4d9f74232f3cfa345afc6565f46a077793b8ae0e68b39dc33f",
+      "file_path": "meshes/left_ankle_roll_link.stl",
+      "attach_link": "left_ankle_roll_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "left_elbow_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "fa752198accd104d5c4c3a01382e45165b944fbbc5acce085059223324e5bed3",
+      "file_path": "meshes/left_elbow_link.stl",
+      "attach_link": "left_elbow_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "left_hand_index_0_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "6b35f2f77211d5a366f0b9a4e47c4ee35e536731266f1a34e9efa12db579b892",
+      "file_path": "meshes/left_hand_index_0_link.stl",
+      "attach_link": "left_hand_index_0_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "left_hand_index_1_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "9e315ebc8a7a0cb98e033985b586b20d81cf8aa761181ae61ce56fcb14077a06",
+      "file_path": "meshes/left_hand_index_1_link.stl",
+      "attach_link": "left_hand_index_1_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "left_hand_middle_0_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "6b35f2f77211d5a366f0b9a4e47c4ee35e536731266f1a34e9efa12db579b892",
+      "file_path": "meshes/left_hand_middle_0_link.stl",
+      "attach_link": "left_hand_middle_0_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "left_hand_middle_1_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "9e315ebc8a7a0cb98e033985b586b20d81cf8aa761181ae61ce56fcb14077a06",
+      "file_path": "meshes/left_hand_middle_1_link.stl",
+      "attach_link": "left_hand_middle_1_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "left_hand_palm_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "23a486b75bd78a9bf03cec25d84d87f97f3dae038cf21a743b6d469b337e4004",
+      "file_path": "meshes/left_hand_palm_link.stl",
+      "attach_link": "left_wrist_yaw_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "left_hand_thumb_0_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "a90c721661c0622685488a3c74d1e122c7da89242d3a1daef75edb83422d05e0",
+      "file_path": "meshes/left_hand_thumb_0_link.stl",
+      "attach_link": "left_hand_thumb_0_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "left_hand_thumb_1_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "445c54a45bc13ce36001556f66bc0f49c83cb40321205ae4d676bb2874325684",
+      "file_path": "meshes/left_hand_thumb_1_link.stl",
+      "attach_link": "left_hand_thumb_1_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "left_hand_thumb_2_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "3d8dbe5085acfc213d21aa8b0782e89cd79084e9678f3a85fc7b04a86b029db5",
+      "file_path": "meshes/left_hand_thumb_2_link.stl",
+      "attach_link": "left_hand_thumb_2_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "left_hip_pitch_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "4725168105ee768ee31638ef22b53f6be2d7641bfd7cfefe803488d884776fa4",
+      "file_path": "meshes/left_hip_pitch_link.stl",
+      "attach_link": "left_hip_pitch_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "left_hip_roll_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "91f25922ee8a7c3152790051bebad17b4d9cd243569c38fe340285ff93a97acf",
+      "file_path": "meshes/left_hip_roll_link.stl",
+      "attach_link": "left_hip_roll_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "left_hip_yaw_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "a16d88aa6ddac8083aa7ad55ed317bea44b1fa003d314fba88965b7ed0f3b55b",
+      "file_path": "meshes/left_hip_yaw_link.stl",
+      "attach_link": "left_hip_yaw_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "left_knee_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "8d92b9e3d3a636761150bb8025e32514c4602b91c7028d523ee42b3e632de477",
+      "file_path": "meshes/left_knee_link.stl",
+      "attach_link": "left_knee_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "left_shoulder_pitch_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "f0d1cfd02fcf0d42f95e678eeca33da3afbcc366ffba5c052847773ec4f31d52",
+      "file_path": "meshes/left_shoulder_pitch_link.stl",
+      "attach_link": "left_shoulder_pitch_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "left_shoulder_roll_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "fb9df21687773522598dc384f1a2945c7519f11cbc8bd372a49170316d6eee88",
+      "file_path": "meshes/left_shoulder_roll_link.stl",
+      "attach_link": "left_shoulder_roll_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "left_shoulder_yaw_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "1aa97e9748e924336567992181f78c7cd0652fd52a4afcca3df6b2ef6f9e712e",
+      "file_path": "meshes/left_shoulder_yaw_link.stl",
+      "attach_link": "left_shoulder_yaw_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "left_wrist_pitch_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "b251d8e05047f695d0f536cd78c11973cfa4e78d08cfe82759336cc3471de3a9",
+      "file_path": "meshes/left_wrist_pitch_link.stl",
+      "attach_link": "left_wrist_pitch_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "left_wrist_roll_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "edc387c9a0ba8c2237e9b296d32531426fabeb6f53e58df45c76106bca74148c",
+      "file_path": "meshes/left_wrist_roll_link.stl",
+      "attach_link": "left_wrist_roll_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "left_wrist_yaw_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "83f8fb3a726bf9613d65dd14f0f447cb918c3c95b3938042a0c9c09749267d3b",
+      "file_path": "meshes/left_wrist_yaw_link.stl",
+      "attach_link": "left_wrist_yaw_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "logo_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "8571a0a19bc4916fa55f91449f51d5fdefd751000054865a842449429d5f155b",
+      "file_path": "meshes/logo_link.stl",
+      "attach_link": "torso_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "pelvis",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "5ba6bbc888e630550140d3c26763f10206da8c8bd30ed886b8ede41c61f57a31",
+      "file_path": "meshes/pelvis.stl",
+      "attach_link": "pelvis",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "pelvis_contour_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "5cc5c2c7a312329e3feeb2b03d3fc09fc29705bd01864f6767e51be959662420",
+      "file_path": "meshes/pelvis_contour_link.stl",
+      "attach_link": "pelvis",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "right_ankle_pitch_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "15be426539ec1be70246d4d82a168806db64a41301af8b35c197a33348c787a9",
+      "file_path": "meshes/right_ankle_pitch_link.stl",
+      "attach_link": "right_ankle_pitch_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "right_ankle_roll_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "4b66222ea56653e627711b56d0a8949b4920da5df091da0ceb343f54e884e3a5",
+      "file_path": "meshes/right_ankle_roll_link.stl",
+      "attach_link": "right_ankle_roll_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "right_elbow_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "1be925d7aa268bb8fddf5362b9173066890c7d32092c05638608126e59d1e2ab",
+      "file_path": "meshes/right_elbow_link.stl",
+      "attach_link": "right_elbow_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "right_hand_index_0_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "12ab4300c95e437e834f9aef772b3b431c671bf34338930b52ad11aef73bbd0d",
+      "file_path": "meshes/right_hand_index_0_link.stl",
+      "attach_link": "right_hand_index_0_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "right_hand_index_1_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "c9c34efce4563cacdcfd29fc838a982976d40f5442c71219811dcbbf3923a33d",
+      "file_path": "meshes/right_hand_index_1_link.stl",
+      "attach_link": "right_hand_index_1_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "right_hand_middle_0_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "12ab4300c95e437e834f9aef772b3b431c671bf34338930b52ad11aef73bbd0d",
+      "file_path": "meshes/right_hand_middle_0_link.stl",
+      "attach_link": "right_hand_middle_0_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "right_hand_middle_1_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "c9c34efce4563cacdcfd29fc838a982976d40f5442c71219811dcbbf3923a33d",
+      "file_path": "meshes/right_hand_middle_1_link.stl",
+      "attach_link": "right_hand_middle_1_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "right_hand_palm_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "86c0b231cc44477d64a6493e5a427ba16617a00738112dd187c652675b086fb9",
+      "file_path": "meshes/right_hand_palm_link.stl",
+      "attach_link": "right_wrist_yaw_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "right_hand_thumb_0_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "544298d0ea1088f5b276a10cc6a6a9e533efdd91594955fdc956c46211d07f83",
+      "file_path": "meshes/right_hand_thumb_0_link.stl",
+      "attach_link": "right_hand_thumb_0_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "right_hand_thumb_1_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "0a9a820da8dd10f298778b714f1364216e8a5976f4fd3a05689ea26327d44bf6",
+      "file_path": "meshes/right_hand_thumb_1_link.stl",
+      "attach_link": "right_hand_thumb_1_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "right_hand_thumb_2_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "3f1bfb37668e8f61801c8d25f171fa1949e08666be86c67acad7e0079937cc45",
+      "file_path": "meshes/right_hand_thumb_2_link.stl",
+      "attach_link": "right_hand_thumb_2_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "right_hip_pitch_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "e4f3c99d7f4a7d34eadbef9461fc66e3486cb5442db1ec50c86317d459f1a9c6",
+      "file_path": "meshes/right_hip_pitch_link.stl",
+      "attach_link": "right_hip_pitch_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "right_hip_roll_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "4c254ef66a356f492947f360dd931965477b631e3fcc841f91ccc46d945d54f6",
+      "file_path": "meshes/right_hip_roll_link.stl",
+      "attach_link": "right_hip_roll_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "right_hip_yaw_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "e479c2936ca2057e9eb2f7dff6c189b7419d7b8484dea0b298cbb36a2a6aa668",
+      "file_path": "meshes/right_hip_yaw_link.stl",
+      "attach_link": "right_hip_yaw_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "right_knee_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "63c4008449c9bbe701a6e2b557b7a252e90cf3a5abcf54cee46862b9a69f8ec8",
+      "file_path": "meshes/right_knee_link.stl",
+      "attach_link": "right_knee_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "right_shoulder_pitch_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "24cdb387e0128dfe602770a81c56cdce3a0181d34d039a11d1aaf8819b7b8c02",
+      "file_path": "meshes/right_shoulder_pitch_link.stl",
+      "attach_link": "right_shoulder_pitch_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "right_shoulder_roll_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "962b97c48f9ce9e8399f45dd9522e0865d19aa9fd299406b2d475a8fc4a53e81",
+      "file_path": "meshes/right_shoulder_roll_link.stl",
+      "attach_link": "right_shoulder_roll_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "right_shoulder_yaw_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "a0b76489271da0c72461a344c9ffb0f0c6e64f019ea5014c1624886c442a2fe5",
+      "file_path": "meshes/right_shoulder_yaw_link.stl",
+      "attach_link": "right_shoulder_yaw_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "right_wrist_pitch_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "d22f8f3b3127f15a63e5be1ee273cd5075786c3142f1c3d9f76cbf43d2a26477",
+      "file_path": "meshes/right_wrist_pitch_link.stl",
+      "attach_link": "right_wrist_pitch_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "right_wrist_roll_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "a7ee9212ff5b94d6cb7f52bb1bbf3f352194d5b598acff74f4c77d340c5b344f",
+      "file_path": "meshes/right_wrist_roll_link.stl",
+      "attach_link": "right_wrist_roll_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "right_wrist_yaw_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "bc9dece2d12509707e0057ba2e48df8f3d56db0c79410212963a25e8a50f61a6",
+      "file_path": "meshes/right_wrist_yaw_link.stl",
+      "attach_link": "right_wrist_yaw_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "torso_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "11ddb46f2098efbbd8816b1d65893632d8e78be936376c7cdcd6771899ccc723",
+      "file_path": "meshes/torso_link.stl",
+      "attach_link": "torso_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "waist_roll_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "b67c347a05abc3e8ddae600d98a082bee273bb39f8e651647708b0a7140a8a97",
+      "file_path": "meshes/waist_roll_link.stl",
+      "attach_link": "waist_roll_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "waist_yaw_link",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "ec6db442b11f25eed898b5add07940c85d804f300de24dcbd264ccd8be7d554c",
+      "file_path": "meshes/waist_yaw_link.stl",
+      "attach_link": "waist_yaw_link",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "audited_by": "official_vendor_cad_audit"
+    }
+  ],
   "records": [
     {
       "asset_id": "humanoid-unitree-g1-dex3:model.xml",
       "layer": "robot",
-      "source": "google-deepmind/mujoco_menagerie/unitree_g1",
+      "source": "unitreerobotics/unitree_ros/g1_description+dex3_1",
       "spdx_license": "BSD-3-Clause",
-      "sha256": "b4687c435153db76b176a568d642a981911da483c8005acbc0c1d68059641ac4",
+      "sha256": "ccc80902b6986492c4019620386fdbba0120cb2f92aff9377a8da0e546d2b0ab",
       "file_path": "model.xml",
-      "upstream_url": "https://github.com/google-deepmind/mujoco_menagerie",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
       "notes": ""
     },
     {
       "asset_id": "humanoid-unitree-g1-dex3:model.urdf",
       "layer": "robot",
-      "source": "google-deepmind/mujoco_menagerie/unitree_g1",
+      "source": "unitreerobotics/unitree_ros/g1_description+dex3_1",
       "spdx_license": "BSD-3-Clause",
-      "sha256": "fed1ea16bc568e425891558231bb81453aa653a1bf7038d29b54caa6e6649645",
+      "sha256": "71eaea9e8b3aa3942a1896e0ee7a26b990a37574659119e46373521b47594fb8",
       "file_path": "model.urdf",
-      "upstream_url": "https://github.com/google-deepmind/mujoco_menagerie",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
       "notes": ""
     },
     {
       "asset_id": "humanoid-unitree-g1-dex3:model.usd",
       "layer": "robot",
-      "source": "google-deepmind/mujoco_menagerie/unitree_g1",
+      "source": "unitreerobotics/unitree_ros/g1_description+dex3_1",
       "spdx_license": "BSD-3-Clause",
-      "sha256": "d7d93a4c355714c7e649d190a84b97e845a9dd22f8ed4b45e4142ef8f6e9030a",
+      "sha256": "135693a710b0358aa44d07e6946c2fc5e34502f10eef3747f53d4ace5277b56c",
       "file_path": "model.usd",
-      "upstream_url": "https://github.com/google-deepmind/mujoco_menagerie",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
       "notes": ""
     },
     {
       "asset_id": "humanoid-unitree-g1-dex3:model.srdf",
       "layer": "robot",
-      "source": "google-deepmind/mujoco_menagerie/unitree_g1",
+      "source": "unitreerobotics/unitree_ros/g1_description+dex3_1",
       "spdx_license": "BSD-3-Clause",
-      "sha256": "cd7658c9574b7a092b129763042bc5671959dc1f430e622eca3092d122eba896",
+      "sha256": "9b9eb7f542fc5f2833148a5d387a4d3fc64b78e39c1df418d68f9c79212a67a9",
       "file_path": "model.srdf",
-      "upstream_url": "https://github.com/google-deepmind/mujoco_menagerie",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
       "notes": ""
     },
     {
       "asset_id": "humanoid-unitree-g1-dex3:joint_map.json",
       "layer": "robot",
-      "source": "google-deepmind/mujoco_menagerie/unitree_g1",
+      "source": "unitreerobotics/unitree_ros/g1_description+dex3_1",
       "spdx_license": "BSD-3-Clause",
-      "sha256": "b16af02706915d84bf7f8ab7543d8a8dfe9af92d81a4bee65f6df82a51d45a22",
+      "sha256": "c19faedcb51a163fe323e3b4b29f351a960250fb382f01bba29a6579fdab970e",
       "file_path": "joint_map.json",
-      "upstream_url": "https://github.com/google-deepmind/mujoco_menagerie",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
       "notes": ""
     },
     {
       "asset_id": "humanoid-unitree-g1-dex3:camera_rig.json",
       "layer": "robot",
-      "source": "google-deepmind/mujoco_menagerie/unitree_g1",
+      "source": "unitreerobotics/unitree_ros/g1_description+dex3_1",
       "spdx_license": "BSD-3-Clause",
-      "sha256": "c70cef588dc0593bc555725056fd7dbfead5292700aa2fab8c04bfb875461f4a",
+      "sha256": "a59751819273d5e1ff41cf67504cac7108a3c72e54912ba54e94a9b9884070ad",
       "file_path": "camera_rig.json",
-      "upstream_url": "https://github.com/google-deepmind/mujoco_menagerie",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
       "notes": ""
     },
     {
       "asset_id": "humanoid-unitree-g1-dex3:dof_partitions.json",
       "layer": "robot",
-      "source": "google-deepmind/mujoco_menagerie/unitree_g1",
+      "source": "unitreerobotics/unitree_ros/g1_description+dex3_1",
       "spdx_license": "BSD-3-Clause",
-      "sha256": "4b84e3a4ba780cba0b87ca73871504b4cb04f9faf99ccd3226d34638eb5749c5",
+      "sha256": "203e0eba0c0452e7da22b3c51d567fa13fda0e9d883e0bb1fffd514beef2022b",
       "file_path": "dof_partitions.json",
-      "upstream_url": "https://github.com/google-deepmind/mujoco_menagerie",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
       "notes": ""
     },
     {
       "asset_id": "humanoid-unitree-g1-dex3:reachability_profile.json",
       "layer": "robot",
-      "source": "google-deepmind/mujoco_menagerie/unitree_g1",
+      "source": "unitreerobotics/unitree_ros/g1_description+dex3_1",
       "spdx_license": "BSD-3-Clause",
-      "sha256": "c61449395d32746aef2166e56882869af97c35f3551e39b562d006c9863f1e6e",
+      "sha256": "dfc316e86ed8a70c108bf1dfe41f0e33f2c4ed4bde48158d13d0787b1cbfd613",
       "file_path": "reachability_profile.json",
-      "upstream_url": "https://github.com/google-deepmind/mujoco_menagerie",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
       "notes": ""
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:head_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "005fb67fbd3eff94aa8bf4a6e83238174e9f91b6721f7111594322f223724411",
+      "file_path": "meshes/head_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:left_ankle_pitch_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "d49e3abc6f5b12e532062cd575b87b5ef40cd2a3fc18f54a1ca5bba4f773d51d",
+      "file_path": "meshes/left_ankle_pitch_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:left_ankle_roll_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "c4092af943141d4d9f74232f3cfa345afc6565f46a077793b8ae0e68b39dc33f",
+      "file_path": "meshes/left_ankle_roll_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:left_elbow_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "fa752198accd104d5c4c3a01382e45165b944fbbc5acce085059223324e5bed3",
+      "file_path": "meshes/left_elbow_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:left_hand_index_0_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "6b35f2f77211d5a366f0b9a4e47c4ee35e536731266f1a34e9efa12db579b892",
+      "file_path": "meshes/left_hand_index_0_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:left_hand_index_1_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "9e315ebc8a7a0cb98e033985b586b20d81cf8aa761181ae61ce56fcb14077a06",
+      "file_path": "meshes/left_hand_index_1_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:left_hand_middle_0_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "6b35f2f77211d5a366f0b9a4e47c4ee35e536731266f1a34e9efa12db579b892",
+      "file_path": "meshes/left_hand_middle_0_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:left_hand_middle_1_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "9e315ebc8a7a0cb98e033985b586b20d81cf8aa761181ae61ce56fcb14077a06",
+      "file_path": "meshes/left_hand_middle_1_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:left_hand_palm_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "23a486b75bd78a9bf03cec25d84d87f97f3dae038cf21a743b6d469b337e4004",
+      "file_path": "meshes/left_hand_palm_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:left_hand_thumb_0_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "a90c721661c0622685488a3c74d1e122c7da89242d3a1daef75edb83422d05e0",
+      "file_path": "meshes/left_hand_thumb_0_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:left_hand_thumb_1_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "445c54a45bc13ce36001556f66bc0f49c83cb40321205ae4d676bb2874325684",
+      "file_path": "meshes/left_hand_thumb_1_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:left_hand_thumb_2_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "3d8dbe5085acfc213d21aa8b0782e89cd79084e9678f3a85fc7b04a86b029db5",
+      "file_path": "meshes/left_hand_thumb_2_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:left_hip_pitch_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "4725168105ee768ee31638ef22b53f6be2d7641bfd7cfefe803488d884776fa4",
+      "file_path": "meshes/left_hip_pitch_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:left_hip_roll_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "91f25922ee8a7c3152790051bebad17b4d9cd243569c38fe340285ff93a97acf",
+      "file_path": "meshes/left_hip_roll_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:left_hip_yaw_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "a16d88aa6ddac8083aa7ad55ed317bea44b1fa003d314fba88965b7ed0f3b55b",
+      "file_path": "meshes/left_hip_yaw_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:left_knee_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "8d92b9e3d3a636761150bb8025e32514c4602b91c7028d523ee42b3e632de477",
+      "file_path": "meshes/left_knee_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:left_shoulder_pitch_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "f0d1cfd02fcf0d42f95e678eeca33da3afbcc366ffba5c052847773ec4f31d52",
+      "file_path": "meshes/left_shoulder_pitch_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:left_shoulder_roll_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "fb9df21687773522598dc384f1a2945c7519f11cbc8bd372a49170316d6eee88",
+      "file_path": "meshes/left_shoulder_roll_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:left_shoulder_yaw_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "1aa97e9748e924336567992181f78c7cd0652fd52a4afcca3df6b2ef6f9e712e",
+      "file_path": "meshes/left_shoulder_yaw_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:left_wrist_pitch_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "b251d8e05047f695d0f536cd78c11973cfa4e78d08cfe82759336cc3471de3a9",
+      "file_path": "meshes/left_wrist_pitch_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:left_wrist_roll_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "edc387c9a0ba8c2237e9b296d32531426fabeb6f53e58df45c76106bca74148c",
+      "file_path": "meshes/left_wrist_roll_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:left_wrist_yaw_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "83f8fb3a726bf9613d65dd14f0f447cb918c3c95b3938042a0c9c09749267d3b",
+      "file_path": "meshes/left_wrist_yaw_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:logo_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "8571a0a19bc4916fa55f91449f51d5fdefd751000054865a842449429d5f155b",
+      "file_path": "meshes/logo_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:pelvis",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "5ba6bbc888e630550140d3c26763f10206da8c8bd30ed886b8ede41c61f57a31",
+      "file_path": "meshes/pelvis.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:pelvis_contour_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "5cc5c2c7a312329e3feeb2b03d3fc09fc29705bd01864f6767e51be959662420",
+      "file_path": "meshes/pelvis_contour_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:right_ankle_pitch_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "15be426539ec1be70246d4d82a168806db64a41301af8b35c197a33348c787a9",
+      "file_path": "meshes/right_ankle_pitch_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:right_ankle_roll_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "4b66222ea56653e627711b56d0a8949b4920da5df091da0ceb343f54e884e3a5",
+      "file_path": "meshes/right_ankle_roll_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:right_elbow_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "1be925d7aa268bb8fddf5362b9173066890c7d32092c05638608126e59d1e2ab",
+      "file_path": "meshes/right_elbow_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:right_hand_index_0_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "12ab4300c95e437e834f9aef772b3b431c671bf34338930b52ad11aef73bbd0d",
+      "file_path": "meshes/right_hand_index_0_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:right_hand_index_1_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "c9c34efce4563cacdcfd29fc838a982976d40f5442c71219811dcbbf3923a33d",
+      "file_path": "meshes/right_hand_index_1_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:right_hand_middle_0_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "12ab4300c95e437e834f9aef772b3b431c671bf34338930b52ad11aef73bbd0d",
+      "file_path": "meshes/right_hand_middle_0_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:right_hand_middle_1_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "c9c34efce4563cacdcfd29fc838a982976d40f5442c71219811dcbbf3923a33d",
+      "file_path": "meshes/right_hand_middle_1_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:right_hand_palm_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "86c0b231cc44477d64a6493e5a427ba16617a00738112dd187c652675b086fb9",
+      "file_path": "meshes/right_hand_palm_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:right_hand_thumb_0_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "544298d0ea1088f5b276a10cc6a6a9e533efdd91594955fdc956c46211d07f83",
+      "file_path": "meshes/right_hand_thumb_0_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:right_hand_thumb_1_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "0a9a820da8dd10f298778b714f1364216e8a5976f4fd3a05689ea26327d44bf6",
+      "file_path": "meshes/right_hand_thumb_1_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:right_hand_thumb_2_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "3f1bfb37668e8f61801c8d25f171fa1949e08666be86c67acad7e0079937cc45",
+      "file_path": "meshes/right_hand_thumb_2_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:right_hip_pitch_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "e4f3c99d7f4a7d34eadbef9461fc66e3486cb5442db1ec50c86317d459f1a9c6",
+      "file_path": "meshes/right_hip_pitch_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:right_hip_roll_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "4c254ef66a356f492947f360dd931965477b631e3fcc841f91ccc46d945d54f6",
+      "file_path": "meshes/right_hip_roll_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:right_hip_yaw_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "e479c2936ca2057e9eb2f7dff6c189b7419d7b8484dea0b298cbb36a2a6aa668",
+      "file_path": "meshes/right_hip_yaw_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:right_knee_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "63c4008449c9bbe701a6e2b557b7a252e90cf3a5abcf54cee46862b9a69f8ec8",
+      "file_path": "meshes/right_knee_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:right_shoulder_pitch_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "24cdb387e0128dfe602770a81c56cdce3a0181d34d039a11d1aaf8819b7b8c02",
+      "file_path": "meshes/right_shoulder_pitch_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:right_shoulder_roll_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "962b97c48f9ce9e8399f45dd9522e0865d19aa9fd299406b2d475a8fc4a53e81",
+      "file_path": "meshes/right_shoulder_roll_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:right_shoulder_yaw_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "a0b76489271da0c72461a344c9ffb0f0c6e64f019ea5014c1624886c442a2fe5",
+      "file_path": "meshes/right_shoulder_yaw_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:right_wrist_pitch_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "d22f8f3b3127f15a63e5be1ee273cd5075786c3142f1c3d9f76cbf43d2a26477",
+      "file_path": "meshes/right_wrist_pitch_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:right_wrist_roll_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "a7ee9212ff5b94d6cb7f52bb1bbf3f352194d5b598acff74f4c77d340c5b344f",
+      "file_path": "meshes/right_wrist_roll_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:right_wrist_yaw_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "bc9dece2d12509707e0057ba2e48df8f3d56db0c79410212963a25e8a50f61a6",
+      "file_path": "meshes/right_wrist_yaw_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:torso_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "11ddb46f2098efbbd8816b1d65893632d8e78be936376c7cdcd6771899ccc723",
+      "file_path": "meshes/torso_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:waist_roll_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "b67c347a05abc3e8ddae600d98a082bee273bb39f8e651647708b0a7140a8a97",
+      "file_path": "meshes/waist_roll_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "humanoid-unitree-g1-dex3:mesh:waist_yaw_link",
+      "layer": "robot",
+      "source": "unitreerobotics/unitree_ros",
+      "spdx_license": "BSD-3-Clause",
+      "sha256": "ec6db442b11f25eed898b5add07940c85d804f300de24dcbd264ccd8be7d554c",
+      "file_path": "meshes/waist_yaw_link.stl",
+      "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
+      "notes": "official_vendor_cad_audit"
     }
   ]
 }

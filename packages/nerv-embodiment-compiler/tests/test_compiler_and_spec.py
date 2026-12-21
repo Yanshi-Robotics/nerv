@@ -18,6 +18,10 @@ from nerv_embodiment_compiler import (
     compile_embodiment,
     default_embodiments_root,
     discover_embodiments,
+    gate_2b_official_upstream_cad_and_sha,
+    gate_2c_openusd_pxr_stage_integrity,
+    gate_5b_urdf_mjcf_fk_and_inertia_parity,
+    inspect_openusd_stage,
     load_embodiment_spec,
     project_body_yaml,
 )
@@ -48,9 +52,13 @@ def test_compiler_is_deterministic_and_emits_exact_9_file_bundle(tmp_path):
     ET.parse(out_a / "model.xml")
     ET.parse(out_a / "model.urdf")
     ET.parse(out_a / "model.srdf")
-    usd = (out_a / "model.usd").read_text(encoding="utf-8")
-    assert usd.startswith("#usda 1.0")
-    assert "PhysicsArticulationRootAPI" in usd
+    usd_bytes = (out_a / "model.usd").read_bytes()
+    assert usd_bytes[:8] == b"PXR-USDC"
+    usd_info = inspect_openusd_stage(out_a / "model.usd")
+    assert usd_info["ok"] is True
+    assert usd_info["mesh_prim_count"] >= 5
+    assert usd_info["empty_mesh_prims"] == 0
+    assert len(usd_info["articulation_root_prims"]) >= 1
 
     dof_doc = json.loads((out_a / "dof_partitions.json").read_text(encoding="utf-8"))
     DoFPartitionSpec.model_validate(dof_doc)
@@ -167,7 +175,9 @@ def test_compiler_fails_closed_on_missing_symlink_and_traversal_per_mesh_license
 
     # 1. Missing declared mesh file must fail closed (never silently downgrade file_path=None)
     missing_dir = _fresh_copy("case_missing")
-    (missing_dir / "meshes" / "tiago_pro_base_shell.obj").unlink()
+    first_mesh_rel = load_embodiment_spec(missing_dir / "embodiment.yaml").provenance.per_mesh_licenses[0].file_path
+    assert first_mesh_rel is not None
+    (missing_dir / first_mesh_rel).unlink()
     with pytest.raises(LicenseViolationError) as exc_missing:
         compile_embodiment(missing_dir / "embodiment.yaml", tmp_path / "out_missing")
     assert exc_missing.value.exit_code == 42
@@ -179,7 +189,7 @@ def test_compiler_fails_closed_on_missing_symlink_and_traversal_per_mesh_license
     outside_sha = hashlib.sha256(outside_bytes).hexdigest()
 
     sym_leaf_dir = _fresh_copy("case_sym_leaf")
-    leaf_path = sym_leaf_dir / "meshes" / "tiago_pro_base_shell.obj"
+    leaf_path = sym_leaf_dir / first_mesh_rel
     leaf_path.unlink()
     leaf_path.symlink_to(outside_mesh)
     raw = yaml.safe_load((sym_leaf_dir / "embodiment.yaml").read_text(encoding="utf-8"))
@@ -278,17 +288,97 @@ def test_load_embodiment_spec_hardens_extends_against_symlink_escape_and_cycles(
 
 
 @pytest.mark.parametrize(
-    ("emb_id", "expected_mesh_count"),
-    [("pal-tiago-pro", 2), ("rainbow-rby1", 5)],
+    ("emb_id", "min_mesh_count"),
+    [
+        ("pal-tiago-pro", 35),
+        ("rainbow-rby1", 40),
+        ("humanoid-unitree-g1-wbc", 30),
+        ("humanoid-unitree-g1-dex3", 45),
+    ],
 )
-def test_compiled_tier0_models_wire_audited_blender_obj_meshes(emb_id: str, expected_mesh_count: int):
-    """Compiled MJCF must bind every staged Blender .obj mesh in <asset> and visual <geom>."""
+def test_compiled_tier0_models_wire_audited_official_cad_meshes(emb_id: str, min_mesh_count: int):
+    """Compiled MJCF must bind official vendor CAD meshes in <asset> and visual <geom> with zero proxies."""
     compiled_dir = default_embodiments_root() / emb_id / "compiled"
     root = ET.parse(compiled_dir / "model.xml").getroot()
     declared_meshes = {el.attrib["name"]: el.attrib["file"] for el in root.findall("./asset/mesh")}
-    assert len(declared_meshes) == expected_mesh_count
+    assert len(declared_meshes) >= min_mesh_count
     for mesh_name, rel_file in declared_meshes.items():
-        assert rel_file.startswith("meshes/") and rel_file.endswith(".obj")
+        assert rel_file.startswith("meshes/") and rel_file.lower().endswith((".stl", ".obj"))
         assert (compiled_dir / rel_file).is_file()
         bound_geoms = [g for g in root.findall(".//geom") if g.attrib.get("mesh") == mesh_name]
-        assert bound_geoms, f"Declared mesh {mesh_name!r} is not bound to any visual geom in {emb_id}/model.xml"
+        assert bound_geoms, f"Declared mesh {mesh_name!r} is not bound to any geom in {emb_id}/model.xml"
+
+
+def test_gate2b_rejects_placeholder_sha_and_visual_capsule_proxy(tmp_path):
+    """Adversarial G2b test: placeholder commit strings and visual capsule proxies MUST fail."""
+    src = default_embodiments_root() / "pal-tiago-pro"
+    dst = tmp_path / "adv_g2b"
+    shutil.copytree(src, dst)
+
+    # Case 1: placeholder commit string fails G2b
+    raw = yaml.safe_load((dst / "embodiment.yaml").read_text(encoding="utf-8"))
+    raw["provenance"]["upstream_sources"][0]["commit"] = "official-main"
+    spec_bad_sha = EmbodimentSpecV2.model_validate(raw)
+    res_sha = gate_2b_official_upstream_cad_and_sha(spec_bad_sha, dst / "compiled")
+    assert res_sha.passed is False
+    assert any("40-char lowercase hex" in msg for msg in res_sha.failures)
+
+    # Case 2: injecting a visual capsule proxy into model.xml fails G2b
+    spec_ok = load_embodiment_spec(src / "embodiment.yaml")
+    xml_path = dst / "compiled" / "model.xml"
+    xml_txt = xml_path.read_text(encoding="utf-8")
+    xml_txt = xml_txt.replace(
+        '<geom name="',
+        '<geom name="proxy_capsule_cheat" class="pal_tiago_pro_visual" type="capsule" size="0.05 0.2" />\n      <geom name="',
+        1,
+    )
+    xml_path.write_text(xml_txt, encoding="utf-8")
+    res_proxy = gate_2b_official_upstream_cad_and_sha(spec_ok, dst / "compiled")
+    assert res_proxy.passed is False
+    assert any("capsule" in msg.lower() for msg in res_proxy.failures)
+
+
+def test_gate2c_rejects_empty_xform_only_usd(tmp_path):
+    """Adversarial G2c test: an empty Xform-only ASCII USDA placeholder MUST fail."""
+    src = default_embodiments_root() / "pal-tiago-pro"
+    dst = tmp_path / "adv_g2c"
+    shutil.copytree(src, dst)
+    spec = load_embodiment_spec(dst / "embodiment.yaml")
+    (dst / "compiled" / "model.usd").write_text(
+        '#usda 1.0\n(\n  upAxis = "Z"\n  metersPerUnit = 1.0\n)\n'
+        'def Xform "pal_tiago_pro" (prepend apiSchemas = ["PhysicsArticulationRootAPI"]) {}\n',
+        encoding="utf-8",
+    )
+    res = gate_2c_openusd_pxr_stage_integrity(spec, dst / "compiled")
+    assert res.passed is False
+    assert res.metrics["mesh_prim_count"] == 0
+    assert any("UsdGeom.Mesh" in msg for msg in res.failures)
+
+
+def test_gate5b_rejects_fk_drift_and_mass_drift(tmp_path):
+    """Adversarial G5b test: >0.5 mm FK drift or >1% mass drift between model.urdf and model.xml MUST fail."""
+    src = default_embodiments_root() / "rainbow-rby1"
+    dst = tmp_path / "adv_g5b"
+    shutil.copytree(src, dst)
+    spec = load_embodiment_spec(dst / "embodiment.yaml")
+
+    # Tamper URDF mass and joint origin xyz by +5 mm
+    urdf_path = dst / "compiled" / "model.urdf"
+    urdf_root = ET.parse(urdf_path).getroot()
+    first_mass = urdf_root.find(".//link/inertial/mass")
+    assert first_mass is not None
+    first_mass.attrib["value"] = str(float(first_mass.attrib["value"]) * 1.50)
+    for j_el in urdf_root.findall("joint"):
+        if j_el.attrib.get("name") == "right_arm_0":
+            orig = j_el.find("origin")
+            assert orig is not None
+            xyz = [float(x) for x in orig.attrib["xyz"].split()]
+            xyz[0] += 0.005  # +5 mm drift (> 0.5 mm threshold!)
+            orig.attrib["xyz"] = " ".join(f"{v:.6g}" for v in xyz)
+            break
+    urdf_path.write_text(ET.tostring(urdf_root, encoding="unicode"), encoding="utf-8")
+
+    res = gate_5b_urdf_mjcf_fk_and_inertia_parity(spec, dst / "compiled")
+    assert res.passed is False
+    assert res.metrics["max_ee_fk_err_mm"] > 0.5
+    assert res.metrics["total_mass_rel_err_pct"] > 1.0

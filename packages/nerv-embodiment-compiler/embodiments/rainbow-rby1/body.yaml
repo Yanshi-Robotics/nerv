@@ -1,16 +1,14 @@
 name: rainbow-rby1
 family: wheeled_humanoid
-label: Rainbow Robotics RB-Y1 (0.60 m Base + 6-DoF Torso + Dual 7-DoF Arms)
+label: Rainbow Robotics RB-Y1A v1.2 (0.60 m Diff-Drive + 6-DoF Torso + Dual 7-DoF
+  Arms)
 version: 2.0.0
-tagline: Wheeled dual-arm humanoid with 6-DoF elevating/bending torso clearing 0.72
-  m residential doorways (+60 mm/side)
-tagline_zh: 配备 6 自由度升降折弯躯干与双 7 轴臂的轮式人形机器人，0.60 m 底盘留有 +60 mm/侧 窄门余量
-description: Rainbow Robotics RB-Y1 commercial wheeled humanoid combining a 0.60 m
-  differential base, 6-DoF articulating lifting/bending torso, dual 7-DoF arms, parallel
-  grippers, head RGB-D stereo rig, wrist RGB-D cameras, 3D LiDAR, and per-mesh Gate-1
-  Apache-2.0 provenance.
-description_zh: 商用轮式双臂人形平台，具备 0.60 m 移动底盘、6 自由度折弯升降躯干、双 7 自由度机械臂、头部及腕部 RGB-D 传感器与逐网格
-  Apache-2.0 版权审计记录。
+tagline: Official Rainbow Robotics RB-Y1A v1.2 wheeled humanoid with 6-DoF articulated
+  torso and dual 7-DoF arms
+tagline_zh: 官方原版 Rainbow Robotics RB-Y1A v1.2 轮式双臂人形机器人
+description: Compiled directly from official RainbowRobotics/rby1-sdk (model_v1.2)
+  and google-deepmind/mujoco_menagerie/rainbow_robotics_rby1.
+description_zh: 直接编译自官方 RainbowRobotics/rby1-sdk 与 mujoco_menagerie 真实 CAD 模型与动力学参数。
 actions:
 - name: move_whole_body
   kind: skill
@@ -45,7 +43,7 @@ sensors:
   description: 6-axis IMU
 skills: {}
 actuators:
-  start_height: 0.0
+  start_height: 0.001
   embodiment_spec_v2: embodiment.yaml
   compiled_bundle_dir: compiled
   kinematic_class: diff_drive

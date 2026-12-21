@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "embodiment_id": "pal-tiago-pro",
-  "kinematic_class": "diff_drive",
+  "kinematic_class": "holonomic_omni",
   "always_on_groups": [],
   "coupled_pairs": [
     [
@@ -29,22 +29,24 @@
   "groups": {
     "base": {
       "joints": [
-        "base_left_wheel",
-        "base_right_wheel"
+        "wheel_front_left_joint",
+        "wheel_front_right_joint",
+        "wheel_rear_left_joint",
+        "wheel_rear_right_joint"
       ],
       "control_modes": [
         "base_twist_2d",
         "joint_vel"
       ],
       "always_on": false,
-      "non_holonomic": true,
+      "non_holonomic": false,
       "ee_site": null,
       "closed_q_rad": null,
       "open_q_rad": null
     },
     "torso": {
       "joints": [
-        "torso_lift_z"
+        "torso_lift_joint"
       ],
       "control_modes": [
         "torso_z",
@@ -58,13 +60,13 @@
     },
     "left_arm": {
       "joints": [
-        "left_arm_1",
-        "left_arm_2",
-        "left_arm_3",
-        "left_arm_4",
-        "left_arm_5",
-        "left_arm_6",
-        "left_arm_7"
+        "arm_left_1_joint",
+        "arm_left_2_joint",
+        "arm_left_3_joint",
+        "arm_left_4_joint",
+        "arm_left_5_joint",
+        "arm_left_6_joint",
+        "arm_left_7_joint"
       ],
       "control_modes": [
         "joint_pos",
@@ -79,7 +81,7 @@
     },
     "left_gripper": {
       "joints": [
-        "left_gripper_finger"
+        "gripper_left_finger_joint"
       ],
       "control_modes": [
         "gripper_norm",
@@ -89,17 +91,17 @@
       "non_holonomic": false,
       "ee_site": "left_gripperframe",
       "closed_q_rad": 0.0,
-      "open_q_rad": 0.044
+      "open_q_rad": 0.07
     },
     "right_arm": {
       "joints": [
-        "right_arm_1",
-        "right_arm_2",
-        "right_arm_3",
-        "right_arm_4",
-        "right_arm_5",
-        "right_arm_6",
-        "right_arm_7"
+        "arm_right_1_joint",
+        "arm_right_2_joint",
+        "arm_right_3_joint",
+        "arm_right_4_joint",
+        "arm_right_5_joint",
+        "arm_right_6_joint",
+        "arm_right_7_joint"
       ],
       "control_modes": [
         "joint_pos",
@@ -114,7 +116,7 @@
     },
     "right_gripper": {
       "joints": [
-        "right_gripper_finger"
+        "gripper_right_finger_joint"
       ],
       "control_modes": [
         "gripper_norm",
@@ -124,12 +126,12 @@
       "non_holonomic": false,
       "ee_site": "right_gripperframe",
       "closed_q_rad": 0.0,
-      "open_q_rad": 0.044
+      "open_q_rad": 0.07
     },
     "head": {
       "joints": [
-        "head_pan",
-        "head_tilt"
+        "head_1_joint",
+        "head_2_joint"
       ],
       "control_modes": [
         "joint_pos"

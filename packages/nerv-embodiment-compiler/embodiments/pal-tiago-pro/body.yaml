@@ -1,16 +1,15 @@
 name: pal-tiago-pro
 family: mobile_bimanual
-label: PAL Robotics TIAGo Pro (0.50 m Base + 0.35 m Lift + Dual 7-DoF Arms)
+label: PAL Robotics TIAGo Pro (0.497 m 4-Wheel omni_base + 0.35 m Lift + Dual 7-DoF
+  SEA Arms)
 version: 2.0.0
-tagline: Commercial wheeled lifting bimanual manipulator clearing 0.72 m residential
-  doorways with +110 mm/side margin
-tagline_zh: 0.50 m 紧凑底盘与 0.35 m 垂直升降躯干的成熟商用双臂机器人，轻松通过 0.72 m 卫生间窄门
-description: PAL Robotics TIAGo Pro commercial mobile bimanual robot featuring a 0.50
-  m wide differential-drive base, 0.35 m vertical prismatic lifting torso, dual 7-DoF
-  torque-controlled arms, parallel grippers, articulated head RGB-D camera, wrist
-  RGB-D cameras, and 3D LiDAR.
-description_zh: 成熟商用全屋移动操作主力机型，配备 0.50 m 差速底盘、0.35 m 升降立柱、双 7 自由度机械臂、平行夹爪、头部与腕部 RGB-D
-  相机及 3D 激光雷达。
+tagline: Official PAL TIAGo Pro with 4-wheel holonomic omni_base (0.497 m wide, +111.5
+  mm/side in 0.72 m doorway), 0.35 m lift, and dual 7-DoF SEA arms
+tagline_zh: 官方原版 PAL TIAGo Pro，搭载 0.497 m 四轮全向底盘、0.35 m 升降立柱与双 7 自由度 SEA 机械臂
+description: Compiled directly from the official PAL Robotics humble-devel 7-repository
+  URDF xacro suite (omni_base_robot, tiago_pro_robot, pal_sea_arm, tiago_pro_head_robot,
+  pal_pro_gripper, pal_urdf_utils, realsense-ros).
+description_zh: 直接编译自 PAL Robotics 官方 humble-devel 七仓库 URDF 套件与真实官方 CAD 模型。
 actions:
 - name: move_whole_body
   kind: skill
@@ -45,14 +44,14 @@ sensors:
   description: 6-axis IMU
 skills: {}
 actuators:
-  start_height: 0.0
+  start_height: 0.0772
   embodiment_spec_v2: embodiment.yaml
   compiled_bundle_dir: compiled
-  kinematic_class: diff_drive
+  kinematic_class: holonomic_omni
   always_on_groups: []
 locomotion:
   max_linear_x_m_s: 1.0
-  max_linear_y_m_s: 0.0
+  max_linear_y_m_s: 0.8
   max_angular_z_rad_s: 1.5
 buses:
   sim:

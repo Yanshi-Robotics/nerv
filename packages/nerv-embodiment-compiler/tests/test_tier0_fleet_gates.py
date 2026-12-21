@@ -1,4 +1,4 @@
-"""End-to-end 7-Gate onboarding qualification tests for all 4 Tier-0 commercial fleet embodiments."""
+"""End-to-end 10-Gate onboarding qualification tests for all 4 Tier-0 commercial fleet embodiments."""
 from __future__ import annotations
 
 import json
@@ -30,7 +30,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
         "humanoid-unitree-g1-dex3",
     ],
 )
-def test_tier0_embodiment_passes_all_7_onboarding_gates(emb_id: str):
+def test_tier0_embodiment_passes_all_10_onboarding_gates(emb_id: str):
     emb_dir = default_embodiments_root() / emb_id
     assert (emb_dir / "embodiment.yaml").is_file()
     assert (emb_dir / "body.yaml").is_file()
@@ -44,10 +44,13 @@ def test_tier0_embodiment_passes_all_7_onboarding_gates(emb_id: str):
     assert body.name == emb_id
 
     report = run_all_gates(emb_dir, repo_root=REPO_ROOT)
-    assert len(report.gates) == 7
+    assert len(report.gates) == 10
     for gid, gr in report.gates.items():
         assert gr.passed, f"{emb_id} failed {gid}: {gr.failures}"
     assert report.ok is True
+    assert report.gates["G2b_official_upstream_cad_and_sha"].metrics["visual_capsule_proxy_count"] == 0
+    assert report.gates["G2c_openusd_pxr_stage_integrity"].metrics["mesh_prim_count"] >= 5
+    assert report.gates["G5b_urdf_mjcf_fk_and_inertia_parity"].metrics["max_ee_fk_err_mm"] <= 0.5
 
 
 def test_pal_tiago_pro_tier0_physical_contracts():
@@ -56,9 +59,11 @@ def test_pal_tiago_pro_tier0_physical_contracts():
     reach = json.loads((emb_dir / "compiled" / "reachability_profile.json").read_text(encoding="utf-8"))
     cams = json.loads((emb_dir / "compiled" / "camera_rig.json").read_text(encoding="utf-8"))
 
-    assert spec.base.width_m == pytest.approx(0.50)
+    assert spec.base.kinematic_class == "holonomic_omni"
+    assert len(spec.base.wheel_joints) == 4
+    assert spec.base.width_m == pytest.approx(0.497)
     assert spec.torso.lift_stroke_m == pytest.approx(0.35)
-    assert reach["doorway_clearance"]["bathroom_door_0p72m_margin_per_side_mm"] == pytest.approx(110.0)
+    assert reach["doorway_clearance"]["bathroom_door_0p72m_margin_per_side_mm"] == pytest.approx(111.5)
     assert reach["doorway_clearance"]["clears_0p72m_bathroom_door"] is True
     assert reach["normal_apt_summary"]["standing_pass_count"] == 10
     assert reach["normal_apt_summary"]["total_tasks"] == 10
@@ -76,7 +81,7 @@ def test_rainbow_rby1_tier0_physical_contracts_and_per_mesh_spdx():
     assert reach["doorway_clearance"]["bathroom_door_0p72m_margin_per_side_mm"] == pytest.approx(60.0)
     assert reach["doorway_clearance"]["clears_0p72m_bathroom_door"] is True
     assert reach["normal_apt_summary"]["standing_pass_count"] == 10
-    assert len(prov["per_mesh_licenses"]) >= 5
+    assert len(prov["per_mesh_licenses"]) >= 40
     assert all(m["spdx_license"] == "Apache-2.0" for m in prov["per_mesh_licenses"])
     assert prov["firewall_audit"]["verified_hashes"] == 8 + len(prov["per_mesh_licenses"])
     for m in prov["per_mesh_licenses"]:
@@ -84,7 +89,7 @@ def test_rainbow_rby1_tier0_physical_contracts_and_per_mesh_spdx():
 
 
 def test_unitree_g1_wbc_and_dex3_always_on_legs_and_clearance():
-    for emb_id, expected_joints in (("humanoid-unitree-g1-wbc", 31), ("humanoid-unitree-g1-dex3", 43)):
+    for emb_id, expected_joints in (("humanoid-unitree-g1-wbc", 29), ("humanoid-unitree-g1-dex3", 43)):
         emb_dir = default_embodiments_root() / emb_id
         spec = load_embodiment_spec(emb_dir / "embodiment.yaml")
         reach = json.loads((emb_dir / "compiled" / "reachability_profile.json").read_text(encoding="utf-8"))

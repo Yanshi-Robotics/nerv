@@ -1,10 +1,11 @@
-"""All 7 automated Embodiment Qualification Gates (G1..G7) for NERV 2.0.0."""
+"""All 10 automated Embodiment Qualification Gates (G1..G7 + G2b/G2c/G5b) for NERV 2.0.0."""
 from __future__ import annotations
 
 import hashlib
 import json
 import math
 from pathlib import Path
+import re
 import tempfile
 from typing import Any
 import xml.etree.ElementTree as ET
@@ -22,6 +23,13 @@ from nerv_runtime_sdk.license_firewall import (
 
 from .compiler import BUNDLE_FILENAMES, compute_reachability_profile
 from .spec import EmbodimentSpecV2, load_embodiment_spec
+from .usd_export import inspect_openusd_stage
+
+_SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
+_BANNED_UPSTREAM_RE = re.compile(
+    r"userguide-galaxea\s*/\s*robot_descriptions|(?<![a-z0-9])ur20(?![a-z0-9])|(?<![a-z0-9])ur8[-_]?long(?![a-z0-9])",
+    re.IGNORECASE,
+)
 
 LEGACY_SIX_BODIES: frozenset[str] = frozenset(
     {
@@ -234,24 +242,42 @@ def gate_2_mujoco_compile_and_static_hygiene(
         if sgrp != 5:
             failures.append(f"Site {sname!r} must be in group 5, found {sgrp}")
 
-    # 2. URDF parity
+    # 2. URDF parity (handling optional passive <mimic> joints cleanly)
     urdf_root = ET.parse(urdf_path).getroot()
-    urdf_joints = [
-        j.attrib["name"] for j in urdf_root.findall("joint") if j.attrib.get("type") != "fixed"
-    ]
     jmap = json.loads(jmap_path.read_text(encoding="utf-8"))
     canonical = jmap["canonical_order"]
-    if set(urdf_joints) != set(canonical):
+    declared_passive = set(jmap.get("passive_mimic_joints", {}).keys())
+    urdf_actuated_joints: list[str] = []
+    urdf_passive_joints: list[str] = []
+    for j_el in urdf_root.findall("joint"):
+        if j_el.attrib.get("type") == "fixed":
+            continue
+        jname = j_el.attrib["name"]
+        if j_el.find("mimic") is not None or jname in declared_passive:
+            urdf_passive_joints.append(jname)
+        else:
+            urdf_actuated_joints.append(jname)
+    if set(urdf_actuated_joints) != set(canonical):
         failures.append(
             f"URDF joints mismatch joint_map canonical_order: "
-            f"missing={sorted(set(canonical) - set(urdf_joints))}, "
-            f"extra={sorted(set(urdf_joints) - set(canonical))}"
+            f"missing={sorted(set(canonical) - set(urdf_actuated_joints))}, "
+            f"extra={sorted(set(urdf_actuated_joints) - set(canonical))}"
         )
+    for pj in urdf_passive_joints:
+        if mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, pj) < 0:
+            failures.append(f"URDF passive mimic joint {pj!r} missing from compiled model.xml")
 
-    # 3. OpenUSD ASCII sanity
-    usd_text = usd_path.read_text(encoding="utf-8")
-    if not usd_text.startswith("#usda 1.0") or "PhysicsArticulationRootAPI" not in usd_text:
-        failures.append("model.usd missing #usda 1.0 header or PhysicsArticulationRootAPI")
+    # 3. OpenUSD format sanity (accepts genuine PXR-USDC binary crate or #usda 1.0 ASCII)
+    usd_raw = usd_path.read_bytes()
+    if usd_raw[:8] == b"PXR-USDC":
+        metrics["usd_format"] = "usdc"
+    elif usd_raw.startswith(b"#usda 1.0"):
+        metrics["usd_format"] = "usda"
+        if b"PhysicsArticulationRootAPI" not in usd_raw:
+            failures.append("model.usd ASCII stage missing PhysicsArticulationRootAPI")
+    else:
+        metrics["usd_format"] = "invalid"
+        failures.append("model.usd missing valid OpenUSD header (PXR-USDC or #usda 1.0)")
 
     # 4. SRDF sanity
     srdf_root = ET.parse(srdf_path).getroot()
@@ -276,6 +302,178 @@ def gate_2_mujoco_compile_and_static_hygiene(
 
     return GateResult(
         gate_id="G2_mujoco_compile_and_static_hygiene",
+        passed=len(failures) == 0,
+        metrics=metrics,
+        failures=failures,
+    )
+
+
+def gate_2b_official_upstream_cad_and_sha(
+    spec: EmbodimentSpecV2,
+    compiled_dir: Path,
+    *,
+    target_pool: TargetPool = "commercial_clean",
+) -> GateResult:
+    """Enforce real 40-hex upstream commit SHAs, verified SPDX/URLs, and genuine CAD meshes (zero visual proxies)."""
+    failures: list[str] = []
+    metrics: dict[str, Any] = {}
+
+    # 1. Verify every upstream source pins a genuine 40-char lowercase hex Git SHA and clean URL/SPDX
+    pinned_shas: list[str] = []
+    for src in spec.provenance.upstream_sources:
+        if not _SHA40_RE.fullmatch(src.commit):
+            failures.append(
+                f"Upstream source {src.name!r} uses placeholder/invalid commit {src.commit!r} "
+                "(must be real 40-char lowercase hex Git commit SHA)"
+            )
+        else:
+            pinned_shas.append(src.commit)
+        if not src.repo.startswith("https://"):
+            failures.append(f"Upstream source {src.name!r} repo must be an HTTPS URL: {src.repo!r}")
+        if _BANNED_UPSTREAM_RE.search(f"{src.name} {src.repo}"):
+            failures.append(f"Upstream source {src.name!r} ({src.repo}) matches banned repository/robot rule")
+        if target_pool == "commercial_clean" and src.spdx_license not in LicenseFirewall.ALLOWLIST:
+            failures.append(
+                f"Upstream source {src.name!r} license {src.spdx_license!r} not in commercial_clean SPDX allowlist"
+            )
+    metrics["upstream_source_count"] = len(spec.provenance.upstream_sources)
+    metrics["valid_sha40_count"] = len(pinned_shas)
+
+    # 2. Verify compiled model.xml uses real official CAD meshes with zero capsule/box visual proxies
+    mjcf_path = compiled_dir / "model.xml"
+    try:
+        model = mujoco.MjModel.from_xml_path(str(mjcf_path))
+    except Exception as exc:
+        return GateResult(
+            gate_id="G2b_official_upstream_cad_and_sha",
+            passed=False,
+            metrics=metrics,
+            failures=[f"Failed to load model.xml for CAD audit: {exc}"],
+        )
+
+    metrics["nmesh"] = int(model.nmesh)
+    metrics["nmeshvert_total"] = int(model.nmeshvert)
+    if int(model.nmesh) < 5:
+        failures.append(f"Compiled model.xml has only {model.nmesh} meshes (< 5 official CAD meshes required)")
+
+    visual_mesh_geoms = 0
+    visual_capsule_geoms: list[str] = []
+    visual_primitive_geoms: list[str] = []
+    used_visual_mesh_ids: set[int] = set()
+    for g in range(model.ngeom):
+        if int(model.geom_group[g]) != 2:
+            continue
+        gname = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, g) or f"geom_{g}"
+        gtype = int(model.geom_type[g])
+        if gtype == int(mujoco.mjtGeom.mjGEOM_MESH):
+            visual_mesh_geoms += 1
+            mid = int(model.geom_dataid[g])
+            if mid >= 0:
+                used_visual_mesh_ids.add(mid)
+        elif gtype == int(mujoco.mjtGeom.mjGEOM_CAPSULE):
+            visual_capsule_geoms.append(gname)
+        else:
+            visual_primitive_geoms.append(gname)
+
+    visual_vertices = sum(int(model.mesh_vertnum[mid]) for mid in used_visual_mesh_ids)
+    metrics["visual_mesh_geom_count"] = visual_mesh_geoms
+    metrics["visual_mesh_unique_count"] = len(used_visual_mesh_ids)
+    metrics["visual_mesh_vertices"] = visual_vertices
+    metrics["visual_capsule_proxy_count"] = len(visual_capsule_geoms)
+    metrics["visual_primitive_proxy_count"] = len(visual_primitive_geoms)
+
+    if visual_mesh_geoms < 5:
+        failures.append(f"Visual mesh geom count {visual_mesh_geoms} < 5")
+    if visual_vertices < 2000:
+        failures.append(f"Total visual CAD vertices {visual_vertices} < 2000 (insufficient CAD detail)")
+    if visual_capsule_geoms:
+        failures.append(f"Forbidden visual capsule proxies found: {visual_capsule_geoms[:6]}")
+    if visual_primitive_geoms:
+        failures.append(
+            f"Forbidden primitive visual proxies masquerading as robot housings: {visual_primitive_geoms[:6]}"
+        )
+
+    # 3. Verify every <mesh file="..."> in model.xml exists on disk and is hashed in provenance.json
+    mjcf_root = ET.parse(mjcf_path).getroot()
+    prov_path = compiled_dir / "provenance.json"
+    recorded_by_rel: dict[str, str] = {}
+    if prov_path.is_file():
+        prov = json.loads(prov_path.read_text(encoding="utf-8"))
+        for rec in prov.get("records", []):
+            fp = rec.get("file_path")
+            sha = rec.get("sha256")
+            if fp and sha:
+                recorded_by_rel[str(fp)] = str(sha).lower()
+
+    declared_mesh_files = 0
+    for mesh_el in mjcf_root.findall("./asset/mesh"):
+        rel = mesh_el.attrib.get("file", "")
+        if not rel:
+            continue
+        declared_mesh_files += 1
+        mfp = compiled_dir / rel
+        if not mfp.is_file():
+            failures.append(f"Missing mesh file referenced in model.xml: {rel}")
+            continue
+        if rel not in recorded_by_rel:
+            failures.append(f"Mesh file {rel!r} referenced in model.xml is missing from provenance.json")
+        else:
+            actual_sha = hashlib.sha256(mfp.read_bytes()).hexdigest().lower()
+            if actual_sha != recorded_by_rel[rel]:
+                failures.append(f"Mesh file {rel!r} SHA-256 mismatch against provenance.json")
+    metrics["declared_mesh_files"] = declared_mesh_files
+
+    return GateResult(
+        gate_id="G2b_official_upstream_cad_and_sha",
+        passed=len(failures) == 0,
+        metrics=metrics,
+        failures=failures,
+    )
+
+
+def gate_2c_openusd_pxr_stage_integrity(
+    spec: EmbodimentSpecV2,
+    compiled_dir: Path,
+) -> GateResult:
+    """Open compiled ``model.usd`` via real ``pxr.Usd.Stage.Open`` and validate Mesh prims + ArticulationRootAPI."""
+    failures: list[str] = []
+    usd_path = compiled_dir / "model.usd"
+    info = inspect_openusd_stage(usd_path)
+    metrics: dict[str, Any] = {
+        "file_format": info.get("file_format"),
+        "up_axis": info.get("up_axis"),
+        "meters_per_unit": info.get("meters_per_unit"),
+        "prim_count": info.get("prim_count", 0),
+        "mesh_prim_count": info.get("mesh_prim_count", 0),
+        "empty_mesh_prims": info.get("empty_mesh_prims", 0),
+        "total_mesh_points": info.get("total_mesh_points", 0),
+        "articulation_root_count": len(info.get("articulation_root_prims", [])),
+        "rigid_body_count": info.get("rigid_body_count", 0),
+        "joint_count": info.get("joint_count", 0),
+    }
+    if not info.get("ok"):
+        failures.extend(info.get("errors") or ["pxr.Usd.Stage.Open failed"])
+    else:
+        min_meshes = 5 if (spec.upstream_ingest is None or spec.upstream_ingest.require_official_cad) else 1
+        if int(metrics["mesh_prim_count"]) < min_meshes:
+            failures.append(
+                f"OpenUSD stage has {metrics['mesh_prim_count']} UsdGeom.Mesh prims (< {min_meshes} required)"
+            )
+        if int(metrics["empty_mesh_prims"]) > 0:
+            failures.append(f"OpenUSD stage contains {metrics['empty_mesh_prims']} empty Mesh prim(s)")
+        if int(metrics["total_mesh_points"]) < 2000:
+            failures.append(
+                f"OpenUSD stage has only {metrics['total_mesh_points']} mesh points (< 2000 required for CAD)"
+            )
+        if int(metrics["articulation_root_count"]) < 1:
+            failures.append("OpenUSD stage missing UsdPhysics.ArticulationRootAPI")
+        if int(metrics["rigid_body_count"]) < 1:
+            failures.append("OpenUSD stage missing UsdPhysics.RigidBodyAPI prims")
+        if str(metrics["up_axis"]).upper() != "Z":
+            failures.append(f"OpenUSD stage upAxis must be Z, got {metrics['up_axis']!r}")
+
+    return GateResult(
+        gate_id="G2c_openusd_pxr_stage_integrity",
         passed=len(failures) == 0,
         metrics=metrics,
         failures=failures,
@@ -326,7 +524,7 @@ def gate_3_physics_drop_and_joint_sweep(
     # Joint sweep across limits + gravity-hold test on prismatic torso lift
     swept = 0
     lift_drift_m = 0.0
-    for _, j in spec.all_joints():
+    for group_name, j in spec.all_joints():
         if j.joint_type == "continuous":
             continue
         jid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, j.name)
@@ -343,8 +541,8 @@ def gate_3_physics_drop_and_joint_sweep(
                 break
         swept += 1
 
-        # Gravity hold test for vertical prismatic lift joints under zero actuator command
-        if j.joint_type == "slide" and abs(j.axis[2]) > 0.9:
+        # Gravity hold test for vertical prismatic torso lift joints under zero actuator command
+        if group_name == "torso" and j.joint_type == "slide" and abs(j.axis[2]) > 0.9:
             mujoco.mj_resetData(model, data)
             if spec.base.floating_base:
                 data.qpos[2] = spec.base.start_height_m
@@ -570,6 +768,333 @@ def gate_5_doorway_and_reachability_honesty(
     )
 
 
+def _rpy_to_rotmat(roll: float, pitch: float, yaw: float) -> np.ndarray:
+    """URDF intrinsic ZYX / extrinsic XYZ rotation matrix Rz(yaw) @ Ry(pitch) @ Rx(roll)."""
+    cr, sr = math.cos(roll), math.sin(roll)
+    cp, sp = math.cos(pitch), math.sin(pitch)
+    cy, sy = math.cos(yaw), math.sin(yaw)
+    return np.array(
+        [
+            [cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr],
+            [sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr],
+            [-sp, cp * sr, cp * cr],
+        ],
+        dtype=np.float64,
+    )
+
+
+def _axis_angle_to_rotmat(axis: np.ndarray, theta: float) -> np.ndarray:
+    norm = float(np.linalg.norm(axis))
+    if norm <= 1e-12:
+        return np.eye(3, dtype=np.float64)
+    x, y, z = axis / norm
+    c, s = math.cos(theta), math.sin(theta)
+    oc = 1.0 - c
+    return np.array(
+        [
+            [c + x * x * oc, x * y * oc - z * s, x * z * oc + y * s],
+            [y * x * oc + z * s, c + y * y * oc, y * z * oc - x * s],
+            [z * x * oc - y * s, z * y * oc + x * s, c + z * z * oc],
+        ],
+        dtype=np.float64,
+    )
+
+
+def _parse_urdf_kinematics(urdf_path: Path) -> tuple[
+    str,
+    dict[str, float],
+    dict[str, list[dict[str, Any]]],
+    dict[str, tuple[str, float, float]],
+]:
+    """Parse full SE(3) URDF link masses, joint graph (with xyz/rpy), and mimic joint rules."""
+    root = ET.parse(urdf_path).getroot()
+    link_masses: dict[str, float] = {}
+    for link_el in root.findall("link"):
+        lname = link_el.attrib["name"]
+        m_val = 0.0
+        inert = link_el.find("inertial")
+        if inert is not None:
+            mass_el = inert.find("mass")
+            if mass_el is not None:
+                m_val = float(mass_el.attrib.get("value", "0"))
+        link_masses[lname] = m_val
+
+    children: dict[str, list[dict[str, Any]]] = {}
+    all_children: set[str] = set()
+    mimic_map: dict[str, tuple[str, float, float]] = {}
+
+    for j_el in root.findall("joint"):
+        jname = j_el.attrib["name"]
+        jtype = j_el.attrib["type"]
+        parent_el = j_el.find("parent")
+        child_el = j_el.find("child")
+        if parent_el is None or child_el is None:
+            continue
+        parent = parent_el.attrib["link"]
+        child = child_el.attrib["link"]
+        origin_el = j_el.find("origin")
+        xyz = (
+            np.asarray([float(v) for v in origin_el.attrib["xyz"].split()], dtype=np.float64)
+            if origin_el is not None and "xyz" in origin_el.attrib
+            else np.zeros(3, dtype=np.float64)
+        )
+        rpy = (
+            [float(v) for v in origin_el.attrib["rpy"].split()]
+            if origin_el is not None and "rpy" in origin_el.attrib
+            else [0.0, 0.0, 0.0]
+        )
+        axis_el = j_el.find("axis")
+        axis = (
+            np.asarray([float(v) for v in axis_el.attrib["xyz"].split()], dtype=np.float64)
+            if axis_el is not None and "xyz" in axis_el.attrib
+            else np.array([1.0, 0.0, 0.0], dtype=np.float64)
+        )
+        mimic_el = j_el.find("mimic")
+        if mimic_el is not None:
+            mimic_map[jname] = (
+                mimic_el.attrib["joint"],
+                float(mimic_el.attrib.get("multiplier", "1.0")),
+                float(mimic_el.attrib.get("offset", "0.0")),
+            )
+
+        t_origin = np.eye(4, dtype=np.float64)
+        t_origin[:3, :3] = _rpy_to_rotmat(rpy[0], rpy[1], rpy[2])
+        t_origin[:3, 3] = xyz
+
+        children.setdefault(parent, []).append(
+            {
+                "name": jname,
+                "type": jtype,
+                "child": child,
+                "t_origin": t_origin,
+                "axis": axis,
+            }
+        )
+        all_children.add(child)
+
+    root_links = [lname for lname in link_masses if lname not in all_children]
+    if len(root_links) != 1:
+        raise ValueError(f"Expected exactly 1 URDF root link in {urdf_path}, found {root_links}")
+    return root_links[0], link_masses, children, mimic_map
+
+
+def _eval_urdf_fk(
+    root_link: str,
+    children: dict[str, list[dict[str, Any]]],
+    q_by_joint: dict[str, float],
+    root_pos: np.ndarray,
+    root_rot: np.ndarray,
+) -> dict[str, np.ndarray]:
+    t0 = np.eye(4, dtype=np.float64)
+    t0[:3, :3] = root_rot
+    t0[:3, 3] = root_pos
+    poses: dict[str, np.ndarray] = {root_link: t0}
+    stack = [root_link]
+    while stack:
+        parent = stack.pop()
+        t_parent = poses[parent]
+        for j in children.get(parent, []):
+            t_local = j["t_origin"].copy()
+            q = q_by_joint.get(j["name"], 0.0)
+            jtype = j["type"]
+            if jtype in ("revolute", "continuous"):
+                t_motion = np.eye(4, dtype=np.float64)
+                t_motion[:3, :3] = _axis_angle_to_rotmat(j["axis"], q)
+                t_local = t_local @ t_motion
+            elif jtype == "prismatic":
+                ax = j["axis"]
+                nrm = float(np.linalg.norm(ax))
+                t_motion = np.eye(4, dtype=np.float64)
+                if nrm > 1e-12:
+                    t_motion[:3, 3] = (ax / nrm) * q
+                t_local = t_local @ t_motion
+            poses[j["child"]] = t_parent @ t_local
+            stack.append(j["child"])
+    return poses
+
+
+def gate_5b_urdf_mjcf_fk_and_inertia_parity(
+    spec: EmbodimentSpecV2,
+    compiled_dir: Path,
+    *,
+    num_samples: int = 20,
+) -> GateResult:
+    """Compare compiled ``model.xml`` vs ``model.urdf`` FK (20 random configs, <=0.5 mm) & mass parity (<=1%)."""
+    failures: list[str] = []
+    metrics: dict[str, Any] = {"fk_samples": num_samples}
+
+    mjcf_path = compiled_dir / "model.xml"
+    urdf_path = compiled_dir / "model.urdf"
+    try:
+        model = mujoco.MjModel.from_xml_path(str(mjcf_path))
+        data = mujoco.MjData(model)
+        root_link, link_masses, children, mimic_map = _parse_urdf_kinematics(urdf_path)
+    except Exception as exc:
+        return GateResult(
+            gate_id="G5b_urdf_mjcf_fk_and_inertia_parity",
+            passed=False,
+            metrics=metrics,
+            failures=[f"Failed to parse model.xml/model.urdf for parity check: {exc}"],
+        )
+
+    # Also incorporate passive mimic mappings from joint_map.json if any
+    jmap = json.loads((compiled_dir / "joint_map.json").read_text(encoding="utf-8"))
+    for pj_name, pj_info in jmap.get("passive_mimic_joints", {}).items():
+        if pj_name not in mimic_map and isinstance(pj_info, dict) and "driver" in pj_info:
+            mimic_map[pj_name] = (
+                str(pj_info["driver"]),
+                float(pj_info.get("multiplier", 1.0)),
+                float(pj_info.get("offset", 0.0)),
+            )
+
+    # 1. Total mass and per-body mass parity (<= 1.0%)
+    urdf_total_mass = float(sum(link_masses.values()))
+    mjcf_total_mass = float(np.sum(model.body_mass[1:]))
+    total_mass_rel_err = abs(mjcf_total_mass - urdf_total_mass) / max(urdf_total_mass, 1e-6)
+    metrics["urdf_total_mass_kg"] = round(urdf_total_mass, 5)
+    metrics["mjcf_total_mass_kg"] = round(mjcf_total_mass, 5)
+    metrics["total_mass_rel_err_pct"] = round(total_mass_rel_err * 100.0, 4)
+    if total_mass_rel_err > 0.01:
+        failures.append(
+            f"Total mass drift between MJCF ({mjcf_total_mass:.4f} kg) and URDF ({urdf_total_mass:.4f} kg): "
+            f"{total_mass_rel_err * 100.0:.2f}% > 1.0%"
+        )
+
+    # Map every URDF link to the nearest ancestor present as a MuJoCo body (handles fixed-link merging cleanly)
+    mjcf_bodies = {
+        mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, b): b
+        for b in range(1, model.nbody)
+        if mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, b)
+    }
+    urdf_owner_mass: dict[str, float] = {}
+
+    def _accum_mass(lname: str, current_owner: str | None) -> None:
+        owner = lname if lname in mjcf_bodies else current_owner
+        if owner is not None:
+            urdf_owner_mass[owner] = urdf_owner_mass.get(owner, 0.0) + link_masses.get(lname, 0.0)
+        for j in children.get(lname, []):
+            _accum_mass(j["child"], owner)
+
+    _accum_mass(root_link, root_link if root_link in mjcf_bodies else None)
+
+    max_link_mass_rel_err = 0.0
+    worst_mass_link = ""
+    for bname, urdf_m in urdf_owner_mass.items():
+        if bname not in mjcf_bodies:
+            continue
+        mj_m = float(model.body_mass[mjcf_bodies[bname]])
+        if max(urdf_m, mj_m) < 1e-3:
+            continue
+        rel = abs(mj_m - urdf_m) / max(urdf_m, 1e-6)
+        if rel > max_link_mass_rel_err:
+            max_link_mass_rel_err = rel
+            worst_mass_link = bname
+        if rel > 0.01:
+            failures.append(
+                f"Per-link mass mismatch on {bname!r}: MJCF={mj_m:.4f} kg vs URDF={urdf_m:.4f} kg "
+                f"({rel * 100.0:.2f}% > 1.0%)"
+            )
+    metrics["max_link_mass_rel_err_pct"] = round(max_link_mass_rel_err * 100.0, 4)
+    metrics["worst_mass_link"] = worst_mass_link
+
+    # 2. Sample 20 random valid joint configs and verify EE & link FK parity (<= 0.5 mm)
+    rng = np.random.default_rng(20261221)
+    root_bid = mjcf_bodies.get(root_link)
+    if root_bid is None:
+        failures.append(f"URDF root link {root_link!r} not found as MuJoCo body")
+        return GateResult(
+            gate_id="G5b_urdf_mjcf_fk_and_inertia_parity",
+            passed=False,
+            metrics=metrics,
+            failures=failures,
+        )
+
+    max_ee_err_mm = 0.0
+    max_link_err_mm = 0.0
+    worst_ee_label = ""
+    worst_link_label = ""
+
+    for _ in range(num_samples):
+        mujoco.mj_resetData(model, data)
+        if spec.base.floating_base:
+            data.qpos[2] = spec.base.start_height_m
+            data.qpos[3:7] = [1.0, 0.0, 0.0, 0.0]
+
+        q_map: dict[str, float] = {}
+        for _, j in spec.all_joints():
+            lo, hi = j.limits_si if j.joint_type != "continuous" else (-math.pi, math.pi)
+            qv = float(rng.uniform(lo, hi))
+            q_map[j.name] = qv
+            jid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, j.name)
+            if jid >= 0:
+                data.qpos[model.jnt_qposadr[jid]] = qv
+
+        # Resolve passive mimic joints (up to 3 hops for chained mimics)
+        for _hop in range(3):
+            for m_jnt, (drv, mult, off) in mimic_map.items():
+                if drv in q_map:
+                    mv = mult * q_map[drv] + off
+                    q_map[m_jnt] = mv
+                    jid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, m_jnt)
+                    if jid >= 0:
+                        data.qpos[model.jnt_qposadr[jid]] = mv
+
+        mujoco.mj_forward(model, data)
+        root_pos = np.asarray(data.xpos[root_bid], dtype=np.float64)
+        root_rot = np.asarray(data.xmat[root_bid], dtype=np.float64).reshape(3, 3)
+        urdf_poses = _eval_urdf_fk(root_link, children, q_map, root_pos, root_rot)
+
+        # End-effector tip link & EE site parity
+        for side, arm in spec.arms.items():
+            tip = arm.joints[-1].link_name
+            tip_bid = mjcf_bodies.get(tip)
+            if tip_bid is not None and tip in urdf_poses:
+                err_mm = float(np.linalg.norm(data.xpos[tip_bid] - urdf_poses[tip][:3, 3])) * 1000.0
+                if err_mm > max_ee_err_mm:
+                    max_ee_err_mm = err_mm
+                    worst_ee_label = f"{side}:{tip}"
+            sid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, arm.ee_site_name)
+            if sid >= 0 and tip in urdf_poses:
+                if arm.ee_site_name in urdf_poses:
+                    urdf_ee_pos = urdf_poses[arm.ee_site_name][:3, 3]
+                else:
+                    off = np.asarray(arm.ee_site_offset_m, dtype=np.float64)
+                    urdf_ee_pos = urdf_poses[tip][:3, :3] @ off + urdf_poses[tip][:3, 3]
+                err_mm = float(np.linalg.norm(data.site_xpos[sid] - urdf_ee_pos)) * 1000.0
+                if err_mm > max_ee_err_mm:
+                    max_ee_err_mm = err_mm
+                    worst_ee_label = f"{side}:{arm.ee_site_name}"
+
+        # All shared named bodies parity
+        for bname, bid in mjcf_bodies.items():
+            if bname in urdf_poses:
+                err_mm = float(np.linalg.norm(data.xpos[bid] - urdf_poses[bname][:3, 3])) * 1000.0
+                if err_mm > max_link_err_mm:
+                    max_link_err_mm = err_mm
+                    worst_link_label = bname
+
+    metrics["max_ee_fk_err_mm"] = round(max_ee_err_mm, 5)
+    metrics["worst_ee_frame"] = worst_ee_label
+    metrics["max_link_fk_err_mm"] = round(max_link_err_mm, 5)
+    metrics["worst_link_frame"] = worst_link_label
+
+    if max_ee_err_mm > 0.5:
+        failures.append(
+            f"MJCF-vs-URDF end-effector FK parity drift {max_ee_err_mm:.4f} mm > 0.5 mm (worst={worst_ee_label})"
+        )
+    if max_link_err_mm > 0.5:
+        failures.append(
+            f"MJCF-vs-URDF link FK parity drift {max_link_err_mm:.4f} mm > 0.5 mm (worst={worst_link_label})"
+        )
+
+    return GateResult(
+        gate_id="G5b_urdf_mjcf_fk_and_inertia_parity",
+        passed=len(failures) == 0,
+        metrics=metrics,
+        failures=failures,
+    )
+
+
 def gate_6_self_collision_free_stow(
     spec: EmbodimentSpecV2,
     compiled_dir: Path,
@@ -607,13 +1132,32 @@ def gate_6_self_collision_free_stow(
         gy = float(data.geom_xpos[g, 1])
         r_bound = float(model.geom_rbound[g])
         gtype = int(model.geom_type[g])
-        if gtype == int(mujoco.mjtGeom.mjGEOM_BOX):
-            half_y = float(model.geom_size[g, 1])
+        if gtype == int(mujoco.mjtGeom.mjGEOM_MESH):
+            mid = int(model.geom_dataid[g])
+            if mid >= 0 and int(model.mesh_vertnum[mid]) > 0:
+                vadr = int(model.mesh_vertadr[mid])
+                vnum = int(model.mesh_vertnum[mid])
+                verts = model.mesh_vert[vadr : vadr + vnum]
+                rot = data.geom_xmat[g].reshape(3, 3)
+                wy = verts @ rot[1] + gy
+                y_min = min(y_min, float(np.min(wy)))
+                y_max = max(y_max, float(np.max(wy)))
+                continue
+            half_y = r_bound
+        elif gtype == int(mujoco.mjtGeom.mjGEOM_BOX):
+            rot = data.geom_xmat[g].reshape(3, 3)
+            half_y = float(np.sum(np.abs(rot[1]) * model.geom_size[g]))
         elif gtype in (int(mujoco.mjtGeom.mjGEOM_CAPSULE), int(mujoco.mjtGeom.mjGEOM_SPHERE)):
             half_y = float(model.geom_size[g, 0])
+            if gtype == int(mujoco.mjtGeom.mjGEOM_CAPSULE):
+                rot = data.geom_xmat[g].reshape(3, 3)
+                half_y += abs(float(rot[1, 2])) * float(model.geom_size[g, 1])
         elif gtype == int(mujoco.mjtGeom.mjGEOM_CYLINDER):
-            # Wheel axis along Y: thickness along Y is geom_size[1]
-            half_y = float(model.geom_size[g, 1])
+            rot = data.geom_xmat[g].reshape(3, 3)
+            rad = float(model.geom_size[g, 0])
+            hl = float(model.geom_size[g, 1])
+            ny = float(rot[1, 2])
+            half_y = abs(ny) * hl + math.sqrt(max(0.0, 1.0 - ny * ny)) * rad
         else:
             half_y = r_bound
         y_min = min(y_min, gy - half_y)
@@ -693,7 +1237,7 @@ def run_all_gates(
     repo_root: Path | str | None = None,
     target_pool: TargetPool = "commercial_clean",
 ) -> QualificationReport:
-    """Execute all 7 onboarding gates (G1..G7) against an embodiment directory and compiled bundle."""
+    """Execute all 10 onboarding gates (G1..G7 + G2b/G2c/G5b) against an embodiment directory and compiled bundle."""
     emb_dir = Path(embodiment_dir).resolve()
     comp_dir = Path(compiled_dir).resolve() if compiled_dir is not None else (emb_dir / "compiled")
     spec = load_embodiment_spec(emb_dir / "embodiment.yaml")
@@ -701,9 +1245,12 @@ def run_all_gates(
     results = [
         gate_1_spdx_provenance(spec, emb_dir, comp_dir, target_pool=target_pool),
         gate_2_mujoco_compile_and_static_hygiene(spec, comp_dir),
+        gate_2b_official_upstream_cad_and_sha(spec, comp_dir, target_pool=target_pool),
+        gate_2c_openusd_pxr_stage_integrity(spec, comp_dir),
         gate_3_physics_drop_and_joint_sweep(spec, comp_dir),
         gate_4_inertia_and_friction_bounds(spec, comp_dir),
         gate_5_doorway_and_reachability_honesty(spec, comp_dir),
+        gate_5b_urdf_mjcf_fk_and_inertia_parity(spec, comp_dir),
         gate_6_self_collision_free_stow(spec, comp_dir),
         gate_7_existing_bodies_zero_regression(Path(repo_root) if repo_root else None),
     ]

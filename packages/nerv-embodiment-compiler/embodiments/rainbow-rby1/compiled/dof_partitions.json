@@ -29,8 +29,8 @@
   "groups": {
     "base": {
       "joints": [
-        "base_left_wheel",
-        "base_right_wheel"
+        "left_wheel",
+        "right_wheel"
       ],
       "control_modes": [
         "base_twist_2d",
@@ -52,7 +52,6 @@
         "torso_5"
       ],
       "control_modes": [
-        "torso_z",
         "joint_pos"
       ],
       "always_on": false,
@@ -84,7 +83,7 @@
     },
     "left_gripper": {
       "joints": [
-        "left_gripper_finger"
+        "gripper_finger_l1"
       ],
       "control_modes": [
         "gripper_norm",
@@ -94,7 +93,7 @@
       "non_holonomic": false,
       "ee_site": "left_gripperframe",
       "closed_q_rad": 0.0,
-      "open_q_rad": 0.045
+      "open_q_rad": -0.05
     },
     "right_arm": {
       "joints": [
@@ -119,7 +118,7 @@
     },
     "right_gripper": {
       "joints": [
-        "right_gripper_finger"
+        "gripper_finger_r1"
       ],
       "control_modes": [
         "gripper_norm",
@@ -129,7 +128,7 @@
       "non_holonomic": false,
       "ee_site": "right_gripperframe",
       "closed_q_rad": 0.0,
-      "open_q_rad": 0.045
+      "open_q_rad": -0.05
     },
     "head": {
       "joints": [

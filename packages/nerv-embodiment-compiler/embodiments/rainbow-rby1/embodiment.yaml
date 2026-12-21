@@ -1,376 +1,1569 @@
 schema_version: 2
 embodiment_id: rainbow-rby1
 family: wheeled_humanoid
-label: "Rainbow Robotics RB-Y1 (0.60 m Base + 6-DoF Torso + Dual 7-DoF Arms)"
-label_zh: "Rainbow Robotics RB-Y1 轮式人形机器人"
-version: "2.0.0"
+label: Rainbow Robotics RB-Y1A v1.2 (0.60 m Diff-Drive + 6-DoF Torso + Dual 7-DoF
+  Arms)
+label_zh: Rainbow Robotics RB-Y1A v1.2 轮式双臂人形机器人
+version: 2.0.0
 tier: tier0
-tagline: "Wheeled dual-arm humanoid with 6-DoF elevating/bending torso clearing 0.72 m residential doorways (+60 mm/side)"
-tagline_zh: "配备 6 自由度升降折弯躯干与双 7 轴臂的轮式人形机器人，0.60 m 底盘留有 +60 mm/侧 窄门余量"
-description: "Rainbow Robotics RB-Y1 commercial wheeled humanoid combining a 0.60 m differential base, 6-DoF articulating lifting/bending torso, dual 7-DoF arms, parallel grippers, head RGB-D stereo rig, wrist RGB-D cameras, 3D LiDAR, and per-mesh Gate-1 Apache-2.0 provenance."
-description_zh: "商用轮式双臂人形平台，具备 0.60 m 移动底盘、6 自由度折弯升降躯干、双 7 自由度机械臂、头部及腕部 RGB-D 传感器与逐网格 Apache-2.0 版权审计记录。"
-
+tagline: Official Rainbow Robotics RB-Y1A v1.2 wheeled humanoid with 6-DoF articulated
+  torso and dual 7-DoF arms
+tagline_zh: 官方原版 Rainbow Robotics RB-Y1A v1.2 轮式双臂人形机器人
+description: Compiled directly from official RainbowRobotics/rby1-sdk (model_v1.2)
+  and google-deepmind/mujoco_menagerie/rainbow_robotics_rby1.
+description_zh: 直接编译自官方 RainbowRobotics/rby1-sdk 与 mujoco_menagerie 真实 CAD 模型与动力学参数。
 conventions:
   base_frame: base_link
   axes: FLU
   quaternion_order: wxyz
-
 base:
   module: base/rainbow_rby1_diff_drive
   kinematic_class: diff_drive
-  root_link_name: base_link
+  root_link_name: base
   floating_base: true
-  start_height_m: 0.0
-  length_m: 0.62
-  width_m: 0.60
-  height_m: 0.24
-  mass_kg: 46.0
-  com_z_m: 0.13
-  wheel_radius_m: 0.10
-  wheel_track_m: 0.50
-  wheel_width_m: 0.048
-  wheel_friction: [0.95, 0.005, 0.0005]
-  caster_positions_xy_m:
-    - [0.22, 0.20]
-    - [0.22, -0.20]
-    - [-0.22, 0.20]
-    - [-0.22, -0.20]
-  caster_radius_m: 0.032
-  caster_friction: [0.02, 0.001, 0.0005]
+  start_height_m: 0.001
+  length_m: 0.68
+  width_m: 0.6
+  height_m: 0.36
+  mass_kg: 60.0804
+  com_z_m: 0.18
+  wheel_radius_m: 0.1
+  wheel_track_m: 0.53
+  wheel_width_m: 0.05
+  wheel_friction:
+  - 0.95
+  - 0.005
+  - 0.0005
   max_linear_x_m_s: 1.2
   max_linear_y_m_s: 0.0
   max_angular_z_rad_s: 1.5
-  visual_color_rgba: [0.91, 0.92, 0.94, 1.0]
-  accent_color_rgba: [0.18, 0.20, 0.24, 1.0]
   wheel_joints:
-    - name: base_left_wheel
-      joint_type: continuous
-      axis: [0.0, 1.0, 0.0]
-      pos_m: [0.0, 0.25, 0.10]
-      limits_si: [-1000.0, 1000.0]
-      velocity_limit_si: 12.0
-      effort_limit_si: 60.0
-      damping: 0.6
-      armature: 0.025
-      frictionloss: 0.05
-      drive_mode: velocity_wheel
-      kp: 0.0
-      kd: 14.0
-      link_name: base_left_wheel_link
-      link_length_m: 0.048
-      link_radius_m: 0.10
-      link_mass_kg: 2.0
-    - name: base_right_wheel
-      joint_type: continuous
-      axis: [0.0, 1.0, 0.0]
-      pos_m: [0.0, -0.25, 0.10]
-      limits_si: [-1000.0, 1000.0]
-      velocity_limit_si: 12.0
-      effort_limit_si: 60.0
-      damping: 0.6
-      armature: 0.025
-      frictionloss: 0.05
-      drive_mode: velocity_wheel
-      kp: 0.0
-      kd: 14.0
-      link_name: base_right_wheel_link
-      link_length_m: 0.048
-      link_radius_m: 0.10
-      link_mass_kg: 2.0
-
+  - name: left_wheel
+    joint_type: continuous
+    axis:
+    - 0.0
+    - 1.0
+    - 0.0
+    pos_m:
+    - 0.228
+    - 0.265
+    - 0.1
+    limits_si:
+    - -1000.0
+    - 1000.0
+    velocity_limit_si: 15.0
+    effort_limit_si: 80.0
+    default_pos_si: 0.0
+    damping: 5.0
+    armature: 0.01
+    frictionloss: 0.0
+    drive_mode: velocity_wheel
+    kp: 0.0
+    kd: 15.0
+    link_name: wheel_l
+    link_length_m: 0.15
+    link_radius_m: 0.035
+    link_mass_kg: 1.37784
+    link_dir:
+    - 0.0
+    - 0.0
+    - -1.0
+  - name: right_wheel
+    joint_type: continuous
+    axis:
+    - 0.0
+    - 1.0
+    - 0.0
+    pos_m:
+    - 0.228
+    - -0.265
+    - 0.1
+    limits_si:
+    - -1000.0
+    - 1000.0
+    velocity_limit_si: 15.0
+    effort_limit_si: 80.0
+    default_pos_si: 0.0
+    damping: 5.0
+    armature: 0.01
+    frictionloss: 0.0
+    drive_mode: velocity_wheel
+    kp: 0.0
+    kd: 15.0
+    link_name: wheel_r
+    link_length_m: 0.15
+    link_radius_m: 0.035
+    link_mass_kg: 1.37784
+    link_dir:
+    - 0.0
+    - 0.0
+    - -1.0
 torso:
-  module: torso/rainbow_rby1_6dof_torso
+  module: torso/rainbow_rby1_6dof
   kind: articulated_6dof
-  mount_pos_m: [-0.04, 0.0, 0.28]
-  dimensions_lwh_m: [0.22, 0.32, 0.34]
-  mass_kg: 18.0
-  max_payload_kg: 42.0
-  lift_stroke_m: 0.52
-  arm_mount_left_pos_m: [0.03, 0.21, 0.26]
-  arm_mount_right_pos_m: [0.03, -0.21, 0.26]
-  head_mount_pos_m: [0.02, 0.0, 0.36]
-  visual_color_rgba: [0.90, 0.91, 0.93, 1.0]
+  mount_pos_m:
+  - 0.0
+  - 0.0
+  - 0.3
+  dimensions_lwh_m:
+  - 0.28
+  - 0.34
+  - 0.72
+  mass_kg: 42.4897
+  max_payload_kg: 60.0
+  lift_stroke_m: 0.0
+  arm_mount_left_pos_m:
+  - 0.0
+  - 0.215
+  - 0.2
+  arm_mount_right_pos_m:
+  - 0.0
+  - -0.215
+  - 0.2
+  head_mount_pos_m:
+  - 0.0
+  - 0.0
+  - 0.35
   joints:
-    - {name: torso_0, joint_type: hinge, axis: [0, 0, 1], pos_m: [-0.04, 0.0, 0.28], limits_si: [-1.2, 1.2], velocity_limit_si: 1.5, effort_limit_si: 180.0, default_pos_si: 0.0, damping: 8.0, armature: 0.05, frictionloss: 0.5, drive_mode: position_actuator, kp: 450.0, kd: 32.0, link_name: torso_0_link, link_length_m: 0.10, link_radius_m: 0.075, link_mass_kg: 3.5, link_dir: [0, 0, 1], color_rgba: [0.22, 0.25, 0.30, 1.0]}
-    - {name: torso_1, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, 0.10], limits_si: [-0.25, 1.10], velocity_limit_si: 1.5, effort_limit_si: 260.0, default_pos_si: 0.35, damping: 12.0, armature: 0.06, frictionloss: 0.8, drive_mode: position_actuator, kp: 600.0, kd: 42.0, link_name: torso_1_link, link_length_m: 0.28, link_radius_m: 0.068, link_mass_kg: 4.5, link_dir: [0, 0, 1], color_rgba: [0.88, 0.90, 0.92, 1.0]}
-    - {name: torso_2, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, 0.28], limits_si: [-2.10, 0.10], velocity_limit_si: 1.5, effort_limit_si: 260.0, default_pos_si: -0.70, damping: 12.0, armature: 0.06, frictionloss: 0.8, drive_mode: position_actuator, kp: 600.0, kd: 42.0, link_name: torso_2_link, link_length_m: 0.28, link_radius_m: 0.065, link_mass_kg: 4.0, link_dir: [0, 0, 1], color_rgba: [0.88, 0.90, 0.92, 1.0]}
-    - {name: torso_3, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, 0.28], limits_si: [-0.20, 1.40], velocity_limit_si: 1.8, effort_limit_si: 200.0, default_pos_si: 0.35, damping: 10.0, armature: 0.05, frictionloss: 0.6, drive_mode: position_actuator, kp: 500.0, kd: 36.0, link_name: torso_3_link, link_length_m: 0.12, link_radius_m: 0.062, link_mass_kg: 2.5, link_dir: [0, 0, 1], color_rgba: [0.22, 0.25, 0.30, 1.0]}
-    - {name: torso_4, joint_type: hinge, axis: [1, 0, 0], pos_m: [0.0, 0.0, 0.12], limits_si: [-0.45, 0.45], velocity_limit_si: 1.8, effort_limit_si: 140.0, default_pos_si: 0.0, damping: 6.0, armature: 0.04, frictionloss: 0.4, drive_mode: position_actuator, kp: 380.0, kd: 28.0, link_name: torso_4_link, link_length_m: 0.08, link_radius_m: 0.058, link_mass_kg: 2.0, link_dir: [0, 0, 1], color_rgba: [0.22, 0.25, 0.30, 1.0]}
-    - {name: torso_5, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.0, 0.0, 0.08], limits_si: [-1.2, 1.2], velocity_limit_si: 2.0, effort_limit_si: 140.0, default_pos_si: 0.0, damping: 6.0, armature: 0.04, frictionloss: 0.4, drive_mode: position_actuator, kp: 380.0, kd: 26.0, link_name: torso_5_link, link_length_m: 0.34, link_radius_m: 0.11, link_mass_kg: 5.5, link_dir: [0, 0, 1], color_rgba: [0.90, 0.91, 0.93, 1.0]}
-
+  - name: torso_0
+    joint_type: hinge
+    axis:
+    - 1.0
+    - 0.0
+    - 0.0
+    pos_m:
+    - 0.0
+    - 0.0
+    - 0.2805
+    limits_si:
+    - -0.349066
+    - 0.349066
+    velocity_limit_si: 3.0
+    effort_limit_si: 300.0
+    default_pos_si: 0.0
+    damping: 5.0
+    armature: 0.01
+    frictionloss: 0.0
+    drive_mode: position_actuator
+    kp: 600.0
+    kd: 45.0
+    link_name: link_torso_0
+    link_length_m: 0.15
+    link_radius_m: 0.035
+    link_mass_kg: 2.24282
+    link_dir:
+    - 0.0
+    - 0.0
+    - -1.0
+  - name: torso_1
+    joint_type: hinge
+    axis:
+    - 0.0
+    - 1.0
+    - 0.0
+    pos_m:
+    - 0.0
+    - 0.0
+    - 0.0
+    limits_si:
+    - -1.0472
+    - 1.52173
+    velocity_limit_si: 3.0
+    effort_limit_si: 300.0
+    default_pos_si: 0.45
+    damping: 5.0
+    armature: 0.01
+    frictionloss: 0.0
+    drive_mode: position_actuator
+    kp: 600.0
+    kd: 45.0
+    link_name: link_torso_1
+    link_length_m: 0.15
+    link_radius_m: 0.035
+    link_mass_kg: 9.72163
+    link_dir:
+    - 0.0
+    - 0.0
+    - -1.0
+  - name: torso_2
+    joint_type: hinge
+    axis:
+    - 0.0
+    - 1.0
+    - 0.0
+    pos_m:
+    - 0.0
+    - 0.0
+    - 0.35
+    limits_si:
+    - -2.47837
+    - 1.5708
+    velocity_limit_si: 3.0
+    effort_limit_si: 300.0
+    default_pos_si: -0.9
+    damping: 5.0
+    armature: 0.01
+    frictionloss: 0.0
+    drive_mode: position_actuator
+    kp: 600.0
+    kd: 45.0
+    link_name: link_torso_2
+    link_length_m: 0.15
+    link_radius_m: 0.035
+    link_mass_kg: 9.21692
+    link_dir:
+    - 0.0
+    - 0.0
+    - -1.0
+  - name: torso_3
+    joint_type: hinge
+    axis:
+    - 0.0
+    - 1.0
+    - 0.0
+    pos_m:
+    - 0.0
+    - 0.0
+    - 0.35
+    limits_si:
+    - -0.785398
+    - 1.5708
+    velocity_limit_si: 3.0
+    effort_limit_si: 300.0
+    default_pos_si: 0.45
+    damping: 5.0
+    armature: 0.01
+    frictionloss: 0.0
+    drive_mode: position_actuator
+    kp: 600.0
+    kd: 45.0
+    link_name: link_torso_3
+    link_length_m: 0.15
+    link_radius_m: 0.035
+    link_mass_kg: 4.18679
+    link_dir:
+    - 0.0
+    - 0.0
+    - -1.0
+  - name: torso_4
+    joint_type: hinge
+    axis:
+    - 1.0
+    - 0.0
+    - 0.0
+    pos_m:
+    - 0.0
+    - 0.0
+    - 0.0
+    limits_si:
+    - -0.523599
+    - 0.523599
+    velocity_limit_si: 3.0
+    effort_limit_si: 300.0
+    default_pos_si: 0.0
+    damping: 5.0
+    armature: 0.01
+    frictionloss: 0.0
+    drive_mode: position_actuator
+    kp: 250.0
+    kd: 20.0
+    link_name: link_torso_4
+    link_length_m: 0.15
+    link_radius_m: 0.035
+    link_mass_kg: 4.45566
+    link_dir:
+    - 0.0
+    - 0.0
+    - -1.0
+  - name: torso_5
+    joint_type: hinge
+    axis:
+    - 0.0
+    - 0.0
+    - 1.0
+    pos_m:
+    - 0.0
+    - 0.0
+    - 0.309427
+    limits_si:
+    - -1.5708
+    - 1.5708
+    velocity_limit_si: 3.0
+    effort_limit_si: 300.0
+    default_pos_si: 0.0
+    damping: 5.0
+    armature: 0.01
+    frictionloss: 0.0
+    drive_mode: position_actuator
+    kp: 250.0
+    kd: 20.0
+    link_name: link_torso_5
+    link_length_m: 0.15
+    link_radius_m: 0.035
+    link_mass_kg: 12.6659
+    link_dir:
+    - 0.0
+    - 0.0
+    - -1.0
 arms:
   left:
-    module: arm/rainbow_rby1_7dof_left
+    module: arm/rainbow_rby1_left_7dof
     side: left
-    prefix: left_
+    prefix: left_arm_
     mount_flange: torso:arm_left
     rated_payload_kg: 3.0
     ee_site_name: left_gripperframe
-    ee_site_offset_m: [0.0, 0.0, -0.095]
+    ee_site_offset_m:
+    - 0.0
+    - 0.0
+    - -0.18
     joints:
-      - {name: left_arm_0, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.03, 0.21, 0.26], limits_si: [-2.6, 2.6], velocity_limit_si: 2.5, effort_limit_si: 48.0, default_pos_si: 0.25, damping: 2.0, armature: 0.02, frictionloss: 0.2, drive_mode: position_actuator, kp: 180.0, kd: 14.0, link_name: left_arm_0_link, link_length_m: 0.08, link_radius_m: 0.040, link_mass_kg: 1.3, link_dir: [0, 0, -1], color_rgba: [0.89, 0.91, 0.93, 1.0]}
-      - {name: left_arm_1, joint_type: hinge, axis: [1, 0, 0], pos_m: [0.0, 0.0, -0.08], limits_si: [-0.30, 2.2], velocity_limit_si: 2.5, effort_limit_si: 48.0, default_pos_si: 0.12, damping: 2.0, armature: 0.02, frictionloss: 0.2, drive_mode: position_actuator, kp: 180.0, kd: 14.0, link_name: left_arm_1_link, link_length_m: 0.16, link_radius_m: 0.037, link_mass_kg: 1.4, link_dir: [0, 0, -1], color_rgba: [0.89, 0.91, 0.93, 1.0]}
-      - {name: left_arm_2, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.0, 0.0, -0.16], limits_si: [-2.8, 2.8], velocity_limit_si: 2.8, effort_limit_si: 32.0, default_pos_si: 0.0, damping: 1.5, armature: 0.015, frictionloss: 0.15, drive_mode: position_actuator, kp: 140.0, kd: 10.0, link_name: left_arm_2_link, link_length_m: 0.15, link_radius_m: 0.034, link_mass_kg: 1.1, link_dir: [0, 0, -1], color_rgba: [0.20, 0.23, 0.28, 1.0]}
-      - {name: left_arm_3, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.15], limits_si: [-2.35, 0.30], velocity_limit_si: 2.8, effort_limit_si: 32.0, default_pos_si: -1.0, damping: 1.5, armature: 0.015, frictionloss: 0.15, drive_mode: position_actuator, kp: 140.0, kd: 10.0, link_name: left_arm_3_link, link_length_m: 0.15, link_radius_m: 0.032, link_mass_kg: 1.0, link_dir: [0, 0, -1], color_rgba: [0.89, 0.91, 0.93, 1.0]}
-      - {name: left_arm_4, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.0, 0.0, -0.15], limits_si: [-2.8, 2.8], velocity_limit_si: 3.2, effort_limit_si: 18.0, default_pos_si: 0.0, damping: 1.0, armature: 0.01, frictionloss: 0.1, drive_mode: position_actuator, kp: 100.0, kd: 8.0, link_name: left_arm_4_link, link_length_m: 0.13, link_radius_m: 0.029, link_mass_kg: 0.8, link_dir: [0, 0, -1], color_rgba: [0.89, 0.91, 0.93, 1.0]}
-      - {name: left_arm_5, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.13], limits_si: [-1.75, 1.75], velocity_limit_si: 3.2, effort_limit_si: 15.0, default_pos_si: 0.0, damping: 0.8, armature: 0.01, frictionloss: 0.1, drive_mode: position_actuator, kp: 90.0, kd: 6.0, link_name: left_arm_5_link, link_length_m: 0.08, link_radius_m: 0.027, link_mass_kg: 0.6, link_dir: [0, 0, -1], color_rgba: [0.20, 0.23, 0.28, 1.0]}
-      - {name: left_arm_6, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.0, 0.0, -0.08], limits_si: [-2.8, 2.8], velocity_limit_si: 3.5, effort_limit_si: 12.0, default_pos_si: 0.0, damping: 0.6, armature: 0.008, frictionloss: 0.08, drive_mode: position_actuator, kp: 80.0, kd: 5.0, link_name: left_arm_6_link, link_length_m: 0.06, link_radius_m: 0.025, link_mass_kg: 0.45, link_dir: [0, 0, -1], color_rgba: [0.20, 0.23, 0.28, 1.0]}
+    - name: left_arm_0
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 1.0
+      - 0.0
+      pos_m:
+      - 0.0
+      - 0.22
+      - 0.080074
+      limits_si:
+      - -2.35619
+      - 2.35619
+      velocity_limit_si: 3.0
+      effort_limit_si: 80.0
+      default_pos_si: 0.1
+      damping: 5.0
+      armature: 0.01
+      frictionloss: 0.0
+      drive_mode: position_actuator
+      kp: 200.0
+      kd: 16.0
+      link_name: link_left_arm_0
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 1.26164
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: left_arm_1
+      joint_type: hinge
+      axis:
+      - 1.0
+      - 0.0
+      - 0.0
+      pos_m:
+      - 0.0
+      - 0.0
+      - 0.0
+      limits_si:
+      - -0.05
+      - 3.14159
+      velocity_limit_si: 3.0
+      effort_limit_si: 80.0
+      default_pos_si: 0.2
+      damping: 5.0
+      armature: 0.01
+      frictionloss: 0.0
+      drive_mode: position_actuator
+      kp: 200.0
+      kd: 16.0
+      link_name: link_left_arm_1
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 1.88139
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: left_arm_2
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.0
+      - 0.0
+      - 0.0
+      limits_si:
+      - -2.0944
+      - 2.0944
+      velocity_limit_si: 3.0
+      effort_limit_si: 80.0
+      default_pos_si: 0.0
+      damping: 5.0
+      armature: 0.01
+      frictionloss: 0.0
+      drive_mode: position_actuator
+      kp: 200.0
+      kd: 16.0
+      link_name: link_left_arm_2
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 2.35634
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: left_arm_3
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 1.0
+      - 0.0
+      pos_m:
+      - 0.031
+      - 0.0
+      - -0.276
+      limits_si:
+      - -2.61799
+      - 0.01
+      velocity_limit_si: 3.0
+      effort_limit_si: 80.0
+      default_pos_si: -1.3
+      damping: 5.0
+      armature: 0.01
+      frictionloss: 0.0
+      drive_mode: position_actuator
+      kp: 110.0
+      kd: 8.0
+      link_name: link_left_arm_3
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 2.00906
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: left_arm_4
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - -0.031
+      - 0.0
+      - -0.256
+      limits_si:
+      - -6.28319
+      - 6.28319
+      velocity_limit_si: 3.0
+      effort_limit_si: 80.0
+      default_pos_si: 0.0
+      damping: 5.0
+      armature: 0.01
+      frictionloss: 0.0
+      drive_mode: position_actuator
+      kp: 110.0
+      kd: 8.0
+      link_name: link_left_arm_4
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.42509
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: left_arm_5
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 1.0
+      - 0.0
+      pos_m:
+      - 0.0
+      - 0.0
+      - 0.0
+      limits_si:
+      - -1.74533
+      - 2.00713
+      velocity_limit_si: 3.0
+      effort_limit_si: 80.0
+      default_pos_si: 0.3
+      damping: 5.0
+      armature: 0.01
+      frictionloss: 0.0
+      drive_mode: position_actuator
+      kp: 110.0
+      kd: 8.0
+      link_name: link_left_arm_5
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 1.60424
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: left_arm_6
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.0
+      - 0.0
+      - 0.0
+      limits_si:
+      - -2.96706
+      - 2.96706
+      velocity_limit_si: 3.0
+      effort_limit_si: 80.0
+      default_pos_si: 0.0
+      damping: 5.0
+      armature: 0.01
+      frictionloss: 0.0
+      drive_mode: position_actuator
+      kp: 110.0
+      kd: 8.0
+      link_name: link_left_arm_6
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.89457
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
   right:
-    module: arm/rainbow_rby1_7dof_right
+    module: arm/rainbow_rby1_right_7dof
     side: right
-    prefix: right_
+    prefix: right_arm_
     mount_flange: torso:arm_right
     rated_payload_kg: 3.0
     ee_site_name: right_gripperframe
-    ee_site_offset_m: [0.0, 0.0, -0.095]
+    ee_site_offset_m:
+    - 0.0
+    - 0.0
+    - -0.18
     joints:
-      - {name: right_arm_0, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.03, -0.21, 0.26], limits_si: [-2.6, 2.6], velocity_limit_si: 2.5, effort_limit_si: 48.0, default_pos_si: 0.25, damping: 2.0, armature: 0.02, frictionloss: 0.2, drive_mode: position_actuator, kp: 180.0, kd: 14.0, link_name: right_arm_0_link, link_length_m: 0.08, link_radius_m: 0.040, link_mass_kg: 1.3, link_dir: [0, 0, -1], color_rgba: [0.89, 0.91, 0.93, 1.0]}
-      - {name: right_arm_1, joint_type: hinge, axis: [1, 0, 0], pos_m: [0.0, 0.0, -0.08], limits_si: [-2.2, 0.30], velocity_limit_si: 2.5, effort_limit_si: 48.0, default_pos_si: -0.12, damping: 2.0, armature: 0.02, frictionloss: 0.2, drive_mode: position_actuator, kp: 180.0, kd: 14.0, link_name: right_arm_1_link, link_length_m: 0.16, link_radius_m: 0.037, link_mass_kg: 1.4, link_dir: [0, 0, -1], color_rgba: [0.89, 0.91, 0.93, 1.0]}
-      - {name: right_arm_2, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.0, 0.0, -0.16], limits_si: [-2.8, 2.8], velocity_limit_si: 2.8, effort_limit_si: 32.0, default_pos_si: 0.0, damping: 1.5, armature: 0.015, frictionloss: 0.15, drive_mode: position_actuator, kp: 140.0, kd: 10.0, link_name: right_arm_2_link, link_length_m: 0.15, link_radius_m: 0.034, link_mass_kg: 1.1, link_dir: [0, 0, -1], color_rgba: [0.20, 0.23, 0.28, 1.0]}
-      - {name: right_arm_3, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.15], limits_si: [-2.35, 0.30], velocity_limit_si: 2.8, effort_limit_si: 32.0, default_pos_si: -1.0, damping: 1.5, armature: 0.015, frictionloss: 0.15, drive_mode: position_actuator, kp: 140.0, kd: 10.0, link_name: right_arm_3_link, link_length_m: 0.15, link_radius_m: 0.032, link_mass_kg: 1.0, link_dir: [0, 0, -1], color_rgba: [0.89, 0.91, 0.93, 1.0]}
-      - {name: right_arm_4, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.0, 0.0, -0.15], limits_si: [-2.8, 2.8], velocity_limit_si: 3.2, effort_limit_si: 18.0, default_pos_si: 0.0, damping: 1.0, armature: 0.01, frictionloss: 0.1, drive_mode: position_actuator, kp: 100.0, kd: 8.0, link_name: right_arm_4_link, link_length_m: 0.13, link_radius_m: 0.029, link_mass_kg: 0.8, link_dir: [0, 0, -1], color_rgba: [0.89, 0.91, 0.93, 1.0]}
-      - {name: right_arm_5, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.13], limits_si: [-1.75, 1.75], velocity_limit_si: 3.2, effort_limit_si: 15.0, default_pos_si: 0.0, damping: 0.8, armature: 0.01, frictionloss: 0.1, drive_mode: position_actuator, kp: 90.0, kd: 6.0, link_name: right_arm_5_link, link_length_m: 0.08, link_radius_m: 0.027, link_mass_kg: 0.6, link_dir: [0, 0, -1], color_rgba: [0.20, 0.23, 0.28, 1.0]}
-      - {name: right_arm_6, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.0, 0.0, -0.08], limits_si: [-2.8, 2.8], velocity_limit_si: 3.5, effort_limit_si: 12.0, default_pos_si: 0.0, damping: 0.6, armature: 0.008, frictionloss: 0.08, drive_mode: position_actuator, kp: 80.0, kd: 5.0, link_name: right_arm_6_link, link_length_m: 0.06, link_radius_m: 0.025, link_mass_kg: 0.45, link_dir: [0, 0, -1], color_rgba: [0.20, 0.23, 0.28, 1.0]}
-
+    - name: right_arm_0
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 1.0
+      - 0.0
+      pos_m:
+      - 0.0
+      - -0.22
+      - 0.080074
+      limits_si:
+      - -2.35619
+      - 2.35619
+      velocity_limit_si: 3.0
+      effort_limit_si: 80.0
+      default_pos_si: 0.1
+      damping: 5.0
+      armature: 0.01
+      frictionloss: 0.0
+      drive_mode: position_actuator
+      kp: 200.0
+      kd: 16.0
+      link_name: link_right_arm_0
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 1.26164
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: right_arm_1
+      joint_type: hinge
+      axis:
+      - 1.0
+      - 0.0
+      - 0.0
+      pos_m:
+      - 0.0
+      - 0.0
+      - 0.0
+      limits_si:
+      - -3.14159
+      - 0.05
+      velocity_limit_si: 3.0
+      effort_limit_si: 80.0
+      default_pos_si: -0.2
+      damping: 5.0
+      armature: 0.01
+      frictionloss: 0.0
+      drive_mode: position_actuator
+      kp: 200.0
+      kd: 16.0
+      link_name: link_right_arm_1
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 2.27287
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: right_arm_2
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.0
+      - 0.0
+      - 0.0
+      limits_si:
+      - -2.0944
+      - 2.0944
+      velocity_limit_si: 3.0
+      effort_limit_si: 80.0
+      default_pos_si: 0.0
+      damping: 5.0
+      armature: 0.01
+      frictionloss: 0.0
+      drive_mode: position_actuator
+      kp: 200.0
+      kd: 16.0
+      link_name: link_right_arm_2
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 2.46909
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: right_arm_3
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 1.0
+      - 0.0
+      pos_m:
+      - 0.031
+      - 0.0
+      - -0.276
+      limits_si:
+      - -2.61799
+      - 0.01
+      velocity_limit_si: 3.0
+      effort_limit_si: 80.0
+      default_pos_si: -1.3
+      damping: 5.0
+      armature: 0.01
+      frictionloss: 0.0
+      drive_mode: position_actuator
+      kp: 110.0
+      kd: 8.0
+      link_name: link_right_arm_3
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 2.26099
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: right_arm_4
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - -0.031
+      - 0.0
+      - -0.256
+      limits_si:
+      - -6.28319
+      - 6.28319
+      velocity_limit_si: 3.0
+      effort_limit_si: 80.0
+      default_pos_si: 0.0
+      damping: 5.0
+      armature: 0.01
+      frictionloss: 0.0
+      drive_mode: position_actuator
+      kp: 110.0
+      kd: 8.0
+      link_name: link_right_arm_4
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.42509
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: right_arm_5
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 1.0
+      - 0.0
+      pos_m:
+      - 0.0
+      - 0.0
+      - 0.0
+      limits_si:
+      - -1.74533
+      - 2.00713
+      velocity_limit_si: 3.0
+      effort_limit_si: 80.0
+      default_pos_si: 0.3
+      damping: 5.0
+      armature: 0.01
+      frictionloss: 0.0
+      drive_mode: position_actuator
+      kp: 110.0
+      kd: 8.0
+      link_name: link_right_arm_5
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 1.59194
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: right_arm_6
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.0
+      - 0.0
+      - 0.0
+      limits_si:
+      - -2.96706
+      - 2.96706
+      velocity_limit_si: 3.0
+      effort_limit_si: 80.0
+      default_pos_si: 0.0
+      damping: 5.0
+      armature: 0.01
+      frictionloss: 0.0
+      drive_mode: position_actuator
+      kp: 110.0
+      kd: 8.0
+      link_name: link_right_arm_6
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.89457
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
 end_effectors:
   left:
-    module: gripper/rby1_parallel_gripper
+    module: gripper/rainbow_rby1_parallel_left
     side: left
     kind: parallel_gripper
-    prefix: left_
+    prefix: gripper_l_
     mount_flange: arms.left:tool_flange
     closed_q_rad: 0.0
-    open_q_rad: 0.045
-    max_opening_m: 0.090
-    finger_length_m: 0.085
-    grip_friction: [1.15, 0.008, 0.0005]
+    open_q_rad: -0.05
+    max_opening_m: 0.1
+    finger_length_m: 0.09
+    grip_friction:
+    - 1.15
+    - 0.008
+    - 0.0005
     condim: 6
     joints:
-      - {name: left_gripper_finger, joint_type: slide, axis: [0, 1, 0], pos_m: [0.0, 0.02, -0.06], limits_si: [0.0, 0.045], velocity_limit_si: 0.25, effort_limit_si: 60.0, default_pos_si: 0.02, damping: 2.0, armature: 0.005, frictionloss: 0.1, drive_mode: position_actuator, kp: 200.0, kd: 10.0, link_name: left_gripper_finger_link, link_length_m: 0.085, link_radius_m: 0.011, link_mass_kg: 0.18, link_dir: [0, 0, -1]}
+    - name: gripper_finger_l1
+      joint_type: slide
+      axis:
+      - -1.0
+      - 0.0
+      - 0.0
+      pos_m:
+      - -0.003
+      - 0.0
+      - -0.2001
+      limits_si:
+      - -0.05
+      - 0.0
+      velocity_limit_si: 3.0
+      effort_limit_si: 40.0
+      default_pos_si: -0.02
+      damping: 5.0
+      armature: 0.01
+      frictionloss: 0.0
+      drive_mode: position_actuator
+      kp: 220.0
+      kd: 12.0
+      link_name: ee_finger_l1
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.03327
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
   right:
-    module: gripper/rby1_parallel_gripper
+    module: gripper/rainbow_rby1_parallel_right
     side: right
     kind: parallel_gripper
-    prefix: right_
+    prefix: gripper_r_
     mount_flange: arms.right:tool_flange
     closed_q_rad: 0.0
-    open_q_rad: 0.045
-    max_opening_m: 0.090
-    finger_length_m: 0.085
-    grip_friction: [1.15, 0.008, 0.0005]
+    open_q_rad: -0.05
+    max_opening_m: 0.1
+    finger_length_m: 0.09
+    grip_friction:
+    - 1.15
+    - 0.008
+    - 0.0005
     condim: 6
     joints:
-      - {name: right_gripper_finger, joint_type: slide, axis: [0, -1, 0], pos_m: [0.0, -0.02, -0.06], limits_si: [0.0, 0.045], velocity_limit_si: 0.25, effort_limit_si: 60.0, default_pos_si: 0.02, damping: 2.0, armature: 0.005, frictionloss: 0.1, drive_mode: position_actuator, kp: 200.0, kd: 10.0, link_name: right_gripper_finger_link, link_length_m: 0.085, link_radius_m: 0.011, link_mass_kg: 0.18, link_dir: [0, 0, -1]}
-
+    - name: gripper_finger_r1
+      joint_type: slide
+      axis:
+      - -1.0
+      - 0.0
+      - 0.0
+      pos_m:
+      - 0.003
+      - 0.0
+      - -0.2001
+      limits_si:
+      - -0.05
+      - 0.0
+      velocity_limit_si: 3.0
+      effort_limit_si: 40.0
+      default_pos_si: -0.02
+      damping: 5.0
+      armature: 0.01
+      frictionloss: 0.0
+      drive_mode: position_actuator
+      kp: 220.0
+      kd: 12.0
+      link_name: ee_finger_r1
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.03327
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
 head_sensor_slot:
-  module: head/rainbow_rby1_rgbd_head
+  module: head/rainbow_rby1_head
   mount_flange: torso:head_mount
-  dimensions_lwh_m: [0.16, 0.20, 0.14]
-  mass_kg: 1.5
-  eye_height_z_m: 1.48
+  dimensions_lwh_m:
+  - 0.16
+  - 0.2
+  - 0.15
+  mass_kg: 0.9526
+  eye_height_z_m: 1.4
   joints:
-    - {name: head_0, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.02, 0.0, 0.36], limits_si: [-1.2, 1.2], velocity_limit_si: 2.0, effort_limit_si: 8.0, default_pos_si: 0.0, damping: 0.5, armature: 0.005, frictionloss: 0.05, drive_mode: position_actuator, kp: 45.0, kd: 4.0, link_name: head_0_link, link_length_m: 0.07, link_radius_m: 0.038, link_mass_kg: 0.4}
-    - {name: head_1, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, 0.07], limits_si: [-0.85, 0.85], velocity_limit_si: 2.0, effort_limit_si: 8.0, default_pos_si: 0.20, damping: 0.5, armature: 0.005, frictionloss: 0.05, drive_mode: position_actuator, kp: 45.0, kd: 4.0, link_name: head_1_link, link_length_m: 0.12, link_radius_m: 0.065, link_mass_kg: 1.1}
+  - name: head_0
+    joint_type: hinge
+    axis:
+    - 0.0
+    - 0.0
+    - 1.0
+    pos_m:
+    - 0.022
+    - 0.0
+    - 0.200073
+    limits_si:
+    - -1.57
+    - 1.57
+    velocity_limit_si: 3.0
+    effort_limit_si: 40.0
+    default_pos_si: 0.0
+    damping: 5.0
+    armature: 0.01
+    frictionloss: 0.0
+    drive_mode: position_actuator
+    kp: 50.0
+    kd: 5.0
+    link_name: link_head_1
+    link_length_m: 0.15
+    link_radius_m: 0.035
+    link_mass_kg: 0.70476
+    link_dir:
+    - 0.0
+    - 0.0
+    - -1.0
+  - name: head_1
+    joint_type: hinge
+    axis:
+    - 0.0
+    - 1.0
+    - 0.0
+    pos_m:
+    - 0.0
+    - 0.0
+    - 0.0
+    limits_si:
+    - -1.57
+    - 1.57
+    velocity_limit_si: 3.0
+    effort_limit_si: 40.0
+    default_pos_si: 0.2
+    damping: 5.0
+    armature: 0.01
+    frictionloss: 0.0
+    drive_mode: position_actuator
+    kp: 50.0
+    kd: 5.0
+    link_name: link_head_2
+    link_length_m: 0.15
+    link_radius_m: 0.035
+    link_mass_kg: 0.95263
+    link_dir:
+    - 0.0
+    - 0.0
+    - -1.0
   lidar_3d:
     sensor_id: lidar:points_3d
     module: sensor/lidar_3d_mid360
-    parent_link: base_link
-    pos_m: [0.26, 0.0, 0.25]
-    range_m: [0.10, 40.0]
+    parent_link: base
+    pos_m:
+    - 0.28
+    - 0.0
+    - 0.25
+    range_m:
+    - 0.1
+    - 40.0
     scan_hz: 10.0
     channels: 32
   imu:
     sensor_id: imu:base
-    parent_link: base_link
-    pos_m: [0.0, 0.0, 0.13]
+    parent_link: base
+    pos_m:
+    - 0.0
+    - 0.0
+    - 0.18
     rate_hz: 200.0
-
 cameras:
-  - sensor_id: "camera:head"
-    stream_key: head_rgbd
-    mjcf_camera: head_rgbd
-    parent_link: head_1_link
-    is_articulated_mount: true
-    optical_frame: opencv_rdf
-    native_sim_optical_frame: opengl_rub
-    resolution_px: [640, 480]
-    fps: 30
-    fovy_deg: 62.0
-    pos_m: [0.09, 0.0, 0.07]
-    quat_wxyz: [0.5, 0.5, -0.5, -0.5]
-    has_hardware_depth: true
-    depth_range_m: [0.25, 6.0]
-  - sensor_id: "camera:wrist_left"
-    stream_key: left_wrist_rgbd
-    mjcf_camera: left_wrist_rgbd
-    parent_link: left_arm_6_link
-    is_articulated_mount: true
-    optical_frame: opencv_rdf
-    native_sim_optical_frame: opengl_rub
-    resolution_px: [640, 480]
-    fps: 30
-    fovy_deg: 65.0
-    pos_m: [0.04, 0.0, -0.02]
-    quat_wxyz: [1.0, 0.0, 0.0, 0.0]
-    has_hardware_depth: true
-    depth_range_m: [0.10, 3.0]
-  - sensor_id: "camera:wrist_right"
-    stream_key: right_wrist_rgbd
-    mjcf_camera: right_wrist_rgbd
-    parent_link: right_arm_6_link
-    is_articulated_mount: true
-    optical_frame: opencv_rdf
-    native_sim_optical_frame: opengl_rub
-    resolution_px: [640, 480]
-    fps: 30
-    fovy_deg: 65.0
-    pos_m: [0.04, 0.0, -0.02]
-    quat_wxyz: [1.0, 0.0, 0.0, 0.0]
-    has_hardware_depth: true
-    depth_range_m: [0.10, 3.0]
-
+- sensor_id: camera:head
+  stream_key: head_rgbd
+  mjcf_camera: head_rgbd
+  parent_link: link_head_2
+  is_articulated_mount: true
+  optical_frame: opencv_rdf
+  native_sim_optical_frame: opengl_rub
+  resolution_px:
+  - 640
+  - 480
+  fps: 30
+  fovy_deg: 62.0
+  pos_m:
+  - 0.08
+  - 0.0
+  - 0.04
+  quat_wxyz:
+  - 0.5
+  - 0.5
+  - -0.5
+  - -0.5
+  has_hardware_depth: true
+  depth_range_m:
+  - 0.25
+  - 6.0
+- sensor_id: camera:wrist_left
+  stream_key: left_wrist_rgbd
+  mjcf_camera: left_wrist_rgbd
+  parent_link: link_left_arm_6
+  is_articulated_mount: true
+  optical_frame: opencv_rdf
+  native_sim_optical_frame: opengl_rub
+  resolution_px:
+  - 640
+  - 480
+  fps: 30
+  fovy_deg: 65.0
+  pos_m:
+  - 0.05
+  - 0.0
+  - -0.04
+  quat_wxyz:
+  - 1.0
+  - 0.0
+  - 0.0
+  - 0.0
+  has_hardware_depth: true
+  depth_range_m:
+  - 0.1
+  - 3.0
+- sensor_id: camera:wrist_right
+  stream_key: right_wrist_rgbd
+  mjcf_camera: right_wrist_rgbd
+  parent_link: link_right_arm_6
+  is_articulated_mount: true
+  optical_frame: opencv_rdf
+  native_sim_optical_frame: opengl_rub
+  resolution_px:
+  - 640
+  - 480
+  fps: 30
+  fovy_deg: 65.0
+  pos_m:
+  - 0.05
+  - 0.0
+  - -0.04
+  quat_wxyz:
+  - 1.0
+  - 0.0
+  - 0.0
+  - 0.0
+  has_hardware_depth: true
+  depth_range_m:
+  - 0.1
+  - 3.0
 dof_partitions:
   schema_version: 2
   embodiment_id: rainbow-rby1
   kinematic_class: diff_drive
   always_on_groups: []
   coupled_pairs:
-    - [left_arm, left_gripper, ee_tool_mount]
-    - [right_arm, right_gripper, ee_tool_mount]
+  - - left_arm
+    - left_gripper
+    - ee_tool_mount
+  - - right_arm
+    - right_gripper
+    - ee_tool_mount
   groups:
     base:
-      joints: [base_left_wheel, base_right_wheel]
-      control_modes: [base_twist_2d, joint_vel]
+      joints:
+      - left_wheel
+      - right_wheel
+      control_modes:
+      - base_twist_2d
+      - joint_vel
       always_on: false
       non_holonomic: true
     torso:
-      joints: [torso_0, torso_1, torso_2, torso_3, torso_4, torso_5]
-      control_modes: [torso_z, joint_pos]
+      joints:
+      - torso_0
+      - torso_1
+      - torso_2
+      - torso_3
+      - torso_4
+      - torso_5
+      control_modes:
+      - joint_pos
       always_on: false
     left_arm:
-      joints: [left_arm_0, left_arm_1, left_arm_2, left_arm_3, left_arm_4, left_arm_5, left_arm_6]
-      control_modes: [joint_pos, ee_pose_se3, ee_delta_se3]
+      joints:
+      - left_arm_0
+      - left_arm_1
+      - left_arm_2
+      - left_arm_3
+      - left_arm_4
+      - left_arm_5
+      - left_arm_6
+      control_modes:
+      - joint_pos
+      - ee_pose_se3
+      - ee_delta_se3
       ee_site: left_gripperframe
     left_gripper:
-      joints: [left_gripper_finger]
-      control_modes: [gripper_norm, joint_pos]
+      joints:
+      - gripper_finger_l1
+      control_modes:
+      - gripper_norm
+      - joint_pos
       ee_site: left_gripperframe
       closed_q_rad: 0.0
-      open_q_rad: 0.045
+      open_q_rad: -0.05
     right_arm:
-      joints: [right_arm_0, right_arm_1, right_arm_2, right_arm_3, right_arm_4, right_arm_5, right_arm_6]
-      control_modes: [joint_pos, ee_pose_se3, ee_delta_se3]
+      joints:
+      - right_arm_0
+      - right_arm_1
+      - right_arm_2
+      - right_arm_3
+      - right_arm_4
+      - right_arm_5
+      - right_arm_6
+      control_modes:
+      - joint_pos
+      - ee_pose_se3
+      - ee_delta_se3
       ee_site: right_gripperframe
     right_gripper:
-      joints: [right_gripper_finger]
-      control_modes: [gripper_norm, joint_pos]
+      joints:
+      - gripper_finger_r1
+      control_modes:
+      - gripper_norm
+      - joint_pos
       ee_site: right_gripperframe
       closed_q_rad: 0.0
-      open_q_rad: 0.045
+      open_q_rad: -0.05
     head:
-      joints: [head_0, head_1]
-      control_modes: [joint_pos]
-
+      joints:
+      - head_0
+      - head_1
+      control_modes:
+      - joint_pos
 kinematics:
-  standing_height_m: 1.52
-  arm_reach_nominal_m: 0.81
+  standing_height_m: 1.42
+  arm_reach_nominal_m: 0.9
   workspace_samples: 512
   supports_wbc_squat: false
   squat_z_drop_m: 0.0
   default_posture_rad:
-    torso_1: 0.35
-    torso_2: -0.70
-    torso_3: 0.35
-    left_arm_0: 0.25
-    left_arm_1: 0.08
-    left_arm_3: -1.10
-    right_arm_0: 0.25
-    right_arm_1: -0.08
-    right_arm_3: -1.10
-    head_1: 0.20
-  stow_posture_rad:
     torso_0: 0.0
-    torso_1: 0.35
-    torso_2: -0.70
-    torso_3: 0.35
+    torso_1: 0.45
+    torso_2: -0.9
+    torso_3: 0.45
     torso_4: 0.0
     torso_5: 0.0
-    left_arm_0: 0.35
-    left_arm_1: 0.02
-    left_arm_2: 0.0
-    left_arm_3: -1.55
-    left_arm_4: 0.0
-    left_arm_5: 0.0
-    left_arm_6: 0.0
-    left_gripper_finger: 0.0
-    right_arm_0: 0.35
-    right_arm_1: -0.02
+    right_arm_0: 0.1
+    right_arm_1: -0.2
     right_arm_2: 0.0
-    right_arm_3: -1.55
+    right_arm_3: -1.3
     right_arm_4: 0.0
-    right_arm_5: 0.0
+    right_arm_5: 0.3
     right_arm_6: 0.0
-    right_gripper_finger: 0.0
+    gripper_finger_r1: -0.02
+    left_arm_0: 0.1
+    left_arm_1: 0.2
+    left_arm_2: 0.0
+    left_arm_3: -1.3
+    left_arm_4: 0.0
+    left_arm_5: 0.3
+    left_arm_6: 0.0
+    gripper_finger_l1: -0.02
     head_0: 0.0
-    head_1: 0.20
-
+    head_1: 0.2
+  stow_posture_rad:
+    torso_0: 0.0
+    torso_1: 0.45
+    torso_2: -0.9
+    torso_3: 0.45
+    torso_4: 0.0
+    torso_5: 0.0
+    right_arm_0: 0.1
+    right_arm_1: -0.05
+    right_arm_2: 0.0
+    right_arm_3: -1.75
+    right_arm_4: 0.0
+    right_arm_5: 0.3
+    right_arm_6: 0.0
+    gripper_finger_r1: 0.0
+    left_arm_0: 0.1
+    left_arm_1: 0.05
+    left_arm_2: 0.0
+    left_arm_3: -1.75
+    left_arm_4: 0.0
+    left_arm_5: 0.3
+    left_arm_6: 0.0
+    gripper_finger_l1: 0.0
+    head_0: 0.0
+    head_1: 0.2
 clearance_envelope:
-  nominal_lwh_m: [0.62, 0.60, 1.52]
-  swept_width_m: 0.60
-  stowed_arm_max_width_m: 0.58
-  inscribed_radius_m: 0.30
-  circumscribed_radius_m: 0.431
+  nominal_lwh_m:
+  - 0.68
+  - 0.6
+  - 1.42
+  swept_width_m: 0.6
+  stowed_arm_max_width_m: 0.64
+  inscribed_radius_m: 0.3
+  circumscribed_radius_m: 0.453
   min_doorway_straight_m: 0.68
-  estimated_total_mass_kg: 87.0
-
+  estimated_total_mass_kg: 128.725
 provenance:
   spdx_license: Apache-2.0
   license_tier: commercial_clean
   license_file: LICENSE
-  physical_calibration_status: datasheet_kinematics_verified
+  physical_calibration_status: official_upstream_urdf_cad_verified
   upstream_sources:
-    - name: RainbowRobotics/rby1-sdk
-      repo: https://github.com/RainbowRobotics/rby1-sdk
-      commit: canonical-tier0-v2
-      spdx_license: Apache-2.0
+  - name: RainbowRobotics/rby1-sdk
+    repo: https://github.com/RainbowRobotics/rby1-sdk
+    commit: dc2b2c35cfc41f9dc0a2793540e94ec25566e8a1
+    spdx_license: Apache-2.0
+  - name: google-deepmind/mujoco_menagerie/rainbow_robotics_rby1
+    repo: https://github.com/google-deepmind/mujoco_menagerie
+    commit: c78175e250ba36b0c131b8886bdce64eb77bb22a
+    spdx_license: Apache-2.0
   per_mesh_licenses:
-    - mesh_id: rby1_wheel_base_chassis
-      source: RainbowRobotics/rby1-sdk
-      spdx_license: Apache-2.0
-      sha256: "1c62aa580a79f6159a5b676ac99bc7c352e1b6401fad5e02af45b762afb5456e"
-      file_path: meshes/rby1_wheel_base_chassis.obj
-      attach_link: base_link
-      upstream_url: https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a
-      audited_by: gate1_per_mesh_spdx_verified
-    - mesh_id: rby1_torso_6dof_assembly
-      source: RainbowRobotics/rby1-sdk
-      spdx_license: Apache-2.0
-      sha256: "13f48ad7c72398aad60e39bf6858e58a2ea31e9ce0b2537e846d9278908b50da"
-      file_path: meshes/rby1_torso_6dof_assembly.obj
-      attach_link: torso_0_link
-      upstream_url: https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a
-      audited_by: gate1_per_mesh_spdx_verified
-    - mesh_id: rby1_left_arm_7dof_links
-      source: RainbowRobotics/rby1-sdk
-      spdx_license: Apache-2.0
-      sha256: "da23ec5b206c655e1b4c4adec38046f295600242bd71659e314350d77728753e"
-      file_path: meshes/rby1_left_arm_7dof_links.obj
-      attach_link: left_arm_0_link
-      upstream_url: https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a
-      audited_by: gate1_per_mesh_spdx_verified
-    - mesh_id: rby1_right_arm_7dof_links
-      source: RainbowRobotics/rby1-sdk
-      spdx_license: Apache-2.0
-      sha256: "c7a68016600c17b8097d29aa3cc179c8d7a507868bdac4a3ac352f5fb06cd986"
-      file_path: meshes/rby1_right_arm_7dof_links.obj
-      attach_link: right_arm_0_link
-      upstream_url: https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a
-      audited_by: gate1_per_mesh_spdx_verified
-    - mesh_id: rby1_gripper_and_head_shell
-      source: RainbowRobotics/rby1-sdk
-      spdx_license: Apache-2.0
-      sha256: "fa0fc26c7bd9b154130ac8701edee08431aa0ebe420a4683913329f088e24f8e"
-      file_path: meshes/rby1_gripper_and_head_shell.obj
-      attach_link: head_1_link
-      upstream_url: https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a
-      audited_by: gate1_per_mesh_spdx_verified
+  - mesh_id: a_base_0
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 772320b446ac18b445fb2a4962bda2790a412c398522d2466ca1f31b98c80d10
+    file_path: meshes/a_base_0.obj
+    attach_link: base
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: a_base_1
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 294ae3ec25245577cccca9f3aca34a5b0442e5bb467d35b09f530064cd206882
+    file_path: meshes/a_base_1.obj
+    attach_link: base
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: a_base_2
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 7ba54b2286569ed2d4926761f7e5e516d6aa73441bfb569e8610fcb906e66620
+    file_path: meshes/a_base_2.obj
+    attach_link: base
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: a_base_3
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 919f79b8a93a2b8a7b1332feda378148390bd40a9fc7e2f26117bf399eee8c18
+    file_path: meshes/a_base_3.obj
+    attach_link: base
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: ee_body
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 61522247e9edbcbeb4c1d3bafa55c4828425875c89cf95eab197e7157d58dcfd
+    file_path: meshes/ee_body.obj
+    attach_link: link_right_arm_6
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: ee_finger_0
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: b9fa737a1a58c04b4ccc5629022d020ecdd1614e2b9f5dca6c3756e0c802d3d4
+    file_path: meshes/ee_finger_0.obj
+    attach_link: ee_finger_r1
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: ee_finger_1
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 1e1716f93d8c36cd7babfb13ddb35c2d311030d178527fefa909624220aba3e0
+    file_path: meshes/ee_finger_1.obj
+    attach_link: ee_finger_r1
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_1
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 6cf0655a994d0090439311ca4fa7582f3d326ed41405d2a536ef520b8e2f530c
+    file_path: meshes/link_1.obj
+    attach_link: link_torso_0
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_10_0
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: bc288e730f4bf1c4b9993e56f4f42f1ab9779429c8dbe15f0895bf29421f6ab7
+    file_path: meshes/link_10_0.obj
+    attach_link: link_right_arm_3
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_10_1
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: fbb38cc8acd99e2c66e31368ba015e364ffdf929f407d34052cb27f7e566a5e1
+    file_path: meshes/link_10_1.obj
+    attach_link: link_right_arm_3
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_11
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 2fa1f05f7a388850f2de3a0b3fce3fce2dc52b8500fa6c970b6bf33b33e12573
+    file_path: meshes/link_11.obj
+    attach_link: link_right_arm_4
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_12_0_v1_1
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: be889587b3220f7616e877129d6cfcfbf64e7f9e96c7c3f644f97d069f1d5a93
+    file_path: meshes/link_12_0_v1_1.obj
+    attach_link: link_right_arm_5
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_12_1_v1_1
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: a4d148411185eea117b0cc4a55eee875663b68575482229f620d0a195882955c
+    file_path: meshes/link_12_1_v1_1.obj
+    attach_link: link_right_arm_5
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_13_0_v1_1
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: e10cce43a0817e463aa13b95ab3484d4bc0578fef1b9e322e56c7f055ffb4f39
+    file_path: meshes/link_13_0_v1_1.obj
+    attach_link: link_right_arm_6
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_13_1_v1_1
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: af0bbd469fee9fbb3c196c536cf359a6295abe51203e3d34e10ef8175467884c
+    file_path: meshes/link_13_1_v1_1.obj
+    attach_link: link_right_arm_6
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_14
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 853f81eb2b38b713a4bf71358f5da2dcf293526c1eae3008f79ded03795f4a5c
+    file_path: meshes/link_14.obj
+    attach_link: link_left_arm_0
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_15
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 6a8ebd676bc80fda41280a2eeb2681a258f1a1da5803059ba3cffa5d78caa7a8
+    file_path: meshes/link_15.obj
+    attach_link: link_left_arm_1
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_16_0
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: e89cf7c31276c1161f8c6c39eb9822185cbad632d10297715101493035f8705f
+    file_path: meshes/link_16_0.obj
+    attach_link: link_left_arm_2
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_16_1
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 1f829f66ff53074d8d281b44ce6677a1b2dbd7ce4ece5ccf4fdfbadcda4cfb63
+    file_path: meshes/link_16_1.obj
+    attach_link: link_left_arm_2
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_17_0
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: c02d1973c59c7af81fc8acf62a92639309ef68c48b2ce1c5d1947d3b12089767
+    file_path: meshes/link_17_0.obj
+    attach_link: link_left_arm_3
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_17_1
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 5af0be66dfc63cc8a3f2a164716b2175c648575e7121d29f03bcf678f55a38b9
+    file_path: meshes/link_17_1.obj
+    attach_link: link_left_arm_3
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_18
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: ec958b0d3766155f0725b1935777b4ec6d28219a4ea57a7d8127cc6d99e666e3
+    file_path: meshes/link_18.obj
+    attach_link: link_left_arm_4
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_19_0_v1_1
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 93c823818cfbe00ed1739ce506a6abc099fb8191918828c0040d56471e8c7941
+    file_path: meshes/link_19_0_v1_1.obj
+    attach_link: link_left_arm_5
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_19_1_v1_1
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: cc5fd9357283423825a9107ae376ffe130a1579934cb95fa761f3ed3d2efc933
+    file_path: meshes/link_19_1_v1_1.obj
+    attach_link: link_left_arm_5
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_20_0_v1_1
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 416e4064873aea1c4096153cdfd5bc2a78932723da6cf164a6983be1ad4a6ce5
+    file_path: meshes/link_20_0_v1_1.obj
+    attach_link: link_left_arm_6
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_20_1_v1_1
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: c1f06f82b53b22b84ad606b3e55d686074d0c29f9022cbda418e04744914decf
+    file_path: meshes/link_20_1_v1_1.obj
+    attach_link: link_left_arm_6
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_2_0
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 1cd714a7a8ab8c0d6935205802d0c4bfbbbb21508e99ad3783597459a5d14b37
+    file_path: meshes/link_2_0.obj
+    attach_link: link_torso_1
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_2_1
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: ffcfa78ef693bfa47a309519d064f3b41e02f721becaac59c6d9a43eb2872acf
+    file_path: meshes/link_2_1.obj
+    attach_link: link_torso_1
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_3_0
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 2422bc1bf688ee4dcab7692ff25223bc011109e47c6d6608b0576257f04b2313
+    file_path: meshes/link_3_0.obj
+    attach_link: link_torso_2
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_3_1
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: f356a03c48f621e11b5f0d5c66a2730e2a3f43245f1ba7c58bb945d24b4c53e9
+    file_path: meshes/link_3_1.obj
+    attach_link: link_torso_2
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_4
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 77a212fb80a44179373aa88026c8e1f3976751ab2d5a17acbfeb03054dc8cc48
+    file_path: meshes/link_4.obj
+    attach_link: link_torso_3
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_5
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 7355dd106c4c82125e1ae480108906977f296857d24d54bb37a0d7ff74d3d4d4
+    file_path: meshes/link_5.obj
+    attach_link: link_torso_4
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_6_0
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 5874e63d2efd44d19b90814091aa7200927380c20ab9a1a382acf30b7d6c8694
+    file_path: meshes/link_6_0.obj
+    attach_link: link_torso_5
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_6_1
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: c669faff7f7d01c629af51cbd7127eb5f410714c46eaea7c29954570ad966764
+    file_path: meshes/link_6_1.obj
+    attach_link: link_torso_5
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_6_2
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 37d6eeb21573d633b21d3e324134f551b03c91dc1efd2fa3bb5f8b198b313eb6
+    file_path: meshes/link_6_2.obj
+    attach_link: link_torso_5
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_6_3
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 94631d4a28138fbf98520704a90aec87614c488f87a30d02f3afaa07df1ef5b2
+    file_path: meshes/link_6_3.obj
+    attach_link: link_torso_5
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_6_4
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 93b94ae5aa523bfa33409800e1a06df19bb368f747ed92e5be6505588e6d2ea1
+    file_path: meshes/link_6_4.obj
+    attach_link: link_torso_5
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_6_5
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: d4cf81fc9a3e1c5f1caeeb21fc887f844e6927bf51abdd8f0385c0157da0c4c8
+    file_path: meshes/link_6_5.obj
+    attach_link: link_torso_5
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_7
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: d9a5b48f77ff626d43d71a0c99dc4716fa3c9d92c044fb2cc1601d59f3515a4a
+    file_path: meshes/link_7.obj
+    attach_link: link_right_arm_0
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_8
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 5256a8a76eb091b697a7caa7d5ffa6423707c2e45ec90a270e5fd6dc2427b28c
+    file_path: meshes/link_8.obj
+    attach_link: link_right_arm_1
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_9_0
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 54b7fff3e84a76ae7a343083f9db2b5ce3fc978cd68de9124df2dbcb28db6fc0
+    file_path: meshes/link_9_0.obj
+    attach_link: link_right_arm_2
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: link_9_1
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 8f692494bb598250a09af4cc2b0f5d139f187889ec398fedb67edc5ba8b60b57
+    file_path: meshes/link_9_1.obj
+    attach_link: link_right_arm_2
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: neck_0
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 6b3728cbf1a7eb7808fb7ff5d0b91bc0a9f8d0ed1ee3a2e2a090cb2de106111c
+    file_path: meshes/neck_0.obj
+    attach_link: link_torso_5
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: neck_1
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: c96c073ed7e9bd3d4e4bcb0a7603ad8d338190dde879d5fa298e9352c24d4e77
+    file_path: meshes/neck_1.obj
+    attach_link: link_head_1
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: neck_2_0
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: e8314bbcece26510ba7add4bc8a5ef50d8b0a70721705074946f4515be220ee9
+    file_path: meshes/neck_2_0.obj
+    attach_link: link_head_2
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: neck_2_1
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 6b8d1205e385116c49c3af16ca893526d10ff3b7d1d1b2678f928a8bb350eb52
+    file_path: meshes/neck_2_1.obj
+    attach_link: link_head_2
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+  - mesh_id: wheel
+    source: RainbowRobotics/rby1-sdk
+    spdx_license: Apache-2.0
+    sha256: 77b2158d6593291c52030b081f10ee570166f76798a017b96caceb35f2f2b8af
+    file_path: meshes/wheel.obj
+    attach_link: wheel_r
+    upstream_url: https://github.com/RainbowRobotics/rby1-sdk
+    audited_by: official_vendor_cad_audit
+upstream_ingest:
+  mode: hybrid_urdf_mjcf
+  mjcf_source: source/model.xml
+  urdf_source: source/model.urdf
+  require_official_cad: true
+  passive_mimic_joints:
+    gripper_finger_l2:
+      driver: gripper_finger_l1
+      multiplier: 1.0
+      offset: 0.0
+    gripper_finger_r2:
+      driver: gripper_finger_r1
+      multiplier: 1.0
+      offset: 0.0

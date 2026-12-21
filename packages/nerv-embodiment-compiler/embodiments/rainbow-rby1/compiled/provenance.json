@@ -7,70 +7,496 @@
   "firewall_audit": {
     "ok": true,
     "target_pool": "commercial_clean",
-    "checked_count": 13,
-    "verified_hashes": 13,
+    "checked_count": 55,
+    "verified_hashes": 55,
     "violations": []
   },
-  "source_yaml_sha256": "9624116bb5057eadc618eaccde8c22df8ec99bc49bbee876beb203a407d198f5",
-  "license_file_sha256": "d940957dfc9e360be10229d5ef6c44487d49ee64eb8bcf25669eedff8c4131ce",
+  "source_yaml_sha256": "108f8486f7f7b2984e5fe737981c0c142f579d33d8d17dd0c0e843befc26f3a2",
+  "license_file_sha256": "54151589c3808f54dbcc007f1b8b540aa2a4da9434a35adfcb9503c1b3b6ddd0",
   "upstream_sources": [
     {
       "name": "RainbowRobotics/rby1-sdk",
       "repo": "https://github.com/RainbowRobotics/rby1-sdk",
-      "commit": "canonical-tier0-v2",
+      "commit": "dc2b2c35cfc41f9dc0a2793540e94ec25566e8a1",
+      "spdx_license": "Apache-2.0"
+    },
+    {
+      "name": "google-deepmind/mujoco_menagerie/rainbow_robotics_rby1",
+      "repo": "https://github.com/google-deepmind/mujoco_menagerie",
+      "commit": "c78175e250ba36b0c131b8886bdce64eb77bb22a",
       "spdx_license": "Apache-2.0"
     }
   ],
   "per_mesh_licenses": [
     {
-      "mesh_id": "rby1_wheel_base_chassis",
+      "mesh_id": "a_base_0",
       "source": "RainbowRobotics/rby1-sdk",
       "spdx_license": "Apache-2.0",
-      "sha256": "1c62aa580a79f6159a5b676ac99bc7c352e1b6401fad5e02af45b762afb5456e",
-      "file_path": "meshes/rby1_wheel_base_chassis.obj",
-      "attach_link": "base_link",
-      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a",
-      "audited_by": "gate1_per_mesh_spdx_verified"
+      "sha256": "772320b446ac18b445fb2a4962bda2790a412c398522d2466ca1f31b98c80d10",
+      "file_path": "meshes/a_base_0.obj",
+      "attach_link": "base",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
     },
     {
-      "mesh_id": "rby1_torso_6dof_assembly",
+      "mesh_id": "a_base_1",
       "source": "RainbowRobotics/rby1-sdk",
       "spdx_license": "Apache-2.0",
-      "sha256": "13f48ad7c72398aad60e39bf6858e58a2ea31e9ce0b2537e846d9278908b50da",
-      "file_path": "meshes/rby1_torso_6dof_assembly.obj",
-      "attach_link": "torso_0_link",
-      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a",
-      "audited_by": "gate1_per_mesh_spdx_verified"
+      "sha256": "294ae3ec25245577cccca9f3aca34a5b0442e5bb467d35b09f530064cd206882",
+      "file_path": "meshes/a_base_1.obj",
+      "attach_link": "base",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
     },
     {
-      "mesh_id": "rby1_left_arm_7dof_links",
+      "mesh_id": "a_base_2",
       "source": "RainbowRobotics/rby1-sdk",
       "spdx_license": "Apache-2.0",
-      "sha256": "da23ec5b206c655e1b4c4adec38046f295600242bd71659e314350d77728753e",
-      "file_path": "meshes/rby1_left_arm_7dof_links.obj",
-      "attach_link": "left_arm_0_link",
-      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a",
-      "audited_by": "gate1_per_mesh_spdx_verified"
+      "sha256": "7ba54b2286569ed2d4926761f7e5e516d6aa73441bfb569e8610fcb906e66620",
+      "file_path": "meshes/a_base_2.obj",
+      "attach_link": "base",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
     },
     {
-      "mesh_id": "rby1_right_arm_7dof_links",
+      "mesh_id": "a_base_3",
       "source": "RainbowRobotics/rby1-sdk",
       "spdx_license": "Apache-2.0",
-      "sha256": "c7a68016600c17b8097d29aa3cc179c8d7a507868bdac4a3ac352f5fb06cd986",
-      "file_path": "meshes/rby1_right_arm_7dof_links.obj",
-      "attach_link": "right_arm_0_link",
-      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a",
-      "audited_by": "gate1_per_mesh_spdx_verified"
+      "sha256": "919f79b8a93a2b8a7b1332feda378148390bd40a9fc7e2f26117bf399eee8c18",
+      "file_path": "meshes/a_base_3.obj",
+      "attach_link": "base",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
     },
     {
-      "mesh_id": "rby1_gripper_and_head_shell",
+      "mesh_id": "ee_body",
       "source": "RainbowRobotics/rby1-sdk",
       "spdx_license": "Apache-2.0",
-      "sha256": "fa0fc26c7bd9b154130ac8701edee08431aa0ebe420a4683913329f088e24f8e",
-      "file_path": "meshes/rby1_gripper_and_head_shell.obj",
-      "attach_link": "head_1_link",
-      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a",
-      "audited_by": "gate1_per_mesh_spdx_verified"
+      "sha256": "61522247e9edbcbeb4c1d3bafa55c4828425875c89cf95eab197e7157d58dcfd",
+      "file_path": "meshes/ee_body.obj",
+      "attach_link": "link_right_arm_6",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "ee_finger_0",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "b9fa737a1a58c04b4ccc5629022d020ecdd1614e2b9f5dca6c3756e0c802d3d4",
+      "file_path": "meshes/ee_finger_0.obj",
+      "attach_link": "ee_finger_r1",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "ee_finger_1",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "1e1716f93d8c36cd7babfb13ddb35c2d311030d178527fefa909624220aba3e0",
+      "file_path": "meshes/ee_finger_1.obj",
+      "attach_link": "ee_finger_r1",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_1",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "6cf0655a994d0090439311ca4fa7582f3d326ed41405d2a536ef520b8e2f530c",
+      "file_path": "meshes/link_1.obj",
+      "attach_link": "link_torso_0",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_10_0",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "bc288e730f4bf1c4b9993e56f4f42f1ab9779429c8dbe15f0895bf29421f6ab7",
+      "file_path": "meshes/link_10_0.obj",
+      "attach_link": "link_right_arm_3",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_10_1",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "fbb38cc8acd99e2c66e31368ba015e364ffdf929f407d34052cb27f7e566a5e1",
+      "file_path": "meshes/link_10_1.obj",
+      "attach_link": "link_right_arm_3",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_11",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "2fa1f05f7a388850f2de3a0b3fce3fce2dc52b8500fa6c970b6bf33b33e12573",
+      "file_path": "meshes/link_11.obj",
+      "attach_link": "link_right_arm_4",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_12_0_v1_1",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "be889587b3220f7616e877129d6cfcfbf64e7f9e96c7c3f644f97d069f1d5a93",
+      "file_path": "meshes/link_12_0_v1_1.obj",
+      "attach_link": "link_right_arm_5",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_12_1_v1_1",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "a4d148411185eea117b0cc4a55eee875663b68575482229f620d0a195882955c",
+      "file_path": "meshes/link_12_1_v1_1.obj",
+      "attach_link": "link_right_arm_5",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_13_0_v1_1",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "e10cce43a0817e463aa13b95ab3484d4bc0578fef1b9e322e56c7f055ffb4f39",
+      "file_path": "meshes/link_13_0_v1_1.obj",
+      "attach_link": "link_right_arm_6",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_13_1_v1_1",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "af0bbd469fee9fbb3c196c536cf359a6295abe51203e3d34e10ef8175467884c",
+      "file_path": "meshes/link_13_1_v1_1.obj",
+      "attach_link": "link_right_arm_6",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_14",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "853f81eb2b38b713a4bf71358f5da2dcf293526c1eae3008f79ded03795f4a5c",
+      "file_path": "meshes/link_14.obj",
+      "attach_link": "link_left_arm_0",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_15",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "6a8ebd676bc80fda41280a2eeb2681a258f1a1da5803059ba3cffa5d78caa7a8",
+      "file_path": "meshes/link_15.obj",
+      "attach_link": "link_left_arm_1",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_16_0",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "e89cf7c31276c1161f8c6c39eb9822185cbad632d10297715101493035f8705f",
+      "file_path": "meshes/link_16_0.obj",
+      "attach_link": "link_left_arm_2",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_16_1",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "1f829f66ff53074d8d281b44ce6677a1b2dbd7ce4ece5ccf4fdfbadcda4cfb63",
+      "file_path": "meshes/link_16_1.obj",
+      "attach_link": "link_left_arm_2",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_17_0",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "c02d1973c59c7af81fc8acf62a92639309ef68c48b2ce1c5d1947d3b12089767",
+      "file_path": "meshes/link_17_0.obj",
+      "attach_link": "link_left_arm_3",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_17_1",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "5af0be66dfc63cc8a3f2a164716b2175c648575e7121d29f03bcf678f55a38b9",
+      "file_path": "meshes/link_17_1.obj",
+      "attach_link": "link_left_arm_3",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_18",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "ec958b0d3766155f0725b1935777b4ec6d28219a4ea57a7d8127cc6d99e666e3",
+      "file_path": "meshes/link_18.obj",
+      "attach_link": "link_left_arm_4",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_19_0_v1_1",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "93c823818cfbe00ed1739ce506a6abc099fb8191918828c0040d56471e8c7941",
+      "file_path": "meshes/link_19_0_v1_1.obj",
+      "attach_link": "link_left_arm_5",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_19_1_v1_1",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "cc5fd9357283423825a9107ae376ffe130a1579934cb95fa761f3ed3d2efc933",
+      "file_path": "meshes/link_19_1_v1_1.obj",
+      "attach_link": "link_left_arm_5",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_20_0_v1_1",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "416e4064873aea1c4096153cdfd5bc2a78932723da6cf164a6983be1ad4a6ce5",
+      "file_path": "meshes/link_20_0_v1_1.obj",
+      "attach_link": "link_left_arm_6",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_20_1_v1_1",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "c1f06f82b53b22b84ad606b3e55d686074d0c29f9022cbda418e04744914decf",
+      "file_path": "meshes/link_20_1_v1_1.obj",
+      "attach_link": "link_left_arm_6",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_2_0",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "1cd714a7a8ab8c0d6935205802d0c4bfbbbb21508e99ad3783597459a5d14b37",
+      "file_path": "meshes/link_2_0.obj",
+      "attach_link": "link_torso_1",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_2_1",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "ffcfa78ef693bfa47a309519d064f3b41e02f721becaac59c6d9a43eb2872acf",
+      "file_path": "meshes/link_2_1.obj",
+      "attach_link": "link_torso_1",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_3_0",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "2422bc1bf688ee4dcab7692ff25223bc011109e47c6d6608b0576257f04b2313",
+      "file_path": "meshes/link_3_0.obj",
+      "attach_link": "link_torso_2",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_3_1",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "f356a03c48f621e11b5f0d5c66a2730e2a3f43245f1ba7c58bb945d24b4c53e9",
+      "file_path": "meshes/link_3_1.obj",
+      "attach_link": "link_torso_2",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_4",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "77a212fb80a44179373aa88026c8e1f3976751ab2d5a17acbfeb03054dc8cc48",
+      "file_path": "meshes/link_4.obj",
+      "attach_link": "link_torso_3",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_5",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "7355dd106c4c82125e1ae480108906977f296857d24d54bb37a0d7ff74d3d4d4",
+      "file_path": "meshes/link_5.obj",
+      "attach_link": "link_torso_4",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_6_0",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "5874e63d2efd44d19b90814091aa7200927380c20ab9a1a382acf30b7d6c8694",
+      "file_path": "meshes/link_6_0.obj",
+      "attach_link": "link_torso_5",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_6_1",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "c669faff7f7d01c629af51cbd7127eb5f410714c46eaea7c29954570ad966764",
+      "file_path": "meshes/link_6_1.obj",
+      "attach_link": "link_torso_5",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_6_2",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "37d6eeb21573d633b21d3e324134f551b03c91dc1efd2fa3bb5f8b198b313eb6",
+      "file_path": "meshes/link_6_2.obj",
+      "attach_link": "link_torso_5",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_6_3",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "94631d4a28138fbf98520704a90aec87614c488f87a30d02f3afaa07df1ef5b2",
+      "file_path": "meshes/link_6_3.obj",
+      "attach_link": "link_torso_5",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_6_4",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "93b94ae5aa523bfa33409800e1a06df19bb368f747ed92e5be6505588e6d2ea1",
+      "file_path": "meshes/link_6_4.obj",
+      "attach_link": "link_torso_5",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_6_5",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "d4cf81fc9a3e1c5f1caeeb21fc887f844e6927bf51abdd8f0385c0157da0c4c8",
+      "file_path": "meshes/link_6_5.obj",
+      "attach_link": "link_torso_5",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_7",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "d9a5b48f77ff626d43d71a0c99dc4716fa3c9d92c044fb2cc1601d59f3515a4a",
+      "file_path": "meshes/link_7.obj",
+      "attach_link": "link_right_arm_0",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_8",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "5256a8a76eb091b697a7caa7d5ffa6423707c2e45ec90a270e5fd6dc2427b28c",
+      "file_path": "meshes/link_8.obj",
+      "attach_link": "link_right_arm_1",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_9_0",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "54b7fff3e84a76ae7a343083f9db2b5ce3fc978cd68de9124df2dbcb28db6fc0",
+      "file_path": "meshes/link_9_0.obj",
+      "attach_link": "link_right_arm_2",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "link_9_1",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "8f692494bb598250a09af4cc2b0f5d139f187889ec398fedb67edc5ba8b60b57",
+      "file_path": "meshes/link_9_1.obj",
+      "attach_link": "link_right_arm_2",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "neck_0",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "6b3728cbf1a7eb7808fb7ff5d0b91bc0a9f8d0ed1ee3a2e2a090cb2de106111c",
+      "file_path": "meshes/neck_0.obj",
+      "attach_link": "link_torso_5",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "neck_1",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "c96c073ed7e9bd3d4e4bcb0a7603ad8d338190dde879d5fa298e9352c24d4e77",
+      "file_path": "meshes/neck_1.obj",
+      "attach_link": "link_head_1",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "neck_2_0",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "e8314bbcece26510ba7add4bc8a5ef50d8b0a70721705074946f4515be220ee9",
+      "file_path": "meshes/neck_2_0.obj",
+      "attach_link": "link_head_2",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "neck_2_1",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "6b8d1205e385116c49c3af16ca893526d10ff3b7d1d1b2678f928a8bb350eb52",
+      "file_path": "meshes/neck_2_1.obj",
+      "attach_link": "link_head_2",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "wheel",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "77b2158d6593291c52030b081f10ee570166f76798a017b96caceb35f2f2b8af",
+      "file_path": "meshes/wheel.obj",
+      "attach_link": "wheel_r",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "audited_by": "official_vendor_cad_audit"
     }
   ],
   "records": [
@@ -79,7 +505,7 @@
       "layer": "robot",
       "source": "RainbowRobotics/rby1-sdk",
       "spdx_license": "Apache-2.0",
-      "sha256": "463bba67a128e2fc6dc4d2c24550a620a22c29c07fe6f00e8eb5517da2e345e9",
+      "sha256": "e13fbe1482bb82077462364bf4061ef9da9a2a7a304a54c9d658c4ff092262f6",
       "file_path": "model.xml",
       "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
       "notes": ""
@@ -89,7 +515,7 @@
       "layer": "robot",
       "source": "RainbowRobotics/rby1-sdk",
       "spdx_license": "Apache-2.0",
-      "sha256": "f82c108c527cee438f41cb7934864f1cfd35cc4ae37d9f99d47dada21ef141ff",
+      "sha256": "2f2fbc7aab951100740528c04b34cbff7f511ef7b47bb2b50228130504f51786",
       "file_path": "model.urdf",
       "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
       "notes": ""
@@ -99,7 +525,7 @@
       "layer": "robot",
       "source": "RainbowRobotics/rby1-sdk",
       "spdx_license": "Apache-2.0",
-      "sha256": "594e4834f848b43fa2e34ebdcffb5869512420de707e35305499c3c7f120e1cf",
+      "sha256": "e7d0295d497c5bd5cfb3a48799ed49cc2b5bd0b3dd0eae61094cd578a6057887",
       "file_path": "model.usd",
       "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
       "notes": ""
@@ -109,7 +535,7 @@
       "layer": "robot",
       "source": "RainbowRobotics/rby1-sdk",
       "spdx_license": "Apache-2.0",
-      "sha256": "25f034969795938c17ca429a9758852c3265a455c9f49e3d5a94a02ae9bf216d",
+      "sha256": "330e4a4a744bfd6726a836cb934baf7aa713d59c27c0e692d11edd41834168c2",
       "file_path": "model.srdf",
       "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
       "notes": ""
@@ -119,7 +545,7 @@
       "layer": "robot",
       "source": "RainbowRobotics/rby1-sdk",
       "spdx_license": "Apache-2.0",
-      "sha256": "fd01ec2d636f811fff36c6946a8e9136cff455ded85caa10120c7854c5e63a5e",
+      "sha256": "a3b35d8735ac34c16be9ddf455ae01dcb4b576a057f12eafbaa9b10110e5cbdd",
       "file_path": "joint_map.json",
       "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
       "notes": ""
@@ -129,7 +555,7 @@
       "layer": "robot",
       "source": "RainbowRobotics/rby1-sdk",
       "spdx_license": "Apache-2.0",
-      "sha256": "b3ef66667fe409556724393571b760d383bbde5cd52cd458cb4d43ca529f916e",
+      "sha256": "b9b52db1b5b07b2ee21f3f421771c6eae625d544a8528849648bf1c2287fabd2",
       "file_path": "camera_rig.json",
       "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
       "notes": ""
@@ -139,7 +565,7 @@
       "layer": "robot",
       "source": "RainbowRobotics/rby1-sdk",
       "spdx_license": "Apache-2.0",
-      "sha256": "746fef75b205f1378d8ecaabd667512c599d92190c435429742b1ef3385e30b4",
+      "sha256": "9766d85b973adebd8db587a60328b94c30d9b09701d355a0aeb72943d77249f4",
       "file_path": "dof_partitions.json",
       "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
       "notes": ""
@@ -149,60 +575,480 @@
       "layer": "robot",
       "source": "RainbowRobotics/rby1-sdk",
       "spdx_license": "Apache-2.0",
-      "sha256": "a8e2f274c2c7092c7383450f69b97b5a758cea9292bf1373900c47440d8ef722",
+      "sha256": "7fce34a7ebef05239629780e42640609b6f267cfec709023858709f87452b33b",
       "file_path": "reachability_profile.json",
       "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
       "notes": ""
     },
     {
-      "asset_id": "rainbow-rby1:mesh:rby1_wheel_base_chassis",
+      "asset_id": "rainbow-rby1:mesh:a_base_0",
       "layer": "robot",
       "source": "RainbowRobotics/rby1-sdk",
       "spdx_license": "Apache-2.0",
-      "sha256": "1c62aa580a79f6159a5b676ac99bc7c352e1b6401fad5e02af45b762afb5456e",
-      "file_path": "meshes/rby1_wheel_base_chassis.obj",
-      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a",
-      "notes": "gate1_per_mesh_spdx_verified"
+      "sha256": "772320b446ac18b445fb2a4962bda2790a412c398522d2466ca1f31b98c80d10",
+      "file_path": "meshes/a_base_0.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
     },
     {
-      "asset_id": "rainbow-rby1:mesh:rby1_torso_6dof_assembly",
+      "asset_id": "rainbow-rby1:mesh:a_base_1",
       "layer": "robot",
       "source": "RainbowRobotics/rby1-sdk",
       "spdx_license": "Apache-2.0",
-      "sha256": "13f48ad7c72398aad60e39bf6858e58a2ea31e9ce0b2537e846d9278908b50da",
-      "file_path": "meshes/rby1_torso_6dof_assembly.obj",
-      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a",
-      "notes": "gate1_per_mesh_spdx_verified"
+      "sha256": "294ae3ec25245577cccca9f3aca34a5b0442e5bb467d35b09f530064cd206882",
+      "file_path": "meshes/a_base_1.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
     },
     {
-      "asset_id": "rainbow-rby1:mesh:rby1_left_arm_7dof_links",
+      "asset_id": "rainbow-rby1:mesh:a_base_2",
       "layer": "robot",
       "source": "RainbowRobotics/rby1-sdk",
       "spdx_license": "Apache-2.0",
-      "sha256": "da23ec5b206c655e1b4c4adec38046f295600242bd71659e314350d77728753e",
-      "file_path": "meshes/rby1_left_arm_7dof_links.obj",
-      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a",
-      "notes": "gate1_per_mesh_spdx_verified"
+      "sha256": "7ba54b2286569ed2d4926761f7e5e516d6aa73441bfb569e8610fcb906e66620",
+      "file_path": "meshes/a_base_2.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
     },
     {
-      "asset_id": "rainbow-rby1:mesh:rby1_right_arm_7dof_links",
+      "asset_id": "rainbow-rby1:mesh:a_base_3",
       "layer": "robot",
       "source": "RainbowRobotics/rby1-sdk",
       "spdx_license": "Apache-2.0",
-      "sha256": "c7a68016600c17b8097d29aa3cc179c8d7a507868bdac4a3ac352f5fb06cd986",
-      "file_path": "meshes/rby1_right_arm_7dof_links.obj",
-      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a",
-      "notes": "gate1_per_mesh_spdx_verified"
+      "sha256": "919f79b8a93a2b8a7b1332feda378148390bd40a9fc7e2f26117bf399eee8c18",
+      "file_path": "meshes/a_base_3.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
     },
     {
-      "asset_id": "rainbow-rby1:mesh:rby1_gripper_and_head_shell",
+      "asset_id": "rainbow-rby1:mesh:ee_body",
       "layer": "robot",
       "source": "RainbowRobotics/rby1-sdk",
       "spdx_license": "Apache-2.0",
-      "sha256": "fa0fc26c7bd9b154130ac8701edee08431aa0ebe420a4683913329f088e24f8e",
-      "file_path": "meshes/rby1_gripper_and_head_shell.obj",
-      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk/tree/main/models/rby1a",
-      "notes": "gate1_per_mesh_spdx_verified"
+      "sha256": "61522247e9edbcbeb4c1d3bafa55c4828425875c89cf95eab197e7157d58dcfd",
+      "file_path": "meshes/ee_body.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:ee_finger_0",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "b9fa737a1a58c04b4ccc5629022d020ecdd1614e2b9f5dca6c3756e0c802d3d4",
+      "file_path": "meshes/ee_finger_0.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:ee_finger_1",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "1e1716f93d8c36cd7babfb13ddb35c2d311030d178527fefa909624220aba3e0",
+      "file_path": "meshes/ee_finger_1.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_1",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "6cf0655a994d0090439311ca4fa7582f3d326ed41405d2a536ef520b8e2f530c",
+      "file_path": "meshes/link_1.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_10_0",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "bc288e730f4bf1c4b9993e56f4f42f1ab9779429c8dbe15f0895bf29421f6ab7",
+      "file_path": "meshes/link_10_0.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_10_1",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "fbb38cc8acd99e2c66e31368ba015e364ffdf929f407d34052cb27f7e566a5e1",
+      "file_path": "meshes/link_10_1.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_11",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "2fa1f05f7a388850f2de3a0b3fce3fce2dc52b8500fa6c970b6bf33b33e12573",
+      "file_path": "meshes/link_11.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_12_0_v1_1",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "be889587b3220f7616e877129d6cfcfbf64e7f9e96c7c3f644f97d069f1d5a93",
+      "file_path": "meshes/link_12_0_v1_1.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_12_1_v1_1",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "a4d148411185eea117b0cc4a55eee875663b68575482229f620d0a195882955c",
+      "file_path": "meshes/link_12_1_v1_1.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_13_0_v1_1",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "e10cce43a0817e463aa13b95ab3484d4bc0578fef1b9e322e56c7f055ffb4f39",
+      "file_path": "meshes/link_13_0_v1_1.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_13_1_v1_1",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "af0bbd469fee9fbb3c196c536cf359a6295abe51203e3d34e10ef8175467884c",
+      "file_path": "meshes/link_13_1_v1_1.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_14",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "853f81eb2b38b713a4bf71358f5da2dcf293526c1eae3008f79ded03795f4a5c",
+      "file_path": "meshes/link_14.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_15",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "6a8ebd676bc80fda41280a2eeb2681a258f1a1da5803059ba3cffa5d78caa7a8",
+      "file_path": "meshes/link_15.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_16_0",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "e89cf7c31276c1161f8c6c39eb9822185cbad632d10297715101493035f8705f",
+      "file_path": "meshes/link_16_0.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_16_1",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "1f829f66ff53074d8d281b44ce6677a1b2dbd7ce4ece5ccf4fdfbadcda4cfb63",
+      "file_path": "meshes/link_16_1.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_17_0",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "c02d1973c59c7af81fc8acf62a92639309ef68c48b2ce1c5d1947d3b12089767",
+      "file_path": "meshes/link_17_0.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_17_1",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "5af0be66dfc63cc8a3f2a164716b2175c648575e7121d29f03bcf678f55a38b9",
+      "file_path": "meshes/link_17_1.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_18",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "ec958b0d3766155f0725b1935777b4ec6d28219a4ea57a7d8127cc6d99e666e3",
+      "file_path": "meshes/link_18.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_19_0_v1_1",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "93c823818cfbe00ed1739ce506a6abc099fb8191918828c0040d56471e8c7941",
+      "file_path": "meshes/link_19_0_v1_1.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_19_1_v1_1",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "cc5fd9357283423825a9107ae376ffe130a1579934cb95fa761f3ed3d2efc933",
+      "file_path": "meshes/link_19_1_v1_1.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_20_0_v1_1",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "416e4064873aea1c4096153cdfd5bc2a78932723da6cf164a6983be1ad4a6ce5",
+      "file_path": "meshes/link_20_0_v1_1.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_20_1_v1_1",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "c1f06f82b53b22b84ad606b3e55d686074d0c29f9022cbda418e04744914decf",
+      "file_path": "meshes/link_20_1_v1_1.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_2_0",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "1cd714a7a8ab8c0d6935205802d0c4bfbbbb21508e99ad3783597459a5d14b37",
+      "file_path": "meshes/link_2_0.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_2_1",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "ffcfa78ef693bfa47a309519d064f3b41e02f721becaac59c6d9a43eb2872acf",
+      "file_path": "meshes/link_2_1.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_3_0",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "2422bc1bf688ee4dcab7692ff25223bc011109e47c6d6608b0576257f04b2313",
+      "file_path": "meshes/link_3_0.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_3_1",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "f356a03c48f621e11b5f0d5c66a2730e2a3f43245f1ba7c58bb945d24b4c53e9",
+      "file_path": "meshes/link_3_1.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_4",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "77a212fb80a44179373aa88026c8e1f3976751ab2d5a17acbfeb03054dc8cc48",
+      "file_path": "meshes/link_4.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_5",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "7355dd106c4c82125e1ae480108906977f296857d24d54bb37a0d7ff74d3d4d4",
+      "file_path": "meshes/link_5.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_6_0",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "5874e63d2efd44d19b90814091aa7200927380c20ab9a1a382acf30b7d6c8694",
+      "file_path": "meshes/link_6_0.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_6_1",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "c669faff7f7d01c629af51cbd7127eb5f410714c46eaea7c29954570ad966764",
+      "file_path": "meshes/link_6_1.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_6_2",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "37d6eeb21573d633b21d3e324134f551b03c91dc1efd2fa3bb5f8b198b313eb6",
+      "file_path": "meshes/link_6_2.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_6_3",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "94631d4a28138fbf98520704a90aec87614c488f87a30d02f3afaa07df1ef5b2",
+      "file_path": "meshes/link_6_3.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_6_4",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "93b94ae5aa523bfa33409800e1a06df19bb368f747ed92e5be6505588e6d2ea1",
+      "file_path": "meshes/link_6_4.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_6_5",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "d4cf81fc9a3e1c5f1caeeb21fc887f844e6927bf51abdd8f0385c0157da0c4c8",
+      "file_path": "meshes/link_6_5.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_7",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "d9a5b48f77ff626d43d71a0c99dc4716fa3c9d92c044fb2cc1601d59f3515a4a",
+      "file_path": "meshes/link_7.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_8",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "5256a8a76eb091b697a7caa7d5ffa6423707c2e45ec90a270e5fd6dc2427b28c",
+      "file_path": "meshes/link_8.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_9_0",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "54b7fff3e84a76ae7a343083f9db2b5ce3fc978cd68de9124df2dbcb28db6fc0",
+      "file_path": "meshes/link_9_0.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:link_9_1",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "8f692494bb598250a09af4cc2b0f5d139f187889ec398fedb67edc5ba8b60b57",
+      "file_path": "meshes/link_9_1.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:neck_0",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "6b3728cbf1a7eb7808fb7ff5d0b91bc0a9f8d0ed1ee3a2e2a090cb2de106111c",
+      "file_path": "meshes/neck_0.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:neck_1",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "c96c073ed7e9bd3d4e4bcb0a7603ad8d338190dde879d5fa298e9352c24d4e77",
+      "file_path": "meshes/neck_1.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:neck_2_0",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "e8314bbcece26510ba7add4bc8a5ef50d8b0a70721705074946f4515be220ee9",
+      "file_path": "meshes/neck_2_0.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:neck_2_1",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "6b8d1205e385116c49c3af16ca893526d10ff3b7d1d1b2678f928a8bb350eb52",
+      "file_path": "meshes/neck_2_1.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "rainbow-rby1:mesh:wheel",
+      "layer": "robot",
+      "source": "RainbowRobotics/rby1-sdk",
+      "spdx_license": "Apache-2.0",
+      "sha256": "77b2158d6593291c52030b081f10ee570166f76798a017b96caceb35f2f2b8af",
+      "file_path": "meshes/wheel.obj",
+      "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
+      "notes": "official_vendor_cad_audit"
     }
   ]
 }

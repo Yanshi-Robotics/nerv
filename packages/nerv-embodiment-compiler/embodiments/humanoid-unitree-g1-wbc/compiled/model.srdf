@@ -28,9 +28,6 @@
     <joint name="left_wrist_pitch_joint" />
     <joint name="left_wrist_yaw_joint" />
   </group>
-  <group name="left_gripper">
-    <joint name="left_gripper_jaw" />
-  </group>
   <group name="right_arm">
     <joint name="right_shoulder_pitch_joint" />
     <joint name="right_shoulder_roll_joint" />
@@ -40,36 +37,35 @@
     <joint name="right_wrist_pitch_joint" />
     <joint name="right_wrist_yaw_joint" />
   </group>
-  <group name="right_gripper">
-    <joint name="right_gripper_jaw" />
-  </group>
   <group name="whole_body">
     <group name="legs_wbc" />
     <group name="torso" />
     <group name="left_arm" />
-    <group name="left_gripper" />
     <group name="right_arm" />
-    <group name="right_gripper" />
   </group>
   <group_state name="stow" group="whole_body">
     <joint name="left_ankle_pitch_joint" value="-0.1" />
-    <joint name="left_elbow_joint" value="-0.55" />
-    <joint name="left_gripper_jaw" value="0" />
+    <joint name="left_ankle_roll_joint" value="0" />
+    <joint name="left_elbow_joint" value="1.15" />
     <joint name="left_hip_pitch_joint" value="-0.1" />
+    <joint name="left_hip_roll_joint" value="0" />
+    <joint name="left_hip_yaw_joint" value="0" />
     <joint name="left_knee_joint" value="0.2" />
     <joint name="left_shoulder_pitch_joint" value="0.1" />
-    <joint name="left_shoulder_roll_joint" value="0.05" />
+    <joint name="left_shoulder_roll_joint" value="0.06" />
     <joint name="left_shoulder_yaw_joint" value="0" />
     <joint name="left_wrist_pitch_joint" value="0" />
     <joint name="left_wrist_roll_joint" value="0" />
     <joint name="left_wrist_yaw_joint" value="0" />
     <joint name="right_ankle_pitch_joint" value="-0.1" />
-    <joint name="right_elbow_joint" value="-0.55" />
-    <joint name="right_gripper_jaw" value="0" />
+    <joint name="right_ankle_roll_joint" value="0" />
+    <joint name="right_elbow_joint" value="1.15" />
     <joint name="right_hip_pitch_joint" value="-0.1" />
+    <joint name="right_hip_roll_joint" value="0" />
+    <joint name="right_hip_yaw_joint" value="0" />
     <joint name="right_knee_joint" value="0.2" />
     <joint name="right_shoulder_pitch_joint" value="0.1" />
-    <joint name="right_shoulder_roll_joint" value="-0.05" />
+    <joint name="right_shoulder_roll_joint" value="-0.06" />
     <joint name="right_shoulder_yaw_joint" value="0" />
     <joint name="right_wrist_pitch_joint" value="0" />
     <joint name="right_wrist_roll_joint" value="0" />
@@ -80,78 +76,70 @@
   </group_state>
   <group_state name="default" group="whole_body">
     <joint name="left_ankle_pitch_joint" value="-0.1" />
-    <joint name="left_elbow_joint" value="-0.6" />
+    <joint name="left_ankle_roll_joint" value="0" />
+    <joint name="left_elbow_joint" value="0.85" />
     <joint name="left_hip_pitch_joint" value="-0.1" />
+    <joint name="left_hip_roll_joint" value="0" />
+    <joint name="left_hip_yaw_joint" value="0" />
     <joint name="left_knee_joint" value="0.2" />
-    <joint name="left_shoulder_pitch_joint" value="0.15" />
-    <joint name="left_shoulder_roll_joint" value="0.1" />
+    <joint name="left_shoulder_pitch_joint" value="0.25" />
+    <joint name="left_shoulder_roll_joint" value="0.18" />
+    <joint name="left_shoulder_yaw_joint" value="0" />
+    <joint name="left_wrist_pitch_joint" value="0" />
+    <joint name="left_wrist_roll_joint" value="0" />
+    <joint name="left_wrist_yaw_joint" value="0" />
     <joint name="right_ankle_pitch_joint" value="-0.1" />
-    <joint name="right_elbow_joint" value="-0.6" />
+    <joint name="right_ankle_roll_joint" value="0" />
+    <joint name="right_elbow_joint" value="0.85" />
     <joint name="right_hip_pitch_joint" value="-0.1" />
+    <joint name="right_hip_roll_joint" value="0" />
+    <joint name="right_hip_yaw_joint" value="0" />
     <joint name="right_knee_joint" value="0.2" />
-    <joint name="right_shoulder_pitch_joint" value="0.15" />
-    <joint name="right_shoulder_roll_joint" value="-0.1" />
+    <joint name="right_shoulder_pitch_joint" value="0.25" />
+    <joint name="right_shoulder_roll_joint" value="-0.18" />
+    <joint name="right_shoulder_yaw_joint" value="0" />
+    <joint name="right_wrist_pitch_joint" value="0" />
+    <joint name="right_wrist_roll_joint" value="0" />
+    <joint name="right_wrist_yaw_joint" value="0" />
+    <joint name="waist_pitch_joint" value="0" />
+    <joint name="waist_roll_joint" value="0" />
+    <joint name="waist_yaw_joint" value="0" />
   </group_state>
-  <end_effector name="left_ee" parent_link="left_wrist_yaw_link" group="left_gripper" parent_group="left_arm" />
-  <end_effector name="right_ee" parent_link="right_wrist_yaw_link" group="right_gripper" parent_group="right_arm" />
-  <disable_collisions link1="head_link" link2="torso_link" reason="Adjacent" />
   <disable_collisions link1="left_ankle_pitch_link" link2="left_ankle_roll_link" reason="Adjacent" />
-  <disable_collisions link1="left_ankle_pitch_link" link2="left_hip_yaw_link" reason="Adjacent" />
   <disable_collisions link1="left_ankle_pitch_link" link2="left_knee_link" reason="Adjacent" />
-  <disable_collisions link1="left_ankle_roll_link" link2="left_knee_link" reason="Adjacent" />
-  <disable_collisions link1="left_elbow_link" link2="left_shoulder_roll_link" reason="Adjacent" />
   <disable_collisions link1="left_elbow_link" link2="left_shoulder_yaw_link" reason="Adjacent" />
-  <disable_collisions link1="left_elbow_link" link2="left_wrist_pitch_link" reason="Adjacent" />
   <disable_collisions link1="left_elbow_link" link2="left_wrist_roll_link" reason="Adjacent" />
-  <disable_collisions link1="left_gripper_jaw_link" link2="left_wrist_pitch_link" reason="Adjacent" />
-  <disable_collisions link1="left_gripper_jaw_link" link2="left_wrist_yaw_link" reason="Adjacent" />
   <disable_collisions link1="left_hip_pitch_link" link2="left_hip_roll_link" reason="Adjacent" />
-  <disable_collisions link1="left_hip_pitch_link" link2="left_hip_yaw_link" reason="Adjacent" />
   <disable_collisions link1="left_hip_pitch_link" link2="pelvis" reason="Adjacent" />
   <disable_collisions link1="left_hip_pitch_link" link2="right_hip_pitch_link" reason="Adjacent" />
+  <disable_collisions link1="left_hip_pitch_link" link2="waist_yaw_link" reason="Adjacent" />
   <disable_collisions link1="left_hip_roll_link" link2="left_hip_yaw_link" reason="Adjacent" />
-  <disable_collisions link1="left_hip_roll_link" link2="left_knee_link" reason="Adjacent" />
+  <disable_collisions link1="left_hip_roll_link" link2="left_wrist_pitch_link" reason="Adjacent" />
+  <disable_collisions link1="left_hip_roll_link" link2="left_wrist_yaw_link" reason="Adjacent" />
   <disable_collisions link1="left_hip_yaw_link" link2="left_knee_link" reason="Adjacent" />
   <disable_collisions link1="left_shoulder_pitch_link" link2="left_shoulder_roll_link" reason="Adjacent" />
-  <disable_collisions link1="left_shoulder_pitch_link" link2="left_shoulder_yaw_link" reason="Adjacent" />
-  <disable_collisions link1="left_shoulder_pitch_link" link2="pelvis" reason="Adjacent" />
+  <disable_collisions link1="left_shoulder_pitch_link" link2="right_shoulder_pitch_link" reason="Adjacent" />
   <disable_collisions link1="left_shoulder_pitch_link" link2="torso_link" reason="Adjacent" />
   <disable_collisions link1="left_shoulder_roll_link" link2="left_shoulder_yaw_link" reason="Adjacent" />
-  <disable_collisions link1="left_shoulder_roll_link" link2="torso_link" reason="Adjacent" />
-  <disable_collisions link1="left_shoulder_yaw_link" link2="left_wrist_roll_link" reason="Adjacent" />
   <disable_collisions link1="left_wrist_pitch_link" link2="left_wrist_roll_link" reason="Adjacent" />
   <disable_collisions link1="left_wrist_pitch_link" link2="left_wrist_yaw_link" reason="Adjacent" />
-  <disable_collisions link1="left_wrist_roll_link" link2="left_wrist_yaw_link" reason="Adjacent" />
   <disable_collisions link1="pelvis" link2="right_hip_pitch_link" reason="Adjacent" />
-  <disable_collisions link1="pelvis" link2="right_shoulder_pitch_link" reason="Adjacent" />
-  <disable_collisions link1="pelvis" link2="torso_link" reason="Adjacent" />
-  <disable_collisions link1="pelvis" link2="waist_roll_link" reason="Adjacent" />
   <disable_collisions link1="pelvis" link2="waist_yaw_link" reason="Adjacent" />
   <disable_collisions link1="right_ankle_pitch_link" link2="right_ankle_roll_link" reason="Adjacent" />
-  <disable_collisions link1="right_ankle_pitch_link" link2="right_hip_yaw_link" reason="Adjacent" />
   <disable_collisions link1="right_ankle_pitch_link" link2="right_knee_link" reason="Adjacent" />
-  <disable_collisions link1="right_ankle_roll_link" link2="right_knee_link" reason="Adjacent" />
-  <disable_collisions link1="right_elbow_link" link2="right_shoulder_roll_link" reason="Adjacent" />
   <disable_collisions link1="right_elbow_link" link2="right_shoulder_yaw_link" reason="Adjacent" />
-  <disable_collisions link1="right_elbow_link" link2="right_wrist_pitch_link" reason="Adjacent" />
   <disable_collisions link1="right_elbow_link" link2="right_wrist_roll_link" reason="Adjacent" />
-  <disable_collisions link1="right_gripper_jaw_link" link2="right_wrist_pitch_link" reason="Adjacent" />
-  <disable_collisions link1="right_gripper_jaw_link" link2="right_wrist_yaw_link" reason="Adjacent" />
   <disable_collisions link1="right_hip_pitch_link" link2="right_hip_roll_link" reason="Adjacent" />
-  <disable_collisions link1="right_hip_pitch_link" link2="right_hip_yaw_link" reason="Adjacent" />
+  <disable_collisions link1="right_hip_pitch_link" link2="waist_yaw_link" reason="Adjacent" />
   <disable_collisions link1="right_hip_roll_link" link2="right_hip_yaw_link" reason="Adjacent" />
-  <disable_collisions link1="right_hip_roll_link" link2="right_knee_link" reason="Adjacent" />
+  <disable_collisions link1="right_hip_roll_link" link2="right_wrist_pitch_link" reason="Adjacent" />
+  <disable_collisions link1="right_hip_roll_link" link2="right_wrist_yaw_link" reason="Adjacent" />
   <disable_collisions link1="right_hip_yaw_link" link2="right_knee_link" reason="Adjacent" />
   <disable_collisions link1="right_shoulder_pitch_link" link2="right_shoulder_roll_link" reason="Adjacent" />
-  <disable_collisions link1="right_shoulder_pitch_link" link2="right_shoulder_yaw_link" reason="Adjacent" />
   <disable_collisions link1="right_shoulder_pitch_link" link2="torso_link" reason="Adjacent" />
   <disable_collisions link1="right_shoulder_roll_link" link2="right_shoulder_yaw_link" reason="Adjacent" />
-  <disable_collisions link1="right_shoulder_roll_link" link2="torso_link" reason="Adjacent" />
-  <disable_collisions link1="right_shoulder_yaw_link" link2="right_wrist_roll_link" reason="Adjacent" />
   <disable_collisions link1="right_wrist_pitch_link" link2="right_wrist_roll_link" reason="Adjacent" />
   <disable_collisions link1="right_wrist_pitch_link" link2="right_wrist_yaw_link" reason="Adjacent" />
-  <disable_collisions link1="right_wrist_roll_link" link2="right_wrist_yaw_link" reason="Adjacent" />
   <disable_collisions link1="torso_link" link2="waist_roll_link" reason="Adjacent" />
-  <disable_collisions link1="torso_link" link2="waist_yaw_link" reason="Adjacent" />
   <disable_collisions link1="waist_roll_link" link2="waist_yaw_link" reason="Adjacent" />
 </robot>

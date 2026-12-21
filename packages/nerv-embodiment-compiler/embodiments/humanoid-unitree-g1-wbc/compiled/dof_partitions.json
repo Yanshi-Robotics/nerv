@@ -5,18 +5,7 @@
   "always_on_groups": [
     "legs_wbc"
   ],
-  "coupled_pairs": [
-    [
-      "left_arm",
-      "left_gripper",
-      "ee_tool_mount"
-    ],
-    [
-      "right_arm",
-      "right_gripper",
-      "ee_tool_mount"
-    ]
-  ],
+  "coupled_pairs": [],
   "lock_order": [
     "legs_wbc",
     "base",
@@ -90,20 +79,6 @@
       "closed_q_rad": null,
       "open_q_rad": null
     },
-    "left_gripper": {
-      "joints": [
-        "left_gripper_jaw"
-      ],
-      "control_modes": [
-        "gripper_norm",
-        "joint_pos"
-      ],
-      "always_on": false,
-      "non_holonomic": false,
-      "ee_site": "left_gripperframe",
-      "closed_q_rad": 0.0,
-      "open_q_rad": 0.04
-    },
     "right_arm": {
       "joints": [
         "right_shoulder_pitch_joint",
@@ -124,20 +99,6 @@
       "ee_site": "right_gripperframe",
       "closed_q_rad": null,
       "open_q_rad": null
-    },
-    "right_gripper": {
-      "joints": [
-        "right_gripper_jaw"
-      ],
-      "control_modes": [
-        "gripper_norm",
-        "joint_pos"
-      ],
-      "always_on": false,
-      "non_holonomic": false,
-      "ee_site": "right_gripperframe",
-      "closed_q_rad": 0.0,
-      "open_q_rad": 0.04
     }
   }
 }

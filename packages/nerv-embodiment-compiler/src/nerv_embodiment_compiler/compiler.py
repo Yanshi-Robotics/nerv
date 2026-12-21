@@ -26,6 +26,7 @@ from nerv_runtime_sdk.license_firewall import (
 )
 
 from .spec import EmbodimentSpecV2, JointDefSpec, load_embodiment_spec
+from .usd_export import export_mjcf_to_openusd
 
 BUNDLE_FILENAMES: tuple[str, ...] = (
     "model.xml",
@@ -1259,13 +1260,16 @@ def _emit_joint_map(spec: EmbodimentSpecV2) -> dict[str, Any]:
                 },
             },
         }
-    return {
+    result: dict[str, Any] = {
         "schema_version": 2,
         "embodiment_id": spec.embodiment_id,
         "canonical_order": canonical_order,
         "joint_count": len(canonical_order),
         "joints": joints_dict,
     }
+    if spec.upstream_ingest is not None and spec.upstream_ingest.passive_mimic_joints:
+        result["passive_mimic_joints"] = dict(spec.upstream_ingest.passive_mimic_joints)
+    return result
 
 
 def _emit_camera_rig(spec: EmbodimentSpecV2) -> dict[str, Any]:
@@ -1365,16 +1369,24 @@ def compute_reachability_profile(spec: EmbodimentSpecV2, mjcf_path: Path) -> dic
     torso_limits = []
     for jname in torso_jnames:
         jid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, jname)
-        lo, hi = float(model.jnt_range[jid, 0]), float(model.jnt_range[jid, 1])
-        torso_limits.append((jname, lo, hi))
+        if jid >= 0:
+            if model.jnt_limited[jid]:
+                lo, hi = float(model.jnt_range[jid, 0]), float(model.jnt_range[jid, 1])
+            else:
+                lo, hi = -math.pi, math.pi
+            torso_limits.append((jname, lo, hi))
 
     arm_limits: dict[str, list[tuple[str, float, float]]] = {}
     for side, names in arm_jnames.items():
         lims = []
         for jname in names:
             jid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, jname)
-            lo, hi = float(model.jnt_range[jid, 0]), float(model.jnt_range[jid, 1])
-            lims.append((jname, lo, hi))
+            if jid >= 0:
+                if model.jnt_limited[jid]:
+                    lo, hi = float(model.jnt_range[jid, 0]), float(model.jnt_range[jid, 1])
+                else:
+                    lo, hi = -math.pi, math.pi
+                lims.append((jname, lo, hi))
         arm_limits[side] = lims
 
     for sample_idx in range(n_samples):
@@ -1740,6 +1752,287 @@ def _stage_per_mesh_assets(
     return staged
 
 
+def _resolve_safe_source_file(
+    src_dir: Path | None,
+    rel_path_str: str,
+    label: str,
+    *,
+    target_pool: TargetPool,
+) -> Path:
+    """Fail-closed relative path resolution within ``src_dir`` (zero symlinks or escapes)."""
+    raw_str = rel_path_str.strip()
+    if not raw_str:
+        raise LicenseViolationError([f"{label} declared empty path"], target_pool=target_pool)
+    if src_dir is None:
+        raise LicenseViolationError(
+            [f"{label} declares path={raw_str!r} but source_yaml_path was not supplied"],
+            target_pool=target_pool,
+        )
+    rel_raw = Path(raw_str)
+    if rel_raw.is_absolute() or ".." in rel_raw.parts:
+        raise LicenseViolationError(
+            [f"{label} path escapes embodiment directory: {raw_str!r}"],
+            target_pool=target_pool,
+        )
+    cur = src_dir
+    for part in rel_raw.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            raise LicenseViolationError(
+                [f"{label} contains forbidden symlink segment: {raw_str!r}"],
+                target_pool=target_pool,
+            )
+    if not cur.exists() or not cur.is_file():
+        raise LicenseViolationError(
+            [f"{label} missing file: {raw_str!r}"],
+            target_pool=target_pool,
+        )
+    resolved = cur.resolve()
+    try:
+        resolved.relative_to(src_dir)
+    except ValueError as exc:
+        raise LicenseViolationError(
+            [f"{label} resolved file escapes embodiment directory: {raw_str!r}"],
+            target_pool=target_pool,
+        ) from exc
+    return resolved
+
+
+def _ingest_upstream_mjcf(
+    spec: EmbodimentSpecV2,
+    mjcf_src: Path,
+) -> tuple[str, list[tuple[str, str]]]:
+    """Normalize an official upstream vendor MJCF to NERV ray-mask, site, camera, and actuator contracts."""
+    root_el = ET.parse(mjcf_src).getroot()
+    root_el.attrib["model"] = spec.embodiment_id.replace("-", "_")
+
+    # Strip any top-level <option> overrides (world scene owns solver/timestep/gravity)
+    for opt in list(root_el.findall("option")):
+        root_el.remove(opt)
+
+    # Ensure <compiler angle="radian" autolimits="true"/>
+    comp = root_el.find("compiler")
+    if comp is None:
+        comp = ET.Element("compiler")
+        root_el.insert(0, comp)
+    comp.attrib["angle"] = "radian"
+    comp.attrib.setdefault("autolimits", "true")
+
+    # Normalize mesh & texture file paths to clean relative `meshes/<name>`
+    asset_el = root_el.find("asset")
+    if asset_el is not None:
+        for tag in ("mesh", "texture"):
+            for elem in asset_el.findall(tag):
+                fattr = elem.attrib.get("file", "")
+                if fattr and not fattr.startswith("meshes/"):
+                    elem.attrib["file"] = f"meshes/{Path(fattr).name}"
+
+    # Build lookup of bodies by name and normalize geoms & sites
+    bodies_by_name: dict[str, ET.Element] = {}
+    existing_sites: set[str] = set()
+    existing_cams: set[str] = set()
+    worldbody = root_el.find("worldbody")
+    if worldbody is None:
+        raise ValueError(f"Upstream MJCF missing <worldbody>: {mjcf_src}")
+
+    def _walk_body(body_el: ET.Element) -> None:
+        bname = body_el.attrib.get("name", "")
+        if bname:
+            bodies_by_name[bname] = body_el
+        for child in list(body_el):
+            if child.tag == "body":
+                _walk_body(child)
+            elif child.tag == "site":
+                child.attrib["group"] = "5"
+                sname = child.attrib.get("name", "")
+                if sname:
+                    existing_sites.add(sname)
+            elif child.tag == "camera":
+                cname = child.attrib.get("name", "")
+                if cname:
+                    existing_cams.add(cname)
+            elif child.tag == "geom":
+                gcls = child.attrib.get("class", "")
+                grp = child.attrib.get("group")
+                is_visual = (
+                    "visual" in gcls.lower()
+                    or grp == "2"
+                    or (child.attrib.get("contype") == "0" and child.attrib.get("conaffinity") == "0")
+                )
+                if is_visual:
+                    child.attrib["group"] = "2"
+                    child.attrib["contype"] = "0"
+                    child.attrib["conaffinity"] = "0"
+                else:
+                    child.attrib["group"] = "3"
+                    if "rgba" not in child.attrib:
+                        child.attrib["rgba"] = "0.25 0.55 0.85 0.45"
+                    else:
+                        parts = [float(x) for x in child.attrib["rgba"].split()]
+                        if len(parts) == 4 and (parts[3] < 0.35 or parts[3] > 0.65):
+                            child.attrib["rgba"] = f"{parts[0]:.4g} {parts[1]:.4g} {parts[2]:.4g} 0.45"
+                    if "solref" not in child.attrib:
+                        child.attrib["solref"] = "0.01 1"
+
+    for b in worldbody.findall("body"):
+        _walk_body(b)
+
+    # Inject required NERV sites if not already authored in upstream MJCF
+    def _ensure_site(parent_link: str, site_name: str, pos: tuple[float, float, float]) -> None:
+        if site_name in existing_sites:
+            return
+        parent_el = bodies_by_name.get(parent_link)
+        if parent_el is None:
+            raise ValueError(
+                f"Cannot attach required site {site_name!r}: link {parent_link!r} not found in {mjcf_src}"
+            )
+        ET.SubElement(
+            parent_el,
+            "site",
+            {
+                "name": site_name,
+                "pos": _fmt_vec(pos),
+                "group": "5",
+                "size": "0.012",
+                "rgba": "0.95 0.25 0.20 0.85",
+            },
+        )
+        existing_sites.add(site_name)
+
+    _ensure_site(spec.base.root_link_name, "baseframe", (0.0, 0.0, 0.0))
+    _ensure_site(spec.head_sensor_slot.imu.parent_link, "imu_site", spec.head_sensor_slot.imu.pos_m)
+    if spec.head_sensor_slot.lidar_3d is not None:
+        lidar = spec.head_sensor_slot.lidar_3d
+        _ensure_site(lidar.parent_link, "lidar_3d_site", lidar.pos_m)
+    for side in ("left", "right"):
+        if side in spec.arms:
+            arm = spec.arms[side]
+            tip_link = arm.joints[-1].link_name
+            _ensure_site(tip_link, arm.ee_site_name, arm.ee_site_offset_m)
+            if arm.wrist_ft_sensor is not None:
+                _ensure_site(tip_link, arm.wrist_ft_sensor.site_name, arm.wrist_ft_sensor.pos_m)
+
+    # Inject required cameras if not already authored in upstream MJCF
+    for cam in spec.cameras:
+        if cam.mjcf_camera in existing_cams:
+            continue
+        parent_el = bodies_by_name.get(cam.parent_link)
+        if parent_el is None:
+            raise ValueError(
+                f"Cannot attach camera {cam.mjcf_camera!r}: link {cam.parent_link!r} not found in {mjcf_src}"
+            )
+        ET.SubElement(
+            parent_el,
+            "camera",
+            {
+                "name": cam.mjcf_camera,
+                "pos": _fmt_vec(cam.pos_m),
+                "quat": _fmt_vec(cam.quat_wxyz),
+                "fovy": f"{cam.fovy_deg:.4g}",
+            },
+        )
+        existing_cams.add(cam.mjcf_camera)
+
+    # Ensure canonical actuators (`act_<joint_name>`) for every declared DoF
+    actuator_el = root_el.find("actuator")
+    if actuator_el is None:
+        actuator_el = ET.SubElement(root_el, "actuator")
+    existing_act_names = {a.attrib.get("name", "") for a in actuator_el}
+    for _, j in spec.all_joints():
+        act_name = f"act_{j.name}"
+        if act_name in existing_act_names:
+            continue
+        lo, hi = j.limits_si
+        if j.drive_mode == DriveMode.VELOCITY_WHEEL:
+            ET.SubElement(
+                actuator_el,
+                "velocity",
+                {
+                    "name": act_name,
+                    "joint": j.name,
+                    "kv": f"{max(j.kd, 2.0):.6g}",
+                    "ctrlrange": f"{-j.velocity_limit_si:.6g} {j.velocity_limit_si:.6g}",
+                    "forcerange": f"{-j.effort_limit_si:.6g} {j.effort_limit_si:.6g}",
+                },
+            )
+        elif j.drive_mode == DriveMode.EXPLICIT:
+            ET.SubElement(
+                actuator_el,
+                "motor",
+                {
+                    "name": act_name,
+                    "joint": j.name,
+                    "ctrlrange": f"{-j.effort_limit_si:.6g} {j.effort_limit_si:.6g}",
+                    "forcerange": f"{-j.effort_limit_si:.6g} {j.effort_limit_si:.6g}",
+                },
+            )
+        else:
+            ET.SubElement(
+                actuator_el,
+                "position",
+                {
+                    "name": act_name,
+                    "joint": j.name,
+                    "kp": f"{j.kp:.6g}",
+                    "kv": f"{j.kd:.6g}",
+                    "ctrlrange": f"{lo:.6g} {hi:.6g}",
+                    "forcerange": f"{-j.effort_limit_si:.6g} {j.effort_limit_si:.6g}",
+                },
+            )
+        existing_act_names.add(act_name)
+
+    # Ensure IMU & optional 6-axis wrist F/T sensors
+    cls_name = spec.embodiment_id.replace("-", "_")
+    sensor_el = root_el.find("sensor")
+    if sensor_el is None:
+        sensor_el = ET.SubElement(root_el, "sensor")
+    existing_sensors = {s.attrib.get("name", "") for s in sensor_el}
+    if f"{cls_name}_imu_gyro" not in existing_sensors:
+        ET.SubElement(sensor_el, "gyro", {"name": f"{cls_name}_imu_gyro", "site": "imu_site"})
+    if f"{cls_name}_imu_acc" not in existing_sensors:
+        ET.SubElement(sensor_el, "accelerometer", {"name": f"{cls_name}_imu_acc", "site": "imu_site"})
+    for side in ("left", "right"):
+        if side in spec.arms and spec.arms[side].wrist_ft_sensor is not None:
+            ft = spec.arms[side].wrist_ft_sensor
+            if f"{cls_name}_{side}_wrist_force" not in existing_sensors:
+                ET.SubElement(
+                    sensor_el,
+                    "force",
+                    {"name": f"{cls_name}_{side}_wrist_force", "site": ft.site_name},
+                )
+            if f"{cls_name}_{side}_wrist_torque" not in existing_sensors:
+                ET.SubElement(
+                    sensor_el,
+                    "torque",
+                    {"name": f"{cls_name}_{side}_wrist_torque", "site": ft.site_name},
+                )
+
+    excludes: list[tuple[str, str]] = []
+    contact_el = root_el.find("contact")
+    if contact_el is not None:
+        for exc in contact_el.findall("exclude"):
+            b1 = exc.attrib.get("body1", "")
+            b2 = exc.attrib.get("body2", "")
+            if b1 and b2:
+                excludes.append((b1, b2))
+    excludes = sorted({(min(a, b), max(a, b)) for a, b in excludes if a != b})
+
+    _indent_xml(root_el)
+    return '<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(root_el, encoding="unicode") + "\n", excludes
+
+
+def _ingest_upstream_urdf(spec: EmbodimentSpecV2, urdf_src: Path) -> str:
+    """Normalize an official upstream vendor URDF so all mesh paths resolve cleanly under `meshes/`."""
+    robot = ET.parse(urdf_src).getroot()
+    robot.attrib["name"] = spec.embodiment_id.replace("-", "_")
+    for mesh_el in robot.findall(".//mesh"):
+        fname = mesh_el.attrib.get("filename", "")
+        if fname and not fname.startswith("meshes/"):
+            mesh_el.attrib["filename"] = f"meshes/{Path(fname).name}"
+    _indent_xml(robot)
+    return '<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(robot, encoding="unicode") + "\n"
+
+
 def compile_embodiment(
     spec_or_path: EmbodimentSpecV2 | Path | str,
     output_dir: Path | str,
@@ -1748,6 +2041,7 @@ def compile_embodiment(
     license_path: Path | str | None = None,
     target_pool: TargetPool = "commercial_clean",
     emit_body_yaml: bool = False,
+    use_real_usd: bool | None = None,
 ) -> CompiledBundle:
     """Compile an ``EmbodimentSpecV2`` into the deterministic 9-file bundle and audit provenance."""
     if isinstance(spec_or_path, (Path, str)):
@@ -1770,24 +2064,67 @@ def compile_embodiment(
     # Fail-closed staging of per_mesh_licenses assets BEFORE emitting MJCF so model.xml can bind them
     staged_meshes = _stage_per_mesh_assets(spec, source_yaml_path, out, target_pool=target_pool)
 
-    links, sites_by_link, excludes = _build_kinematic_graph(spec)
-
-    # 1-4: Geometry & kinematic models
-    mjcf_xml = _emit_mjcf(spec, links, sites_by_link, excludes, staged_meshes=staged_meshes)
-    urdf_xml = _emit_urdf(spec, links)
-    usd_text = _emit_usd(spec, links)
-    srdf_xml = _emit_srdf(spec, excludes)
-
     files: dict[str, Path] = {}
-    for fname, content in (
-        ("model.xml", mjcf_xml),
-        ("model.urdf", urdf_xml),
-        ("model.usd", usd_text),
-        ("model.srdf", srdf_xml),
-    ):
-        fpath = out / fname
-        fpath.write_text(content, encoding="utf-8")
-        files[fname] = fpath
+    if spec.upstream_ingest is not None:
+        src_dir = Path(source_yaml_path).resolve().parent if source_yaml_path is not None else None
+        if not spec.upstream_ingest.mjcf_source or not spec.upstream_ingest.urdf_source:
+            raise ValueError(
+                f"{spec.embodiment_id}: upstream_ingest requires both mjcf_source and urdf_source"
+            )
+        mjcf_src = _resolve_safe_source_file(
+            src_dir, spec.upstream_ingest.mjcf_source, "upstream_ingest.mjcf_source", target_pool=target_pool
+        )
+        urdf_src = _resolve_safe_source_file(
+            src_dir, spec.upstream_ingest.urdf_source, "upstream_ingest.urdf_source", target_pool=target_pool
+        )
+        mjcf_xml, excludes = _ingest_upstream_mjcf(spec, mjcf_src)
+        urdf_xml = _ingest_upstream_urdf(spec, urdf_src)
+        srdf_xml = _emit_srdf(spec, excludes)
+
+        for fname, content in (
+            ("model.xml", mjcf_xml),
+            ("model.urdf", urdf_xml),
+            ("model.srdf", srdf_xml),
+        ):
+            fpath = out / fname
+            fpath.write_text(content, encoding="utf-8")
+            files[fname] = fpath
+
+        # Compile genuine OpenUSD (`model.usd`) via mujoco-usd-converter
+        usd_path = out / "model.usd"
+        export_mjcf_to_openusd(
+            files["model.xml"],
+            usd_path,
+            model_name=spec.embodiment_id.replace("-", "_"),
+        )
+        files["model.usd"] = usd_path
+    else:
+        links, sites_by_link, excludes = _build_kinematic_graph(spec)
+
+        # 1-4: Geometry & kinematic models
+        mjcf_xml = _emit_mjcf(spec, links, sites_by_link, excludes, staged_meshes=staged_meshes)
+        urdf_xml = _emit_urdf(spec, links)
+        srdf_xml = _emit_srdf(spec, excludes)
+
+        for fname, content in (
+            ("model.xml", mjcf_xml),
+            ("model.urdf", urdf_xml),
+            ("model.srdf", srdf_xml),
+        ):
+            fpath = out / fname
+            fpath.write_text(content, encoding="utf-8")
+            files[fname] = fpath
+
+        usd_path = out / "model.usd"
+        if use_real_usd:
+            export_mjcf_to_openusd(
+                files["model.xml"],
+                usd_path,
+                model_name=spec.embodiment_id.replace("-", "_"),
+            )
+        else:
+            usd_path.write_text(_emit_usd(spec, links), encoding="utf-8")
+        files["model.usd"] = usd_path
 
     # Verify MJCF compiles cleanly right away and compute real FK reachability profile
     reachability = compute_reachability_profile(spec, files["model.xml"])

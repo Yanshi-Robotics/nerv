@@ -84,7 +84,9 @@ def compile_main(argv: list[str] | None = None) -> int:
 
 
 def qualify_main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run all 7 onboarding gates (G1..G7) on a compiled embodiment.")
+    parser = argparse.ArgumentParser(
+        description="Run all 10 onboarding gates (G1..G7 incl. G2b/G2c/G5b) on a compiled embodiment."
+    )
     parser.add_argument("--embodiment", required=True, help="Embodiment ID or directory path")
     parser.add_argument("--repo-root", default=None, help="NERV repository root for Gate 7 check")
     parser.add_argument(

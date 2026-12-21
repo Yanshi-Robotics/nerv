@@ -1,4 +1,4 @@
-"""NERV 2.0.0 EmbodimentSpec v2 compiler, 7-gate qualification suite, and commercial fleet registry."""
+"""NERV 2.0.0 EmbodimentSpec v2 compiler, 10-gate qualification suite, and commercial fleet registry."""
 from __future__ import annotations
 
 from .compiler import (
@@ -19,9 +19,12 @@ from .gates import (
     QualificationReport,
     gate_1_spdx_provenance,
     gate_2_mujoco_compile_and_static_hygiene,
+    gate_2b_official_upstream_cad_and_sha,
+    gate_2c_openusd_pxr_stage_integrity,
     gate_3_physics_drop_and_joint_sweep,
     gate_4_inertia_and_friction_bounds,
     gate_5_doorway_and_reachability_honesty,
+    gate_5b_urdf_mjcf_fk_and_inertia_parity,
     gate_6_self_collision_free_stow,
     gate_7_existing_bodies_zero_regression,
     run_all_gates,
@@ -44,9 +47,11 @@ from .spec import (
     Lidar3DSpec,
     PerMeshLicenseRecord,
     TorsoSlotSpec,
+    UpstreamIngestSpec,
     UpstreamSourceSpec,
     load_embodiment_spec,
 )
+from .usd_export import export_mjcf_to_openusd, inspect_openusd_stage
 
 __all__ = [
     "ArmSlotSpec",
@@ -73,19 +78,25 @@ __all__ = [
     "PerMeshLicenseRecord",
     "QualificationReport",
     "TorsoSlotSpec",
+    "UpstreamIngestSpec",
     "UpstreamSourceSpec",
     "compile_embodiment",
     "compute_reachability_profile",
     "default_embodiments_root",
     "default_quarantined_embodiments_root",
     "discover_embodiments",
+    "export_mjcf_to_openusd",
     "gate_1_spdx_provenance",
     "gate_2_mujoco_compile_and_static_hygiene",
+    "gate_2b_official_upstream_cad_and_sha",
+    "gate_2c_openusd_pxr_stage_integrity",
     "gate_3_physics_drop_and_joint_sweep",
     "gate_4_inertia_and_friction_bounds",
     "gate_5_doorway_and_reachability_honesty",
+    "gate_5b_urdf_mjcf_fk_and_inertia_parity",
     "gate_6_self_collision_free_stow",
     "gate_7_existing_bodies_zero_regression",
+    "inspect_openusd_stage",
     "load_embodiment_spec",
     "project_body_yaml",
     "run_all_gates",

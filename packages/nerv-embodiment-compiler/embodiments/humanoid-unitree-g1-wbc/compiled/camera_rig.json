@@ -35,8 +35,8 @@
       "sensor_id": "camera:head",
       "stream_key": "head_rgbd",
       "mjcf_camera": "head_rgbd",
-      "parent_link": "head_link",
-      "is_articulated_mount": false,
+      "parent_link": "torso_link",
+      "is_articulated_mount": true,
       "optical_frame": "opencv_rdf",
       "native_sim_optical_frame": "opengl_rub",
       "resolution_px": [
@@ -44,18 +44,18 @@
         480
       ],
       "fps": 30,
-      "fovy_deg": 64.0,
+      "fovy_deg": 65.0,
       "intrinsics_px": {
-        "fx": 384.0803,
-        "fy": 384.0803,
+        "fx": 376.7245,
+        "fy": 376.7245,
         "cx": 319.5,
         "cy": 239.5
       },
       "T_parent_from_camera_rub": {
         "pos_m": [
-          0.08,
+          0.06,
           0.0,
-          0.08
+          0.44
         ],
         "quat_wxyz": [
           0.5,
@@ -68,7 +68,7 @@
             0.0,
             0.0,
             -1.0,
-            0.08
+            0.06
           ],
           [
             -1.0,
@@ -80,7 +80,7 @@
             0.0,
             1.0,
             0.0,
-            0.08
+            0.44
           ],
           [
             0.0,
@@ -96,7 +96,7 @@
             0.0,
             0.0,
             1.0,
-            0.08
+            0.06
           ],
           [
             -1.0,
@@ -108,7 +108,7 @@
             0.0,
             -1.0,
             0.0,
-            0.08
+            0.44
           ],
           [
             0.0,

@@ -35,7 +35,7 @@
       "sensor_id": "camera:head",
       "stream_key": "head_rgbd",
       "mjcf_camera": "head_rgbd",
-      "parent_link": "head_1_link",
+      "parent_link": "link_head_2",
       "is_articulated_mount": true,
       "optical_frame": "opencv_rdf",
       "native_sim_optical_frame": "opengl_rub",
@@ -53,9 +53,9 @@
       },
       "T_parent_from_camera_rub": {
         "pos_m": [
-          0.09,
+          0.08,
           0.0,
-          0.07
+          0.04
         ],
         "quat_wxyz": [
           0.5,
@@ -68,7 +68,7 @@
             0.0,
             0.0,
             -1.0,
-            0.09
+            0.08
           ],
           [
             -1.0,
@@ -80,7 +80,7 @@
             0.0,
             1.0,
             0.0,
-            0.07
+            0.04
           ],
           [
             0.0,
@@ -96,7 +96,7 @@
             0.0,
             0.0,
             1.0,
-            0.09
+            0.08
           ],
           [
             -1.0,
@@ -108,7 +108,7 @@
             0.0,
             -1.0,
             0.0,
-            0.07
+            0.04
           ],
           [
             0.0,
@@ -134,7 +134,7 @@
       "sensor_id": "camera:wrist_left",
       "stream_key": "left_wrist_rgbd",
       "mjcf_camera": "left_wrist_rgbd",
-      "parent_link": "left_arm_6_link",
+      "parent_link": "link_left_arm_6",
       "is_articulated_mount": true,
       "optical_frame": "opencv_rdf",
       "native_sim_optical_frame": "opengl_rub",
@@ -152,9 +152,9 @@
       },
       "T_parent_from_camera_rub": {
         "pos_m": [
-          0.04,
+          0.05,
           0.0,
-          -0.02
+          -0.04
         ],
         "quat_wxyz": [
           1.0,
@@ -167,7 +167,7 @@
             1.0,
             0.0,
             0.0,
-            0.04
+            0.05
           ],
           [
             0.0,
@@ -179,7 +179,7 @@
             0.0,
             0.0,
             1.0,
-            -0.02
+            -0.04
           ],
           [
             0.0,
@@ -195,7 +195,7 @@
             1.0,
             0.0,
             0.0,
-            0.04
+            0.05
           ],
           [
             0.0,
@@ -207,7 +207,7 @@
             0.0,
             0.0,
             -1.0,
-            -0.02
+            -0.04
           ],
           [
             0.0,
@@ -233,7 +233,7 @@
       "sensor_id": "camera:wrist_right",
       "stream_key": "right_wrist_rgbd",
       "mjcf_camera": "right_wrist_rgbd",
-      "parent_link": "right_arm_6_link",
+      "parent_link": "link_right_arm_6",
       "is_articulated_mount": true,
       "optical_frame": "opencv_rdf",
       "native_sim_optical_frame": "opengl_rub",
@@ -251,9 +251,9 @@
       },
       "T_parent_from_camera_rub": {
         "pos_m": [
-          0.04,
+          0.05,
           0.0,
-          -0.02
+          -0.04
         ],
         "quat_wxyz": [
           1.0,
@@ -266,7 +266,7 @@
             1.0,
             0.0,
             0.0,
-            0.04
+            0.05
           ],
           [
             0.0,
@@ -278,7 +278,7 @@
             0.0,
             0.0,
             1.0,
-            -0.02
+            -0.04
           ],
           [
             0.0,
@@ -294,7 +294,7 @@
             1.0,
             0.0,
             0.0,
-            0.04
+            0.05
           ],
           [
             0.0,
@@ -306,7 +306,7 @@
             0.0,
             0.0,
             -1.0,
-            -0.02
+            -0.04
           ],
           [
             0.0,

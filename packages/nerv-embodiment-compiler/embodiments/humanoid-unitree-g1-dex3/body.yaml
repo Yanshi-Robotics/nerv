@@ -1,16 +1,13 @@
 name: humanoid-unitree-g1-dex3
 family: bipedal_humanoid
-label: Unitree G1 29-DoF + Dual 7-DoF Dex3-1 Dexterous Hands (43 DoF)
+label: Unitree G1 29-DoF + Dual Dex3-1 7-DoF Hands (43-DoF Official CAD)
 version: 2.0.0
-tagline: 29-DoF bipedal humanoid upgraded via slot swap with dual 7-DoF Unitree Dex3-1
-  tactile hands (43 DoF, BSD-3-Clause)
-tagline_zh: 通过槽位热插拔升级双 7 自由度 Dex3-1 触觉灵巧手的宇树 G1 双足人形（总计 43 自由度，BSD-3-Clause 商业洁净）
-description: Slot-swapped Unitree G1 bipedal humanoid inheriting the 29-DoF WBC body
-  and mounting dual 7-DoF Unitree Dex3-1 dexterous hands (33 tactile taxels per hand,
-  43 total DoFs, BSD-3-Clause commercial-clean). Completely independent of the locked
-  v1.2.3 humanoid-unitree-g1 builtin profile.
-description_zh: 继承 29 自由度 G1 全身控制躯体并换装双 7 自由度 Dex3-1 触觉灵巧手的 NERV 2.0 商用洁净配置，保留常驻 legs_wbc
-  槽位与 +137 mm/侧 卫生间窄门余量。
+tagline: Official Unitree G1 29-DoF bipedal humanoid with dual 7-DoF Dex3-1 hands
+  (43 DoFs)
+tagline_zh: 官方原版宇树 G1 双足人形机器人（完整官方 STL 网格与真实惯量）
+description: Compiled directly from official unitreerobotics/unitree_ros (g1_29dof_rev_1_0)
+  and google-deepmind/mujoco_menagerie/unitree_g1.
+description_zh: 直接编译自宇树官方 unitree_ros 与 mujoco_menagerie 原版 CAD 与动力学模型。
 actions:
 - name: move_whole_body
   kind: skill
@@ -31,11 +28,11 @@ sensors:
   height: 480
 - name: lidar:points_3d
   description: 3D LiDAR (32-channel)
-- name: imu:pelvis
+- name: imu:base
   description: 6-axis IMU
 skills: {}
 actuators:
-  start_height: 0.793
+  start_height: 0.78968
   embodiment_spec_v2: embodiment.yaml
   compiled_bundle_dir: compiled
   kinematic_class: bipedal_wbc
@@ -43,8 +40,8 @@ actuators:
   - legs_wbc
 locomotion:
   max_linear_x_m_s: 0.8
-  max_linear_y_m_s: 0.35
-  max_angular_z_rad_s: 1.0
+  max_linear_y_m_s: 0.4
+  max_angular_z_rad_s: 1.2
 buses:
   sim:
     enabled: true

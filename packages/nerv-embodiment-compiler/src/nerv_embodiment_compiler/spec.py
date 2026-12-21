@@ -336,6 +336,18 @@ class PerMeshLicenseRecord(BaseModel):
     audited_by: str = "gate1_spdx_audit"
 
 
+class UpstreamIngestSpec(BaseModel):
+    """Official upstream vendor URDF/MJCF source ingestion configuration."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["upstream_urdf", "upstream_mjcf", "hybrid_urdf_mjcf"] = "hybrid_urdf_mjcf"
+    mjcf_source: str | None = None
+    urdf_source: str | None = None
+    require_official_cad: bool = True
+    passive_mimic_joints: dict[str, dict[str, Any]] = Field(default_factory=dict)
+
+
 class EmbodimentProvenanceSpec(BaseModel):
     """Cryptographic provenance block audited via ``nerv_runtime_sdk.license_firewall``."""
 
@@ -402,6 +414,7 @@ class EmbodimentSpecV2(BaseModel):
     kinematics: KinematicsSpec
     clearance_envelope: ClearanceEnvelopeSpec
     provenance: EmbodimentProvenanceSpec
+    upstream_ingest: UpstreamIngestSpec | None = None
 
     @field_validator("embodiment_id")
     @classmethod

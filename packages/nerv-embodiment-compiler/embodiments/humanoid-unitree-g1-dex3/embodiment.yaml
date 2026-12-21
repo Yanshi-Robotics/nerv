@@ -1,142 +1,2095 @@
 schema_version: 2
-extends: "../humanoid-unitree-g1-wbc/embodiment.yaml"
 embodiment_id: humanoid-unitree-g1-dex3
-label: "Unitree G1 29-DoF + Dual 7-DoF Dex3-1 Dexterous Hands (43 DoF)"
-label_zh: "宇树 G1 29 自由度 + 双 7 自由度 Dex3-1 灵巧手（43 DoF）"
-tagline: "29-DoF bipedal humanoid upgraded via slot swap with dual 7-DoF Unitree Dex3-1 tactile hands (43 DoF, BSD-3-Clause)"
-tagline_zh: "通过槽位热插拔升级双 7 自由度 Dex3-1 触觉灵巧手的宇树 G1 双足人形（总计 43 自由度，BSD-3-Clause 商业洁净）"
-description: "Slot-swapped Unitree G1 bipedal humanoid inheriting the 29-DoF WBC body and mounting dual 7-DoF Unitree Dex3-1 dexterous hands (33 tactile taxels per hand, 43 total DoFs, BSD-3-Clause commercial-clean). Completely independent of the locked v1.2.3 humanoid-unitree-g1 builtin profile."
-description_zh: "继承 29 自由度 G1 全身控制躯体并换装双 7 自由度 Dex3-1 触觉灵巧手的 NERV 2.0 商用洁净配置，保留常驻 legs_wbc 槽位与 +137 mm/侧 卫生间窄门余量。"
-
+family: bipedal_humanoid
+label: Unitree G1 29-DoF + Dual Dex3-1 7-DoF Hands (43-DoF Official CAD)
+label_zh: 宇树 Unitree G1 29自由度 + 双手 Dex3-1 灵巧手（43自由度官方原版）
+version: 2.0.0
+tier: tier0
+tagline: Official Unitree G1 29-DoF bipedal humanoid with dual 7-DoF Dex3-1 hands
+  (43 DoFs)
+tagline_zh: 官方原版宇树 G1 双足人形机器人（完整官方 STL 网格与真实惯量）
+description: Compiled directly from official unitreerobotics/unitree_ros (g1_29dof_rev_1_0)
+  and google-deepmind/mujoco_menagerie/unitree_g1.
+description_zh: 直接编译自宇树官方 unitree_ros 与 mujoco_menagerie 原版 CAD 与动力学模型。
+conventions:
+  base_frame: pelvis
+  axes: FLU
+  quaternion_order: wxyz
+base:
+  module: base/unitree_g1_bipedal_pelvis
+  kinematic_class: bipedal_wbc
+  root_link_name: pelvis
+  floating_base: true
+  start_height_m: 0.78968
+  length_m: 0.16
+  width_m: 0.24
+  height_m: 0.14
+  mass_kg: 3.813
+  com_z_m: 0.0
+  max_linear_x_m_s: 0.8
+  max_linear_y_m_s: 0.4
+  max_angular_z_rad_s: 1.2
+  legs:
+  - side: left
+    hip_mount_pos_m:
+    - 0.0
+    - 0.06445
+    - -0.1027
+    joints:
+    - name: left_hip_pitch_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 1.0
+      - 0.0
+      pos_m:
+      - 0.0
+      - 0.064452
+      - -0.1027
+      limits_si:
+      - -2.5307
+      - 2.8798
+      velocity_limit_si: 3.0
+      effort_limit_si: 88.0
+      default_pos_si: -0.1
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 320.0
+      kd: 20.0
+      link_name: left_hip_pitch_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 1.35
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: left_hip_roll_joint
+      joint_type: hinge
+      axis:
+      - 1.0
+      - 0.0
+      - 0.0
+      pos_m:
+      - 0.0
+      - 0.052
+      - -0.030465
+      limits_si:
+      - -0.5236
+      - 2.9671
+      velocity_limit_si: 3.0
+      effort_limit_si: 88.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 320.0
+      kd: 20.0
+      link_name: left_hip_roll_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 1.52
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: left_hip_yaw_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.025001
+      - 0.0
+      - -0.12412
+      limits_si:
+      - -2.7576
+      - 2.7576
+      velocity_limit_si: 3.0
+      effort_limit_si: 88.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 320.0
+      kd: 20.0
+      link_name: left_hip_yaw_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 1.702
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: left_knee_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 1.0
+      - 0.0
+      pos_m:
+      - -0.078273
+      - 0.002149
+      - -0.17734
+      limits_si:
+      - -0.087267
+      - 2.8798
+      velocity_limit_si: 3.0
+      effort_limit_si: 88.0
+      default_pos_si: 0.2
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 320.0
+      kd: 20.0
+      link_name: left_knee_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 1.932
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: left_ankle_pitch_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 1.0
+      - 0.0
+      pos_m:
+      - 0.0
+      - -9.4e-05
+      - -0.30001
+      limits_si:
+      - -0.87267
+      - 0.5236
+      velocity_limit_si: 3.0
+      effort_limit_si: 50.0
+      default_pos_si: -0.1
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 180.0
+      kd: 12.0
+      link_name: left_ankle_pitch_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.074
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: left_ankle_roll_joint
+      joint_type: hinge
+      axis:
+      - 1.0
+      - 0.0
+      - 0.0
+      pos_m:
+      - 0.0
+      - 0.0
+      - -0.017558
+      limits_si:
+      - -0.2618
+      - 0.2618
+      velocity_limit_si: 3.0
+      effort_limit_si: 50.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 180.0
+      kd: 12.0
+      link_name: left_ankle_roll_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.608
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+  - side: right
+    hip_mount_pos_m:
+    - 0.0
+    - -0.06445
+    - -0.1027
+    joints:
+    - name: right_hip_pitch_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 1.0
+      - 0.0
+      pos_m:
+      - 0.0
+      - -0.064452
+      - -0.1027
+      limits_si:
+      - -2.5307
+      - 2.8798
+      velocity_limit_si: 3.0
+      effort_limit_si: 88.0
+      default_pos_si: -0.1
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 320.0
+      kd: 20.0
+      link_name: right_hip_pitch_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 1.35
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: right_hip_roll_joint
+      joint_type: hinge
+      axis:
+      - 1.0
+      - 0.0
+      - 0.0
+      pos_m:
+      - 0.0
+      - -0.052
+      - -0.030465
+      limits_si:
+      - -2.9671
+      - 0.5236
+      velocity_limit_si: 3.0
+      effort_limit_si: 88.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 320.0
+      kd: 20.0
+      link_name: right_hip_roll_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 1.52
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: right_hip_yaw_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.025001
+      - 0.0
+      - -0.12412
+      limits_si:
+      - -2.7576
+      - 2.7576
+      velocity_limit_si: 3.0
+      effort_limit_si: 88.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 320.0
+      kd: 20.0
+      link_name: right_hip_yaw_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 1.702
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: right_knee_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 1.0
+      - 0.0
+      pos_m:
+      - -0.078273
+      - -0.002149
+      - -0.17734
+      limits_si:
+      - -0.087267
+      - 2.8798
+      velocity_limit_si: 3.0
+      effort_limit_si: 88.0
+      default_pos_si: 0.2
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 320.0
+      kd: 20.0
+      link_name: right_knee_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 1.932
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: right_ankle_pitch_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 1.0
+      - 0.0
+      pos_m:
+      - 0.0
+      - 9.4e-05
+      - -0.30001
+      limits_si:
+      - -0.87267
+      - 0.5236
+      velocity_limit_si: 3.0
+      effort_limit_si: 50.0
+      default_pos_si: -0.1
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 180.0
+      kd: 12.0
+      link_name: right_ankle_pitch_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.074
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: right_ankle_roll_joint
+      joint_type: hinge
+      axis:
+      - 1.0
+      - 0.0
+      - 0.0
+      pos_m:
+      - 0.0
+      - 0.0
+      - -0.017558
+      limits_si:
+      - -0.2618
+      - 0.2618
+      velocity_limit_si: 3.0
+      effort_limit_si: 50.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 180.0
+      kd: 12.0
+      link_name: right_ankle_roll_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.608
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+torso:
+  module: torso/unitree_g1_3dof_waist
+  kind: humanoid_waist
+  mount_pos_m:
+  - 0.0
+  - 0.0
+  - 0.0
+  dimensions_lwh_m:
+  - 0.2
+  - 0.28
+  - 0.42
+  mass_kg: 7.818
+  max_payload_kg: 35.0
+  lift_stroke_m: 0.0
+  arm_mount_left_pos_m:
+  - 0.003956
+  - 0.10022
+  - 0.24778
+  arm_mount_right_pos_m:
+  - 0.003956
+  - -0.10022
+  - 0.24778
+  head_mount_pos_m:
+  - 0.0
+  - 0.0
+  - 0.42
+  joints:
+  - name: waist_yaw_joint
+    joint_type: hinge
+    axis:
+    - 0.0
+    - 0.0
+    - 1.0
+    pos_m:
+    - 0.0
+    - 0.0
+    - 0.0
+    limits_si:
+    - -2.618
+    - 2.618
+    velocity_limit_si: 3.0
+    effort_limit_si: 88.0
+    default_pos_si: 0.0
+    damping: 0.05
+    armature: 0.01
+    frictionloss: 0.3
+    drive_mode: position_actuator
+    kp: 240.0
+    kd: 16.0
+    link_name: waist_yaw_link
+    link_length_m: 0.15
+    link_radius_m: 0.035
+    link_mass_kg: 0.214
+    link_dir:
+    - 0.0
+    - 0.0
+    - -1.0
+  - name: waist_roll_joint
+    joint_type: hinge
+    axis:
+    - 1.0
+    - 0.0
+    - 0.0
+    pos_m:
+    - -0.003964
+    - 0.0
+    - 0.044
+    limits_si:
+    - -0.52
+    - 0.52
+    velocity_limit_si: 3.0
+    effort_limit_si: 88.0
+    default_pos_si: 0.0
+    damping: 0.05
+    armature: 0.01
+    frictionloss: 0.3
+    drive_mode: position_actuator
+    kp: 240.0
+    kd: 16.0
+    link_name: waist_roll_link
+    link_length_m: 0.15
+    link_radius_m: 0.035
+    link_mass_kg: 0.086
+    link_dir:
+    - 0.0
+    - 0.0
+    - -1.0
+  - name: waist_pitch_joint
+    joint_type: hinge
+    axis:
+    - 0.0
+    - 1.0
+    - 0.0
+    pos_m:
+    - 0.0
+    - 0.0
+    - 0.0
+    limits_si:
+    - -0.52
+    - 0.52
+    velocity_limit_si: 3.0
+    effort_limit_si: 88.0
+    default_pos_si: 0.0
+    damping: 0.05
+    armature: 0.01
+    frictionloss: 0.3
+    drive_mode: position_actuator
+    kp: 240.0
+    kd: 16.0
+    link_name: torso_link
+    link_length_m: 0.15
+    link_radius_m: 0.035
+    link_mass_kg: 7.818
+    link_dir:
+    - 0.0
+    - 0.0
+    - -1.0
+arms:
+  left:
+    module: arm/unitree_g1_left_7dof
+    side: left
+    prefix: left_
+    mount_flange: torso:arm_left
+    rated_payload_kg: 2.0
+    ee_site_name: left_gripperframe
+    ee_site_offset_m:
+    - 0.09
+    - 0.0
+    - 0.0
+    joints:
+    - name: left_shoulder_pitch_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 1.0
+      - 0.0
+      pos_m:
+      - 0.003956
+      - 0.10022
+      - 0.24778
+      limits_si:
+      - -3.0892
+      - 2.6704
+      velocity_limit_si: 3.0
+      effort_limit_si: 25.0
+      default_pos_si: 0.25
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 120.0
+      kd: 8.0
+      link_name: left_shoulder_pitch_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.718
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: left_shoulder_roll_joint
+      joint_type: hinge
+      axis:
+      - 1.0
+      - 0.0
+      - 0.0
+      pos_m:
+      - 0.0
+      - 0.038
+      - -0.013831
+      limits_si:
+      - -1.5882
+      - 2.2515
+      velocity_limit_si: 3.0
+      effort_limit_si: 25.0
+      default_pos_si: 0.18
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 120.0
+      kd: 8.0
+      link_name: left_shoulder_roll_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.643
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: left_shoulder_yaw_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.0
+      - 0.00624
+      - -0.1032
+      limits_si:
+      - -2.618
+      - 2.618
+      velocity_limit_si: 3.0
+      effort_limit_si: 25.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 120.0
+      kd: 8.0
+      link_name: left_shoulder_yaw_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.734
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: left_elbow_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 1.0
+      - 0.0
+      pos_m:
+      - 0.015783
+      - 0.0
+      - -0.080518
+      limits_si:
+      - -1.0472
+      - 2.0944
+      velocity_limit_si: 3.0
+      effort_limit_si: 25.0
+      default_pos_si: 0.85
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 120.0
+      kd: 8.0
+      link_name: left_elbow_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.6
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: left_wrist_roll_joint
+      joint_type: hinge
+      axis:
+      - 1.0
+      - 0.0
+      - 0.0
+      pos_m:
+      - 0.1
+      - 0.001888
+      - -0.01
+      limits_si:
+      - -1.97222
+      - 1.97222
+      velocity_limit_si: 3.0
+      effort_limit_si: 25.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 60.0
+      kd: 4.0
+      link_name: left_wrist_roll_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.08544
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: left_wrist_pitch_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 1.0
+      - 0.0
+      pos_m:
+      - 0.038
+      - 0.0
+      - 0.0
+      limits_si:
+      - -1.61443
+      - 1.61443
+      velocity_limit_si: 3.0
+      effort_limit_si: 25.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 60.0
+      kd: 4.0
+      link_name: left_wrist_pitch_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.48405
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: left_wrist_yaw_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.046
+      - 0.0
+      - 0.0
+      limits_si:
+      - -1.61443
+      - 1.61443
+      velocity_limit_si: 3.0
+      effort_limit_si: 25.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 60.0
+      kd: 4.0
+      link_name: left_wrist_yaw_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.45742
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+  right:
+    module: arm/unitree_g1_right_7dof
+    side: right
+    prefix: right_
+    mount_flange: torso:arm_right
+    rated_payload_kg: 2.0
+    ee_site_name: right_gripperframe
+    ee_site_offset_m:
+    - 0.09
+    - 0.0
+    - 0.0
+    joints:
+    - name: right_shoulder_pitch_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 1.0
+      - 0.0
+      pos_m:
+      - 0.003956
+      - -0.10021
+      - 0.24778
+      limits_si:
+      - -3.0892
+      - 2.6704
+      velocity_limit_si: 3.0
+      effort_limit_si: 25.0
+      default_pos_si: 0.25
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 120.0
+      kd: 8.0
+      link_name: right_shoulder_pitch_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.718
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: right_shoulder_roll_joint
+      joint_type: hinge
+      axis:
+      - 1.0
+      - 0.0
+      - 0.0
+      pos_m:
+      - 0.0
+      - -0.038
+      - -0.013831
+      limits_si:
+      - -2.2515
+      - 1.5882
+      velocity_limit_si: 3.0
+      effort_limit_si: 25.0
+      default_pos_si: -0.18
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 120.0
+      kd: 8.0
+      link_name: right_shoulder_roll_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.643
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: right_shoulder_yaw_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.0
+      - -0.00624
+      - -0.1032
+      limits_si:
+      - -2.618
+      - 2.618
+      velocity_limit_si: 3.0
+      effort_limit_si: 25.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 120.0
+      kd: 8.0
+      link_name: right_shoulder_yaw_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.734
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: right_elbow_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 1.0
+      - 0.0
+      pos_m:
+      - 0.015783
+      - 0.0
+      - -0.080518
+      limits_si:
+      - -1.0472
+      - 2.0944
+      velocity_limit_si: 3.0
+      effort_limit_si: 25.0
+      default_pos_si: 0.85
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 120.0
+      kd: 8.0
+      link_name: right_elbow_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.6
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: right_wrist_roll_joint
+      joint_type: hinge
+      axis:
+      - 1.0
+      - 0.0
+      - 0.0
+      pos_m:
+      - 0.1
+      - -0.001888
+      - -0.01
+      limits_si:
+      - -1.97222
+      - 1.97222
+      velocity_limit_si: 3.0
+      effort_limit_si: 25.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 60.0
+      kd: 4.0
+      link_name: right_wrist_roll_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.08544
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: right_wrist_pitch_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 1.0
+      - 0.0
+      pos_m:
+      - 0.038
+      - 0.0
+      - 0.0
+      limits_si:
+      - -1.61443
+      - 1.61443
+      velocity_limit_si: 3.0
+      effort_limit_si: 25.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 60.0
+      kd: 4.0
+      link_name: right_wrist_pitch_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.48405
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: right_wrist_yaw_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.046
+      - 0.0
+      - 0.0
+      limits_si:
+      - -1.61443
+      - 1.61443
+      velocity_limit_si: 3.0
+      effort_limit_si: 25.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 60.0
+      kd: 4.0
+      link_name: right_wrist_yaw_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.45742
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
 end_effectors:
   left:
-    module: gripper/unitree_dex3_1_left
+    module: hand/unitree_dex3_1_left
     side: left
     kind: dexterous_hand
-    prefix: left_dex3_
+    prefix: left_hand_
     mount_flange: arms.left:tool_flange
-    closed_q_rad: 0.0
-    open_q_rad: 1.05
-    max_opening_m: 0.095
-    finger_length_m: 0.085
-    grip_friction: [1.18, 0.008, 0.0005]
+    closed_q_rad: 0.9
+    open_q_rad: 0.0
+    max_opening_m: 0.11
+    finger_length_m: 0.095
+    grip_friction:
+    - 1.15
+    - 0.008
+    - 0.0005
     condim: 6
     tactile_taxels: 33
     joints:
-      - {name: left_dex3_thumb_0, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.020, 0.018, -0.04], limits_si: [-1.04, 1.04], velocity_limit_si: 6.0, effort_limit_si: 3.5, default_pos_si: 0.0, damping: 0.25, armature: 0.002, frictionloss: 0.03, drive_mode: position_actuator, kp: 35.0, kd: 2.0, link_name: left_dex3_thumb_0_link, link_length_m: 0.030, link_radius_m: 0.009, link_mass_kg: 0.06, link_dir: [0, 0, -1]}
-      - {name: left_dex3_thumb_1, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.030], limits_si: [-0.72, 1.04], velocity_limit_si: 6.0, effort_limit_si: 3.0, default_pos_si: 0.1, damping: 0.20, armature: 0.002, frictionloss: 0.02, drive_mode: position_actuator, kp: 30.0, kd: 1.8, link_name: left_dex3_thumb_1_link, link_length_m: 0.028, link_radius_m: 0.008, link_mass_kg: 0.05, link_dir: [0, 0, -1]}
-      - {name: left_dex3_thumb_2, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.028], limits_si: [0.0, 1.74], velocity_limit_si: 6.0, effort_limit_si: 2.5, default_pos_si: 0.1, damping: 0.18, armature: 0.001, frictionloss: 0.02, drive_mode: position_actuator, kp: 25.0, kd: 1.5, link_name: left_dex3_thumb_2_link, link_length_m: 0.025, link_radius_m: 0.007, link_mass_kg: 0.04, link_dir: [0, 0, -1]}
-      - {name: left_dex3_index_0, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.022, -0.012, -0.04], limits_si: [0.0, 1.57], velocity_limit_si: 6.0, effort_limit_si: 3.0, default_pos_si: 0.1, damping: 0.20, armature: 0.002, frictionloss: 0.02, drive_mode: position_actuator, kp: 30.0, kd: 1.8, link_name: left_dex3_index_0_link, link_length_m: 0.038, link_radius_m: 0.008, link_mass_kg: 0.05, link_dir: [0, 0, -1]}
-      - {name: left_dex3_index_1, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.038], limits_si: [0.0, 1.74], velocity_limit_si: 6.0, effort_limit_si: 2.5, default_pos_si: 0.1, damping: 0.18, armature: 0.001, frictionloss: 0.02, drive_mode: position_actuator, kp: 25.0, kd: 1.5, link_name: left_dex3_index_1_link, link_length_m: 0.032, link_radius_m: 0.007, link_mass_kg: 0.04, link_dir: [0, 0, -1]}
-      - {name: left_dex3_middle_0, joint_type: hinge, axis: [0, 1, 0], pos_m: [-0.014, -0.012, -0.04], limits_si: [0.0, 1.57], velocity_limit_si: 6.0, effort_limit_si: 3.0, default_pos_si: 0.1, damping: 0.20, armature: 0.002, frictionloss: 0.02, drive_mode: position_actuator, kp: 30.0, kd: 1.8, link_name: left_dex3_middle_0_link, link_length_m: 0.038, link_radius_m: 0.008, link_mass_kg: 0.05, link_dir: [0, 0, -1]}
-      - {name: left_dex3_middle_1, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.038], limits_si: [0.0, 1.74], velocity_limit_si: 6.0, effort_limit_si: 2.5, default_pos_si: 0.1, damping: 0.18, armature: 0.001, frictionloss: 0.02, drive_mode: position_actuator, kp: 25.0, kd: 1.5, link_name: left_dex3_middle_1_link, link_length_m: 0.032, link_radius_m: 0.007, link_mass_kg: 0.04, link_dir: [0, 0, -1]}
+    - name: left_hand_thumb_0_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 1.0
+      - 0.0
+      pos_m:
+      - 0.067
+      - 0.003
+      - 0.0
+      limits_si:
+      - -1.0472
+      - 1.0472
+      velocity_limit_si: 3.0
+      effort_limit_si: 5.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 25.0
+      kd: 2.0
+      link_name: left_hand_thumb_0_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.08624
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: left_hand_thumb_1_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - -0.0025
+      - -0.0193
+      - 0.0
+      limits_si:
+      - -0.724312
+      - 1.0472
+      velocity_limit_si: 3.0
+      effort_limit_si: 5.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 25.0
+      kd: 2.0
+      link_name: left_hand_thumb_1_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.05885
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: left_hand_thumb_2_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.0
+      - -0.0458
+      - 0.0
+      limits_si:
+      - 0.0
+      - 1.74533
+      velocity_limit_si: 3.0
+      effort_limit_si: 5.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 25.0
+      kd: 2.0
+      link_name: left_hand_thumb_2_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.02031
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: left_hand_middle_0_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.1192
+      - 0.0046
+      - -0.0285
+      limits_si:
+      - -1.5708
+      - 0.0
+      velocity_limit_si: 3.0
+      effort_limit_si: 5.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 25.0
+      kd: 2.0
+      link_name: left_hand_middle_0_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.05885
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: left_hand_middle_1_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.0458
+      - 0.0
+      - 0.0
+      limits_si:
+      - -1.74533
+      - 0.0
+      velocity_limit_si: 3.0
+      effort_limit_si: 5.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 25.0
+      kd: 2.0
+      link_name: left_hand_middle_1_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.02031
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: left_hand_index_0_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.1192
+      - 0.0046
+      - 0.0285
+      limits_si:
+      - -1.5708
+      - 0.0
+      velocity_limit_si: 3.0
+      effort_limit_si: 5.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 25.0
+      kd: 2.0
+      link_name: left_hand_index_0_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.05885
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: left_hand_index_1_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.0458
+      - 0.0
+      - 0.0
+      limits_si:
+      - -1.74533
+      - 0.0
+      velocity_limit_si: 3.0
+      effort_limit_si: 5.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 25.0
+      kd: 2.0
+      link_name: left_hand_index_1_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.02031
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
   right:
-    module: gripper/unitree_dex3_1_right
+    module: hand/unitree_dex3_1_right
     side: right
     kind: dexterous_hand
-    prefix: right_dex3_
+    prefix: right_hand_
     mount_flange: arms.right:tool_flange
-    closed_q_rad: 0.0
-    open_q_rad: 1.05
-    max_opening_m: 0.095
-    finger_length_m: 0.085
-    grip_friction: [1.18, 0.008, 0.0005]
+    closed_q_rad: -0.9
+    open_q_rad: 0.0
+    max_opening_m: 0.11
+    finger_length_m: 0.095
+    grip_friction:
+    - 1.15
+    - 0.008
+    - 0.0005
     condim: 6
     tactile_taxels: 33
     joints:
-      - {name: right_dex3_thumb_0, joint_type: hinge, axis: [0, 0, 1], pos_m: [0.020, -0.018, -0.04], limits_si: [-1.04, 1.04], velocity_limit_si: 6.0, effort_limit_si: 3.5, default_pos_si: 0.0, damping: 0.25, armature: 0.002, frictionloss: 0.03, drive_mode: position_actuator, kp: 35.0, kd: 2.0, link_name: right_dex3_thumb_0_link, link_length_m: 0.030, link_radius_m: 0.009, link_mass_kg: 0.06, link_dir: [0, 0, -1]}
-      - {name: right_dex3_thumb_1, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.030], limits_si: [-0.72, 1.04], velocity_limit_si: 6.0, effort_limit_si: 3.0, default_pos_si: 0.1, damping: 0.20, armature: 0.002, frictionloss: 0.02, drive_mode: position_actuator, kp: 30.0, kd: 1.8, link_name: right_dex3_thumb_1_link, link_length_m: 0.028, link_radius_m: 0.008, link_mass_kg: 0.05, link_dir: [0, 0, -1]}
-      - {name: right_dex3_thumb_2, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.028], limits_si: [0.0, 1.74], velocity_limit_si: 6.0, effort_limit_si: 2.5, default_pos_si: 0.1, damping: 0.18, armature: 0.001, frictionloss: 0.02, drive_mode: position_actuator, kp: 25.0, kd: 1.5, link_name: right_dex3_thumb_2_link, link_length_m: 0.025, link_radius_m: 0.007, link_mass_kg: 0.04, link_dir: [0, 0, -1]}
-      - {name: right_dex3_index_0, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.022, 0.012, -0.04], limits_si: [0.0, 1.57], velocity_limit_si: 6.0, effort_limit_si: 3.0, default_pos_si: 0.1, damping: 0.20, armature: 0.002, frictionloss: 0.02, drive_mode: position_actuator, kp: 30.0, kd: 1.8, link_name: right_dex3_index_0_link, link_length_m: 0.038, link_radius_m: 0.008, link_mass_kg: 0.05, link_dir: [0, 0, -1]}
-      - {name: right_dex3_index_1, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.038], limits_si: [0.0, 1.74], velocity_limit_si: 6.0, effort_limit_si: 2.5, default_pos_si: 0.1, damping: 0.18, armature: 0.001, frictionloss: 0.02, drive_mode: position_actuator, kp: 25.0, kd: 1.5, link_name: right_dex3_index_1_link, link_length_m: 0.032, link_radius_m: 0.007, link_mass_kg: 0.04, link_dir: [0, 0, -1]}
-      - {name: right_dex3_middle_0, joint_type: hinge, axis: [0, 1, 0], pos_m: [-0.014, 0.012, -0.04], limits_si: [0.0, 1.57], velocity_limit_si: 6.0, effort_limit_si: 3.0, default_pos_si: 0.1, damping: 0.20, armature: 0.002, frictionloss: 0.02, drive_mode: position_actuator, kp: 30.0, kd: 1.8, link_name: right_dex3_middle_0_link, link_length_m: 0.038, link_radius_m: 0.008, link_mass_kg: 0.05, link_dir: [0, 0, -1]}
-      - {name: right_dex3_middle_1, joint_type: hinge, axis: [0, 1, 0], pos_m: [0.0, 0.0, -0.038], limits_si: [0.0, 1.74], velocity_limit_si: 6.0, effort_limit_si: 2.5, default_pos_si: 0.1, damping: 0.18, armature: 0.001, frictionloss: 0.02, drive_mode: position_actuator, kp: 25.0, kd: 1.5, link_name: right_dex3_middle_1_link, link_length_m: 0.032, link_radius_m: 0.007, link_mass_kg: 0.04, link_dir: [0, 0, -1]}
-
+    - name: right_hand_thumb_0_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 1.0
+      - 0.0
+      pos_m:
+      - 0.067
+      - -0.003
+      - 0.0
+      limits_si:
+      - -1.0472
+      - 1.0472
+      velocity_limit_si: 3.0
+      effort_limit_si: 5.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 25.0
+      kd: 2.0
+      link_name: right_hand_thumb_0_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.08624
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: right_hand_thumb_1_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - -0.0025
+      - 0.0193
+      - 0.0
+      limits_si:
+      - -1.0472
+      - 0.724312
+      velocity_limit_si: 3.0
+      effort_limit_si: 5.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 25.0
+      kd: 2.0
+      link_name: right_hand_thumb_1_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.05885
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: right_hand_thumb_2_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.0
+      - 0.0458
+      - 0.0
+      limits_si:
+      - -1.74533
+      - 0.0
+      velocity_limit_si: 3.0
+      effort_limit_si: 5.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 25.0
+      kd: 2.0
+      link_name: right_hand_thumb_2_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.02031
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: right_hand_middle_0_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.1192
+      - -0.0046
+      - -0.0285
+      limits_si:
+      - 0.0
+      - 1.5708
+      velocity_limit_si: 3.0
+      effort_limit_si: 5.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 25.0
+      kd: 2.0
+      link_name: right_hand_middle_0_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.05885
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: right_hand_middle_1_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.0458
+      - 0.0
+      - 0.0
+      limits_si:
+      - 0.0
+      - 1.74533
+      velocity_limit_si: 3.0
+      effort_limit_si: 5.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 25.0
+      kd: 2.0
+      link_name: right_hand_middle_1_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.02031
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: right_hand_index_0_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.1192
+      - -0.0046
+      - 0.0285
+      limits_si:
+      - 0.0
+      - 1.5708
+      velocity_limit_si: 3.0
+      effort_limit_si: 5.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 25.0
+      kd: 2.0
+      link_name: right_hand_index_0_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.05885
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+    - name: right_hand_index_1_joint
+      joint_type: hinge
+      axis:
+      - 0.0
+      - 0.0
+      - 1.0
+      pos_m:
+      - 0.0458
+      - 0.0
+      - 0.0
+      limits_si:
+      - 0.0
+      - 1.74533
+      velocity_limit_si: 3.0
+      effort_limit_si: 5.0
+      default_pos_si: 0.0
+      damping: 0.05
+      armature: 0.01
+      frictionloss: 0.3
+      drive_mode: position_actuator
+      kp: 25.0
+      kd: 2.0
+      link_name: right_hand_index_1_link
+      link_length_m: 0.15
+      link_radius_m: 0.035
+      link_mass_kg: 0.02031
+      link_dir:
+      - 0.0
+      - 0.0
+      - -1.0
+head_sensor_slot:
+  module: head/unitree_g1_head_rgbd_lidar
+  mount_flange: torso:head_mount
+  dimensions_lwh_m:
+  - 0.16
+  - 0.16
+  - 0.18
+  mass_kg: 1.2
+  eye_height_z_m: 1.22
+  joints: []
+  lidar_3d:
+    sensor_id: lidar:points_3d
+    module: sensor/lidar_3d_mid360
+    parent_link: torso_link
+    pos_m:
+    - 0.0
+    - 0.0
+    - 0.46
+    range_m:
+    - 0.1
+    - 40.0
+    scan_hz: 10.0
+    channels: 32
+  imu:
+    sensor_id: imu:base
+    parent_link: pelvis
+    pos_m:
+    - 0.0
+    - 0.0
+    - 0.0
+    rate_hz: 200.0
+cameras:
+- sensor_id: camera:head
+  stream_key: head_rgbd
+  mjcf_camera: head_rgbd
+  parent_link: torso_link
+  is_articulated_mount: true
+  optical_frame: opencv_rdf
+  native_sim_optical_frame: opengl_rub
+  resolution_px:
+  - 640
+  - 480
+  fps: 30
+  fovy_deg: 65.0
+  pos_m:
+  - 0.06
+  - 0.0
+  - 0.44
+  quat_wxyz:
+  - 0.5
+  - 0.5
+  - -0.5
+  - -0.5
+  has_hardware_depth: true
+  depth_range_m:
+  - 0.25
+  - 6.0
 dof_partitions:
+  schema_version: 2
   embodiment_id: humanoid-unitree-g1-dex3
+  kinematic_class: bipedal_wbc
+  always_on_groups:
+  - legs_wbc
+  coupled_pairs:
+  - - left_arm
+    - left_gripper
+    - ee_tool_mount
+  - - right_arm
+    - right_gripper
+    - ee_tool_mount
   groups:
+    legs_wbc:
+      joints:
+      - left_hip_pitch_joint
+      - left_hip_roll_joint
+      - left_hip_yaw_joint
+      - left_knee_joint
+      - left_ankle_pitch_joint
+      - left_ankle_roll_joint
+      - right_hip_pitch_joint
+      - right_hip_roll_joint
+      - right_hip_yaw_joint
+      - right_knee_joint
+      - right_ankle_pitch_joint
+      - right_ankle_roll_joint
+      control_modes:
+      - base_twist_2d
+      - joint_pos
+      always_on: true
+      non_holonomic: false
+    torso:
+      joints:
+      - waist_yaw_joint
+      - waist_roll_joint
+      - waist_pitch_joint
+      control_modes:
+      - joint_pos
+      always_on: false
+    left_arm:
+      joints:
+      - left_shoulder_pitch_joint
+      - left_shoulder_roll_joint
+      - left_shoulder_yaw_joint
+      - left_elbow_joint
+      - left_wrist_roll_joint
+      - left_wrist_pitch_joint
+      - left_wrist_yaw_joint
+      control_modes:
+      - joint_pos
+      - ee_pose_se3
+      - ee_delta_se3
+      ee_site: left_gripperframe
+    right_arm:
+      joints:
+      - right_shoulder_pitch_joint
+      - right_shoulder_roll_joint
+      - right_shoulder_yaw_joint
+      - right_elbow_joint
+      - right_wrist_roll_joint
+      - right_wrist_pitch_joint
+      - right_wrist_yaw_joint
+      control_modes:
+      - joint_pos
+      - ee_pose_se3
+      - ee_delta_se3
+      ee_site: right_gripperframe
     left_gripper:
       joints:
-        - left_dex3_thumb_0
-        - left_dex3_thumb_1
-        - left_dex3_thumb_2
-        - left_dex3_index_0
-        - left_dex3_index_1
-        - left_dex3_middle_0
-        - left_dex3_middle_1
-      control_modes: [dex_hand_q, gripper_norm, joint_pos]
+      - left_hand_thumb_0_joint
+      - left_hand_thumb_1_joint
+      - left_hand_thumb_2_joint
+      - left_hand_middle_0_joint
+      - left_hand_middle_1_joint
+      - left_hand_index_0_joint
+      - left_hand_index_1_joint
+      control_modes:
+      - gripper_norm
+      - joint_pos
       ee_site: left_gripperframe
-      closed_q_rad: 0.0
-      open_q_rad: 1.05
+      closed_q_rad: 0.9
+      open_q_rad: 0.0
     right_gripper:
       joints:
-        - right_dex3_thumb_0
-        - right_dex3_thumb_1
-        - right_dex3_thumb_2
-        - right_dex3_index_0
-        - right_dex3_index_1
-        - right_dex3_middle_0
-        - right_dex3_middle_1
-      control_modes: [dex_hand_q, gripper_norm, joint_pos]
+      - right_hand_thumb_0_joint
+      - right_hand_thumb_1_joint
+      - right_hand_thumb_2_joint
+      - right_hand_middle_0_joint
+      - right_hand_middle_1_joint
+      - right_hand_index_0_joint
+      - right_hand_index_1_joint
+      control_modes:
+      - gripper_norm
+      - joint_pos
       ee_site: right_gripperframe
-      closed_q_rad: 0.0
-      open_q_rad: 1.05
-
+      closed_q_rad: -0.9
+      open_q_rad: 0.0
 kinematics:
-  arm_reach_nominal_m: 0.52
-  stow_posture_rad:
-    left_hip_pitch_joint: -0.10
-    left_knee_joint: 0.20
-    left_ankle_pitch_joint: -0.10
-    right_hip_pitch_joint: -0.10
-    right_knee_joint: 0.20
-    right_ankle_pitch_joint: -0.10
+  standing_height_m: 1.32
+  arm_reach_nominal_m: 0.62
+  workspace_samples: 512
+  supports_wbc_squat: true
+  squat_z_drop_m: 0.36
+  default_posture_rad:
+    left_hip_pitch_joint: -0.1
+    left_hip_roll_joint: 0.0
+    left_hip_yaw_joint: 0.0
+    left_knee_joint: 0.2
+    left_ankle_pitch_joint: -0.1
+    left_ankle_roll_joint: 0.0
+    right_hip_pitch_joint: -0.1
+    right_hip_roll_joint: 0.0
+    right_hip_yaw_joint: 0.0
+    right_knee_joint: 0.2
+    right_ankle_pitch_joint: -0.1
+    right_ankle_roll_joint: 0.0
     waist_yaw_joint: 0.0
     waist_roll_joint: 0.0
     waist_pitch_joint: 0.0
-    left_shoulder_pitch_joint: 0.10
-    left_shoulder_roll_joint: 0.05
+    left_shoulder_pitch_joint: 0.25
+    left_shoulder_roll_joint: 0.18
     left_shoulder_yaw_joint: 0.0
-    left_elbow_joint: -0.55
+    left_elbow_joint: 0.85
     left_wrist_roll_joint: 0.0
     left_wrist_pitch_joint: 0.0
     left_wrist_yaw_joint: 0.0
-    left_dex3_thumb_0: 0.0
-    left_dex3_thumb_1: 0.1
-    left_dex3_thumb_2: 0.1
-    left_dex3_index_0: 0.1
-    left_dex3_index_1: 0.1
-    left_dex3_middle_0: 0.1
-    left_dex3_middle_1: 0.1
-    right_shoulder_pitch_joint: 0.10
-    right_shoulder_roll_joint: -0.05
+    right_shoulder_pitch_joint: 0.25
+    right_shoulder_roll_joint: -0.18
     right_shoulder_yaw_joint: 0.0
-    right_elbow_joint: -0.55
+    right_elbow_joint: 0.85
     right_wrist_roll_joint: 0.0
     right_wrist_pitch_joint: 0.0
     right_wrist_yaw_joint: 0.0
-    right_dex3_thumb_0: 0.0
-    right_dex3_thumb_1: 0.1
-    right_dex3_thumb_2: 0.1
-    right_dex3_index_0: 0.1
-    right_dex3_index_1: 0.1
-    right_dex3_middle_0: 0.1
-    right_dex3_middle_1: 0.1
-
+    left_hand_thumb_0_joint: 0.0
+    left_hand_thumb_1_joint: 0.0
+    left_hand_thumb_2_joint: 0.0
+    left_hand_middle_0_joint: 0.0
+    left_hand_middle_1_joint: 0.0
+    left_hand_index_0_joint: 0.0
+    left_hand_index_1_joint: 0.0
+    right_hand_thumb_0_joint: 0.0
+    right_hand_thumb_1_joint: 0.0
+    right_hand_thumb_2_joint: 0.0
+    right_hand_middle_0_joint: 0.0
+    right_hand_middle_1_joint: 0.0
+    right_hand_index_0_joint: 0.0
+    right_hand_index_1_joint: 0.0
+  stow_posture_rad:
+    left_hip_pitch_joint: -0.1
+    left_hip_roll_joint: 0.0
+    left_hip_yaw_joint: 0.0
+    left_knee_joint: 0.2
+    left_ankle_pitch_joint: -0.1
+    left_ankle_roll_joint: 0.0
+    right_hip_pitch_joint: -0.1
+    right_hip_roll_joint: 0.0
+    right_hip_yaw_joint: 0.0
+    right_knee_joint: 0.2
+    right_ankle_pitch_joint: -0.1
+    right_ankle_roll_joint: 0.0
+    waist_yaw_joint: 0.0
+    waist_roll_joint: 0.0
+    waist_pitch_joint: 0.0
+    left_shoulder_pitch_joint: 0.1
+    left_shoulder_roll_joint: 0.06
+    left_shoulder_yaw_joint: 0.0
+    left_elbow_joint: 1.15
+    left_wrist_roll_joint: 0.0
+    left_wrist_pitch_joint: 0.0
+    left_wrist_yaw_joint: 0.0
+    right_shoulder_pitch_joint: 0.1
+    right_shoulder_roll_joint: -0.06
+    right_shoulder_yaw_joint: 0.0
+    right_elbow_joint: 1.15
+    right_wrist_roll_joint: 0.0
+    right_wrist_pitch_joint: 0.0
+    right_wrist_yaw_joint: 0.0
+    left_hand_thumb_0_joint: 0.0
+    left_hand_thumb_1_joint: 0.0
+    left_hand_thumb_2_joint: 0.0
+    left_hand_middle_0_joint: 0.0
+    left_hand_middle_1_joint: 0.0
+    left_hand_index_0_joint: 0.0
+    left_hand_index_1_joint: 0.0
+    right_hand_thumb_0_joint: 0.0
+    right_hand_thumb_1_joint: 0.0
+    right_hand_thumb_2_joint: 0.0
+    right_hand_middle_0_joint: 0.0
+    right_hand_middle_1_joint: 0.0
+    right_hand_index_0_joint: 0.0
+    right_hand_index_1_joint: 0.0
 clearance_envelope:
-  estimated_total_mass_kg: 36.1
-
+  nominal_lwh_m:
+  - 0.3
+  - 0.446
+  - 1.32
+  swept_width_m: 0.446
+  stowed_arm_max_width_m: 0.52
+  inscribed_radius_m: 0.18
+  circumscribed_radius_m: 0.27
+  min_doorway_straight_m: 0.54
+  estimated_total_mass_kg: 34.394
 provenance:
   spdx_license: BSD-3-Clause
   license_tier: commercial_clean
   license_file: LICENSE
-  physical_calibration_status: unitree_g1_dex3_1_kinematics_aligned
+  physical_calibration_status: official_upstream_urdf_cad_verified
   upstream_sources:
-    - name: google-deepmind/mujoco_menagerie/unitree_g1
-      repo: https://github.com/google-deepmind/mujoco_menagerie
-      commit: canonical-tier0-v2
-      spdx_license: BSD-3-Clause
-    - name: unitreerobotics/unitree_ros/dex3_1
-      repo: https://github.com/unitreerobotics/unitree_ros
-      commit: canonical-tier0-v2
-      spdx_license: BSD-3-Clause
+  - name: unitreerobotics/unitree_ros/g1_description+dex3_1
+    repo: https://github.com/unitreerobotics/unitree_ros
+    commit: 37e8cf528f1e2bded0cd615b63b7b66b6881b3cc
+    spdx_license: BSD-3-Clause
+  - name: google-deepmind/mujoco_menagerie/unitree_g1
+    repo: https://github.com/google-deepmind/mujoco_menagerie
+    commit: c78175e250ba36b0c131b8886bdce64eb77bb22a
+    spdx_license: BSD-3-Clause
+  per_mesh_licenses:
+  - mesh_id: head_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 005fb67fbd3eff94aa8bf4a6e83238174e9f91b6721f7111594322f223724411
+    file_path: meshes/head_link.stl
+    attach_link: torso_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: left_ankle_pitch_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: d49e3abc6f5b12e532062cd575b87b5ef40cd2a3fc18f54a1ca5bba4f773d51d
+    file_path: meshes/left_ankle_pitch_link.stl
+    attach_link: left_ankle_pitch_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: left_ankle_roll_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: c4092af943141d4d9f74232f3cfa345afc6565f46a077793b8ae0e68b39dc33f
+    file_path: meshes/left_ankle_roll_link.stl
+    attach_link: left_ankle_roll_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: left_elbow_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: fa752198accd104d5c4c3a01382e45165b944fbbc5acce085059223324e5bed3
+    file_path: meshes/left_elbow_link.stl
+    attach_link: left_elbow_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: left_hand_index_0_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 6b35f2f77211d5a366f0b9a4e47c4ee35e536731266f1a34e9efa12db579b892
+    file_path: meshes/left_hand_index_0_link.stl
+    attach_link: left_hand_index_0_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: left_hand_index_1_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 9e315ebc8a7a0cb98e033985b586b20d81cf8aa761181ae61ce56fcb14077a06
+    file_path: meshes/left_hand_index_1_link.stl
+    attach_link: left_hand_index_1_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: left_hand_middle_0_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 6b35f2f77211d5a366f0b9a4e47c4ee35e536731266f1a34e9efa12db579b892
+    file_path: meshes/left_hand_middle_0_link.stl
+    attach_link: left_hand_middle_0_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: left_hand_middle_1_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 9e315ebc8a7a0cb98e033985b586b20d81cf8aa761181ae61ce56fcb14077a06
+    file_path: meshes/left_hand_middle_1_link.stl
+    attach_link: left_hand_middle_1_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: left_hand_palm_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 23a486b75bd78a9bf03cec25d84d87f97f3dae038cf21a743b6d469b337e4004
+    file_path: meshes/left_hand_palm_link.stl
+    attach_link: left_wrist_yaw_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: left_hand_thumb_0_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: a90c721661c0622685488a3c74d1e122c7da89242d3a1daef75edb83422d05e0
+    file_path: meshes/left_hand_thumb_0_link.stl
+    attach_link: left_hand_thumb_0_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: left_hand_thumb_1_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 445c54a45bc13ce36001556f66bc0f49c83cb40321205ae4d676bb2874325684
+    file_path: meshes/left_hand_thumb_1_link.stl
+    attach_link: left_hand_thumb_1_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: left_hand_thumb_2_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 3d8dbe5085acfc213d21aa8b0782e89cd79084e9678f3a85fc7b04a86b029db5
+    file_path: meshes/left_hand_thumb_2_link.stl
+    attach_link: left_hand_thumb_2_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: left_hip_pitch_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 4725168105ee768ee31638ef22b53f6be2d7641bfd7cfefe803488d884776fa4
+    file_path: meshes/left_hip_pitch_link.stl
+    attach_link: left_hip_pitch_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: left_hip_roll_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 91f25922ee8a7c3152790051bebad17b4d9cd243569c38fe340285ff93a97acf
+    file_path: meshes/left_hip_roll_link.stl
+    attach_link: left_hip_roll_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: left_hip_yaw_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: a16d88aa6ddac8083aa7ad55ed317bea44b1fa003d314fba88965b7ed0f3b55b
+    file_path: meshes/left_hip_yaw_link.stl
+    attach_link: left_hip_yaw_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: left_knee_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 8d92b9e3d3a636761150bb8025e32514c4602b91c7028d523ee42b3e632de477
+    file_path: meshes/left_knee_link.stl
+    attach_link: left_knee_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: left_shoulder_pitch_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: f0d1cfd02fcf0d42f95e678eeca33da3afbcc366ffba5c052847773ec4f31d52
+    file_path: meshes/left_shoulder_pitch_link.stl
+    attach_link: left_shoulder_pitch_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: left_shoulder_roll_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: fb9df21687773522598dc384f1a2945c7519f11cbc8bd372a49170316d6eee88
+    file_path: meshes/left_shoulder_roll_link.stl
+    attach_link: left_shoulder_roll_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: left_shoulder_yaw_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 1aa97e9748e924336567992181f78c7cd0652fd52a4afcca3df6b2ef6f9e712e
+    file_path: meshes/left_shoulder_yaw_link.stl
+    attach_link: left_shoulder_yaw_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: left_wrist_pitch_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: b251d8e05047f695d0f536cd78c11973cfa4e78d08cfe82759336cc3471de3a9
+    file_path: meshes/left_wrist_pitch_link.stl
+    attach_link: left_wrist_pitch_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: left_wrist_roll_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: edc387c9a0ba8c2237e9b296d32531426fabeb6f53e58df45c76106bca74148c
+    file_path: meshes/left_wrist_roll_link.stl
+    attach_link: left_wrist_roll_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: left_wrist_yaw_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 83f8fb3a726bf9613d65dd14f0f447cb918c3c95b3938042a0c9c09749267d3b
+    file_path: meshes/left_wrist_yaw_link.stl
+    attach_link: left_wrist_yaw_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: logo_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 8571a0a19bc4916fa55f91449f51d5fdefd751000054865a842449429d5f155b
+    file_path: meshes/logo_link.stl
+    attach_link: torso_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: pelvis
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 5ba6bbc888e630550140d3c26763f10206da8c8bd30ed886b8ede41c61f57a31
+    file_path: meshes/pelvis.stl
+    attach_link: pelvis
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: pelvis_contour_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 5cc5c2c7a312329e3feeb2b03d3fc09fc29705bd01864f6767e51be959662420
+    file_path: meshes/pelvis_contour_link.stl
+    attach_link: pelvis
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: right_ankle_pitch_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 15be426539ec1be70246d4d82a168806db64a41301af8b35c197a33348c787a9
+    file_path: meshes/right_ankle_pitch_link.stl
+    attach_link: right_ankle_pitch_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: right_ankle_roll_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 4b66222ea56653e627711b56d0a8949b4920da5df091da0ceb343f54e884e3a5
+    file_path: meshes/right_ankle_roll_link.stl
+    attach_link: right_ankle_roll_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: right_elbow_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 1be925d7aa268bb8fddf5362b9173066890c7d32092c05638608126e59d1e2ab
+    file_path: meshes/right_elbow_link.stl
+    attach_link: right_elbow_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: right_hand_index_0_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 12ab4300c95e437e834f9aef772b3b431c671bf34338930b52ad11aef73bbd0d
+    file_path: meshes/right_hand_index_0_link.stl
+    attach_link: right_hand_index_0_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: right_hand_index_1_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: c9c34efce4563cacdcfd29fc838a982976d40f5442c71219811dcbbf3923a33d
+    file_path: meshes/right_hand_index_1_link.stl
+    attach_link: right_hand_index_1_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: right_hand_middle_0_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 12ab4300c95e437e834f9aef772b3b431c671bf34338930b52ad11aef73bbd0d
+    file_path: meshes/right_hand_middle_0_link.stl
+    attach_link: right_hand_middle_0_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: right_hand_middle_1_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: c9c34efce4563cacdcfd29fc838a982976d40f5442c71219811dcbbf3923a33d
+    file_path: meshes/right_hand_middle_1_link.stl
+    attach_link: right_hand_middle_1_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: right_hand_palm_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 86c0b231cc44477d64a6493e5a427ba16617a00738112dd187c652675b086fb9
+    file_path: meshes/right_hand_palm_link.stl
+    attach_link: right_wrist_yaw_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: right_hand_thumb_0_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 544298d0ea1088f5b276a10cc6a6a9e533efdd91594955fdc956c46211d07f83
+    file_path: meshes/right_hand_thumb_0_link.stl
+    attach_link: right_hand_thumb_0_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: right_hand_thumb_1_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 0a9a820da8dd10f298778b714f1364216e8a5976f4fd3a05689ea26327d44bf6
+    file_path: meshes/right_hand_thumb_1_link.stl
+    attach_link: right_hand_thumb_1_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: right_hand_thumb_2_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 3f1bfb37668e8f61801c8d25f171fa1949e08666be86c67acad7e0079937cc45
+    file_path: meshes/right_hand_thumb_2_link.stl
+    attach_link: right_hand_thumb_2_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: right_hip_pitch_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: e4f3c99d7f4a7d34eadbef9461fc66e3486cb5442db1ec50c86317d459f1a9c6
+    file_path: meshes/right_hip_pitch_link.stl
+    attach_link: right_hip_pitch_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: right_hip_roll_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 4c254ef66a356f492947f360dd931965477b631e3fcc841f91ccc46d945d54f6
+    file_path: meshes/right_hip_roll_link.stl
+    attach_link: right_hip_roll_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: right_hip_yaw_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: e479c2936ca2057e9eb2f7dff6c189b7419d7b8484dea0b298cbb36a2a6aa668
+    file_path: meshes/right_hip_yaw_link.stl
+    attach_link: right_hip_yaw_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: right_knee_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 63c4008449c9bbe701a6e2b557b7a252e90cf3a5abcf54cee46862b9a69f8ec8
+    file_path: meshes/right_knee_link.stl
+    attach_link: right_knee_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: right_shoulder_pitch_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 24cdb387e0128dfe602770a81c56cdce3a0181d34d039a11d1aaf8819b7b8c02
+    file_path: meshes/right_shoulder_pitch_link.stl
+    attach_link: right_shoulder_pitch_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: right_shoulder_roll_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 962b97c48f9ce9e8399f45dd9522e0865d19aa9fd299406b2d475a8fc4a53e81
+    file_path: meshes/right_shoulder_roll_link.stl
+    attach_link: right_shoulder_roll_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: right_shoulder_yaw_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: a0b76489271da0c72461a344c9ffb0f0c6e64f019ea5014c1624886c442a2fe5
+    file_path: meshes/right_shoulder_yaw_link.stl
+    attach_link: right_shoulder_yaw_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: right_wrist_pitch_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: d22f8f3b3127f15a63e5be1ee273cd5075786c3142f1c3d9f76cbf43d2a26477
+    file_path: meshes/right_wrist_pitch_link.stl
+    attach_link: right_wrist_pitch_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: right_wrist_roll_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: a7ee9212ff5b94d6cb7f52bb1bbf3f352194d5b598acff74f4c77d340c5b344f
+    file_path: meshes/right_wrist_roll_link.stl
+    attach_link: right_wrist_roll_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: right_wrist_yaw_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: bc9dece2d12509707e0057ba2e48df8f3d56db0c79410212963a25e8a50f61a6
+    file_path: meshes/right_wrist_yaw_link.stl
+    attach_link: right_wrist_yaw_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: torso_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: 11ddb46f2098efbbd8816b1d65893632d8e78be936376c7cdcd6771899ccc723
+    file_path: meshes/torso_link.stl
+    attach_link: torso_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: waist_roll_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: b67c347a05abc3e8ddae600d98a082bee273bb39f8e651647708b0a7140a8a97
+    file_path: meshes/waist_roll_link.stl
+    attach_link: waist_roll_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+  - mesh_id: waist_yaw_link
+    source: unitreerobotics/unitree_ros
+    spdx_license: BSD-3-Clause
+    sha256: ec6db442b11f25eed898b5add07940c85d804f300de24dcbd264ccd8be7d554c
+    file_path: meshes/waist_yaw_link.stl
+    attach_link: waist_yaw_link
+    upstream_url: https://github.com/unitreerobotics/unitree_ros
+    audited_by: official_vendor_cad_audit
+upstream_ingest:
+  mode: hybrid_urdf_mjcf
+  mjcf_source: source/model.xml
+  urdf_source: source/model.urdf
+  require_official_cad: true
+  passive_mimic_joints: {}

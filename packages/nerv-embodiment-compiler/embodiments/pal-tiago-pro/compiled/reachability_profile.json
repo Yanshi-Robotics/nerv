@@ -3,21 +3,23 @@
   "embodiment_id": "pal-tiago-pro",
   "fk_samples": 512,
   "workspace_bounds_m": {
-    "ee_z_min_m": 0.0301,
-    "ee_z_max_m": 1.6697,
-    "ee_z_min_with_wbc_squat_m": 0.0301,
-    "ee_forward_z_min_m": 0.0355,
-    "ee_forward_z_max_m": 1.5558,
-    "ee_r_max_m": 1.0033
+    "ee_z_min_m": 0.027,
+    "ee_z_max_m": 1.7991,
+    "ee_z_min_with_wbc_squat_m": 0.027,
+    "ee_forward_z_min_m": 0.027,
+    "ee_forward_z_max_m": 1.7563,
+    "ee_r_max_m": 1.2644
   },
   "doorway_clearance": {
-    "base_width_m": 0.5,
-    "effective_swept_width_m": 0.5,
-    "stowed_arm_max_width_m": 0.5,
-    "standard_door_0p80m_margin_per_side_mm": 150.0,
-    "bathroom_door_0p72m_margin_per_side_mm": 110.0,
+    "base_width_m": 0.497,
+    "effective_swept_width_m": 0.497,
+    "stowed_arm_max_width_m": 0.56,
+    "standard_door_0p80m_margin_per_side_mm": 151.5,
+    "bathroom_door_0p72m_margin_per_side_mm": 111.5,
     "clears_0p80m_standard_door": true,
-    "clears_0p72m_bathroom_door": true
+    "clears_0p72m_bathroom_door": true,
+    "narrow_door_warning": false,
+    "mobile_capable": true
   },
   "normal_apt_summary": {
     "standing_pass_count": 10,
@@ -35,7 +37,7 @@
         1.15
       ],
       "requires_0p72m_door": false,
-      "reason": "Standing/lift FK Z [0.030, 1.670] m covers [0.45, 1.15] m"
+      "reason": "Standing/lift FK Z [0.027, 1.799] m covers [0.45, 1.15] m"
     },
     "T02_grocery_restock": {
       "name": "Grocery Restocking",
@@ -45,7 +47,7 @@
         1.15
       ],
       "requires_0p72m_door": false,
-      "reason": "Standing/lift FK Z [0.030, 1.670] m covers [0.75, 1.15] m"
+      "reason": "Standing/lift FK Z [0.027, 1.799] m covers [0.75, 1.15] m"
     },
     "T03_vegetable_slicing": {
       "name": "Vegetable Slicing Prep",
@@ -55,7 +57,7 @@
         0.9
       ],
       "requires_0p72m_door": false,
-      "reason": "Standing/lift FK Z [0.030, 1.670] m covers [0.85, 0.90] m"
+      "reason": "Standing/lift FK Z [0.027, 1.799] m covers [0.85, 0.90] m"
     },
     "T04_bread_breakfast_plate": {
       "name": "Bread Slicing & Breakfast Plating",
@@ -65,7 +67,7 @@
         0.88
       ],
       "requires_0p72m_door": false,
-      "reason": "Standing/lift FK Z [0.030, 1.670] m covers [0.75, 0.88] m"
+      "reason": "Standing/lift FK Z [0.027, 1.799] m covers [0.75, 0.88] m"
     },
     "T05_dining_cleanup_trash": {
       "name": "Dining Cleanup & Trash Sort",
@@ -75,7 +77,7 @@
         0.85
       ],
       "requires_0p72m_door": false,
-      "reason": "Standing/lift FK Z [0.030, 1.670] m covers [0.66, 0.85] m"
+      "reason": "Standing/lift FK Z [0.027, 1.799] m covers [0.66, 0.85] m"
     },
     "T06_gather_dirty_clothes": {
       "name": "Gather Dirty Clothes to Hamper",
@@ -85,7 +87,7 @@
         0.58
       ],
       "requires_0p72m_door": false,
-      "reason": "Standing/lift FK Z [0.030, 1.670] m covers [0.42, 0.58] m"
+      "reason": "Standing/lift FK Z [0.027, 1.799] m covers [0.42, 0.58] m"
     },
     "T07_load_washing_machine": {
       "name": "Load Front-Load Washer & Start",
@@ -95,7 +97,7 @@
         0.8
       ],
       "requires_0p72m_door": false,
-      "reason": "Standing/lift FK Z [0.030, 1.670] m covers [0.45, 0.80] m"
+      "reason": "Standing/lift FK Z [0.027, 1.799] m covers [0.45, 0.80] m"
     },
     "T08_washer_to_dryer": {
       "name": "Washer-to-Dryer Laundry Transfer",
@@ -105,7 +107,7 @@
         0.55
       ],
       "requires_0p72m_door": false,
-      "reason": "Standing/lift FK Z [0.030, 1.670] m covers [0.45, 0.55] m"
+      "reason": "Standing/lift FK Z [0.027, 1.799] m covers [0.45, 0.55] m"
     },
     "T09_cat_wand_play": {
       "name": "Closed-Loop Cat Wand Play",
@@ -115,7 +117,7 @@
         0.95
       ],
       "requires_0p72m_door": false,
-      "reason": "Standing/lift FK Z [0.030, 1.670] m covers [0.45, 0.95] m"
+      "reason": "Standing/lift FK Z [0.027, 1.799] m covers [0.45, 0.95] m"
     },
     "T10_toilet_scrub": {
       "name": "Bathroom Toilet Lid & Bowl Scrubbing",
@@ -125,7 +127,7 @@
         0.8
       ],
       "requires_0p72m_door": true,
-      "reason": "Standing/lift FK Z [0.030, 1.670] m covers [0.38, 0.80] m"
+      "reason": "Standing/lift FK Z [0.027, 1.799] m covers [0.38, 0.80] m"
     }
   }
 }

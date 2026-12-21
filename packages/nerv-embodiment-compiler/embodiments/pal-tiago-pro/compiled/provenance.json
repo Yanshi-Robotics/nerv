@@ -7,40 +7,466 @@
   "firewall_audit": {
     "ok": true,
     "target_pool": "commercial_clean",
-    "checked_count": 10,
-    "verified_hashes": 10,
+    "checked_count": 49,
+    "verified_hashes": 49,
     "violations": []
   },
-  "source_yaml_sha256": "a21b3264289d202dc355d255486a970182b047b3b6687a378c166ef3f4d5cb44",
-  "license_file_sha256": "0e476a28acf97f82cb30a7e8805de0f8ef551555a487d2d5de1d0656fc061bfd",
+  "source_yaml_sha256": "95cba56611833429485c08447d7342d3e11638b0a75f42fcd91dc8891e556478",
+  "license_file_sha256": "50e6751797c50dedd75ef1b8a0d9e42f5f8472e9fbce91f34718e9f97b0c780a",
   "upstream_sources": [
     {
       "name": "pal-robotics/tiago_pro_robot",
       "repo": "https://github.com/pal-robotics/tiago_pro_robot",
-      "commit": "canonical-tier0-v2",
+      "commit": "9a1fb8e48e7da22fe932c2dc1f8fc2528571c094",
+      "spdx_license": "Apache-2.0"
+    },
+    {
+      "name": "pal-robotics/omni_base_robot",
+      "repo": "https://github.com/pal-robotics/omni_base_robot",
+      "commit": "b52da1405031e39b99c2df6fb5f68c7b6b33a6ed",
+      "spdx_license": "Apache-2.0"
+    },
+    {
+      "name": "pal-robotics/pal_sea_arm",
+      "repo": "https://github.com/pal-robotics/pal_sea_arm",
+      "commit": "d23230ebe7105e9bd98e7da6e29cb7f4e0bcaf99",
+      "spdx_license": "Apache-2.0"
+    },
+    {
+      "name": "pal-robotics/tiago_pro_head_robot",
+      "repo": "https://github.com/pal-robotics/tiago_pro_head_robot",
+      "commit": "fe6c976eb7a5ece1b449ca2afb268f9bfcb48e11",
+      "spdx_license": "Apache-2.0"
+    },
+    {
+      "name": "pal-robotics/pal_pro_gripper",
+      "repo": "https://github.com/pal-robotics/pal_pro_gripper",
+      "commit": "5c27e306a582090e45238fe22e7a479b0daade77",
+      "spdx_license": "Apache-2.0"
+    },
+    {
+      "name": "pal-robotics/pal_urdf_utils",
+      "repo": "https://github.com/pal-robotics/pal_urdf_utils",
+      "commit": "f5871001173e140b48d7a41debf04cc76babf1d2",
+      "spdx_license": "Apache-2.0"
+    },
+    {
+      "name": "IntelRealSense/realsense-ros",
+      "repo": "https://github.com/IntelRealSense/realsense-ros",
+      "commit": "960306819f45006ca3f903aa046bed32c509679a",
       "spdx_license": "Apache-2.0"
     }
   ],
   "per_mesh_licenses": [
     {
-      "mesh_id": "tiago_pro_base_shell",
+      "mesh_id": "arm_1_link",
       "source": "pal-robotics/tiago_pro_robot",
       "spdx_license": "Apache-2.0",
-      "sha256": "f02b707fc92f0ef501c590bc9f42a92ab821e3927b765bf0c23bade6dcf43e52",
-      "file_path": "meshes/tiago_pro_base_shell.obj",
-      "attach_link": "base_link",
+      "sha256": "8f3672dbbb71d5ff9a158f687eb4438de0455b8aa73c92e9bb64f6aa50cfcd38",
+      "file_path": "meshes/arm_1_link.stl",
+      "attach_link": "arm_left_1_link",
       "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
-      "audited_by": "gate1_per_mesh_spdx_verified"
+      "audited_by": "official_vendor_cad_audit"
     },
     {
-      "mesh_id": "tiago_pro_torso_lift_column",
+      "mesh_id": "arm_1_link_collision",
       "source": "pal-robotics/tiago_pro_robot",
       "spdx_license": "Apache-2.0",
-      "sha256": "c44b8265f65344e57266645901ed40c4b306f79b4fb779924bbb5f3e668daa4d",
-      "file_path": "meshes/tiago_pro_torso_lift_column.obj",
+      "sha256": "f911e6d2a6f9383c30183183962648c7e3872116bc29225f1bf10c8cd0491487",
+      "file_path": "meshes/arm_1_link_collision.stl",
+      "attach_link": null,
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "arm_2_link",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "96ce7ed57708af6d2b3586dc4ec07d175a7d6025e9848f75539ef80d99b59375",
+      "file_path": "meshes/arm_2_link.stl",
+      "attach_link": "arm_left_2_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "arm_2_link_collision",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "5dd1d5f0843169ef66d4a05ff34e664e161bbb832917a80f939cd2766430e9f4",
+      "file_path": "meshes/arm_2_link_collision.stl",
+      "attach_link": null,
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "arm_3_link",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "30ece623c4d71cba0eae5ebb4e96c56fd85552eca388cd46cfe1fe5263f6a4d5",
+      "file_path": "meshes/arm_3_link.stl",
+      "attach_link": "arm_left_3_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "arm_3_link_collision",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "4d9d8428b84d4511e95ac362c541a951c83efcfe47b0db958e35e231e944f9ff",
+      "file_path": "meshes/arm_3_link_collision.stl",
+      "attach_link": null,
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "arm_4_link",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "3b37e8c6d1ee5498e22f34491dc83fa08f0cfb0f1309cd4e00eff79365f167a9",
+      "file_path": "meshes/arm_4_link.stl",
+      "attach_link": "arm_left_4_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "arm_4_link_collision",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "8f86c50cda3e2c351c7b76c7f049fa28352e08ceabcae9b5eceaf58f204ff6c3",
+      "file_path": "meshes/arm_4_link_collision.stl",
+      "attach_link": null,
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "arm_5_link",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "8695a8df814a4e375a13201a24dd5f6cd1b640f7e568defd164637e77ed41a5a",
+      "file_path": "meshes/arm_5_link.stl",
+      "attach_link": "arm_left_5_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "arm_5_link_collision",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "8d12d72d6114b807b2e7a20910672f06d64be64e1a760b3c6ec1ed774a59c6be",
+      "file_path": "meshes/arm_5_link_collision.stl",
+      "attach_link": null,
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "arm_6_link",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "b17826b37b80a57831ff11da67adbb539b5144d8213a43bf8dac34749a4b878a",
+      "file_path": "meshes/arm_6_link.stl",
+      "attach_link": "arm_left_6_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "arm_6_link_collision",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "b50fe52fd99bf91ed25de5988156ce3fa846fb68357c745afed0663d5242596a",
+      "file_path": "meshes/arm_6_link_collision.stl",
+      "attach_link": null,
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "arm_7_link",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "5c4ce3f61cc50d55f2d10ba78443c2453b6c9e5c0caba587f4d80a2ef26a6fe5",
+      "file_path": "meshes/arm_7_link.stl",
+      "attach_link": "arm_left_7_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "arm_7_link_collision",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "5c4ce3f61cc50d55f2d10ba78443c2453b6c9e5c0caba587f4d80a2ef26a6fe5",
+      "file_path": "meshes/arm_7_link_collision.stl",
+      "attach_link": null,
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "base_antenna_link",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "736b08ffb56bb2d461209bce857b9a0ad0411e49447329ff8d0d8fa7310b92be",
+      "file_path": "meshes/base_antenna_link.stl",
+      "attach_link": "base_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "base_antenna_link_reflected",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "3c2c1d46198029ce11fcd4165465046ffa09f91f9f53abe14494b6bd6210471f",
+      "file_path": "meshes/base_antenna_link_reflected.stl",
+      "attach_link": "base_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "base_dock_link",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "d13ab33c5a39f9daa7f34a1b728c6b8afa2b105671846af29eb9f2d8c617cd0c",
+      "file_path": "meshes/base_dock_link.stl",
+      "attach_link": "base_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "base_link",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "35cb915a06d5c78f4e80c41ac24a5b2376a7072502f9b1e144873db1dfe0cd48",
+      "file_path": "meshes/base_link.stl",
+      "attach_link": "base_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "base_link_tc",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "e438c3363a7ad819b5ee44520f2b8e6a6e9636a0cc44afefacd98ae3f8a0ab2e",
+      "file_path": "meshes/base_link_tc.stl",
+      "attach_link": "arm_left_7_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "cc0_tiago_inner_column",
+      "source": "nerv-cc0-blender-tiago-column",
+      "spdx_license": "CC0-1.0",
+      "sha256": "0fef0767f5224368aaca71b66449e9aa94cf13e49dcb859714f9538ff981c11a",
+      "file_path": "meshes/cc0_tiago_inner_column.obj",
       "attach_link": "torso_lift_link",
       "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
-      "audited_by": "gate1_per_mesh_spdx_verified"
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "cc0_tiago_outer_column",
+      "source": "nerv-cc0-blender-tiago-column",
+      "spdx_license": "CC0-1.0",
+      "sha256": "27cad67037e29f7d452ccacd6e9410da457c2fcdd79fb3fa2351c53a8c10aa20",
+      "file_path": "meshes/cc0_tiago_outer_column.obj",
+      "attach_link": "base_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "fingertip",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "aef403084be21aa0fbc5ad411e4bf22c796a044a70b906834539453a5637df83",
+      "file_path": "meshes/fingertip.stl",
+      "attach_link": "gripper_left_fingertip_left_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "head_1_link",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "8912a5c065cddb61267801db4c49f35c32213e1d3f3be9c1a48c13f3bfcca5fb",
+      "file_path": "meshes/head_1_link.stl",
+      "attach_link": "head_1_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "head_1_link_collision",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "bf984aed7be282270a78b2ed0f751e9910e6db9500f769956b95bd0c3522983e",
+      "file_path": "meshes/head_1_link_collision.stl",
+      "attach_link": null,
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "head_2_link",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "934da0461c8a633a119ed6362ab34d9b02dc0fc0c8a246e2a563bf5b2cd3736a",
+      "file_path": "meshes/head_2_link.stl",
+      "attach_link": "head_2_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "head_2_link_collision",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "bdc70cb83ec4c699b70edcef550a635b66e3e2ad426ef517ba8d2b9a46abb098",
+      "file_path": "meshes/head_2_link_collision.stl",
+      "attach_link": null,
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "inner_finger",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "ac2ec34c8b0cefe1d4637122553a8c9409a2ed6d389a90050962eed5a41cc5a3",
+      "file_path": "meshes/inner_finger.stl",
+      "attach_link": "gripper_left_inner_finger_left_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "laptop_tray_collision",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "849b78bbe967caf550ba918b02e274770f9652094fdf6aaff23c5c24358230a2",
+      "file_path": "meshes/laptop_tray_collision.stl",
+      "attach_link": null,
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "outer_finger",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "f6b296645c242878eaba955b30bd9b932aae88491bb9a627383f4a41e79f3dcc",
+      "file_path": "meshes/outer_finger.stl",
+      "attach_link": "gripper_left_outer_finger_left_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "realsense_d435_cover_link",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "610e506d141ce723c2bd76eea5d5657f6bfb07d7873bdfc41b021e0143327e70",
+      "file_path": "meshes/realsense_d435_cover_link.stl",
+      "attach_link": "head_2_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "sick_tim551",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "9e0184e01a67754bce3a008fb1f52b292dbda69857ed9092909d211817915cf2",
+      "file_path": "meshes/sick_tim551.stl",
+      "attach_link": "base_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "suspension_front_link",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "9a2f26924de595e4c6e2b0ef7465c7af1d09ee3070e9f7173523113b545119d5",
+      "file_path": "meshes/suspension_front_link.stl",
+      "attach_link": "base_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "suspension_front_link_reflected",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "8085d4a3a665d641ed5a002f1afa7c5489c5a12c7fe8c91f876b37a96f099a3e",
+      "file_path": "meshes/suspension_front_link_reflected.stl",
+      "attach_link": "base_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "suspension_rear_link",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "382922eaf317749b749ff3dd84c04e9f4dc206a2e7227a7a62c79f097f665c4c",
+      "file_path": "meshes/suspension_rear_link.stl",
+      "attach_link": "base_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "suspension_rear_link_reflected",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "6c2d0011eac2b5d27902dfd4b0e6cee943b9e68327ca27d937d1d7a24f87c717",
+      "file_path": "meshes/suspension_rear_link_reflected.stl",
+      "attach_link": "base_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "torso_fixed",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "1f2adfb0ff0fd6d705cee85ff4b95a6f988f39fcfff3dfa9f95baf4477fa3553",
+      "file_path": "meshes/torso_fixed.stl",
+      "attach_link": "base_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "torso_fixed_collision",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "9416fd904ee19b189c2b58475050c830f4b846b8234f364627c0aae4df6921a3",
+      "file_path": "meshes/torso_fixed_collision.stl",
+      "attach_link": null,
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "torso_lift_link",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "98922a8c4c2b4e2ba57e9109faef69fa2a8288fd403912935da67ddf07df759c",
+      "file_path": "meshes/torso_lift_link.stl",
+      "attach_link": "torso_lift_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "torso_lift_link_collision",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "6c45a1e2778576ad7ef2d6ced8ffbbf6a4aaf2a2de8aecb59f7b44329b758d0b",
+      "file_path": "meshes/torso_lift_link_collision.stl",
+      "attach_link": null,
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "wheel_link",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "00e72531f701fe9571fc7f27fff061b212ef5b6390ffb4bddd9a519c3e931b4e",
+      "file_path": "meshes/wheel_link.stl",
+      "attach_link": "wheel_front_right_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
+    },
+    {
+      "mesh_id": "wheel_link_reflected",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "eb51f06c02c3607a17fb6d135a0538d4872b904a7920d8ce05c0d1f61f06c2a9",
+      "file_path": "meshes/wheel_link_reflected.stl",
+      "attach_link": "wheel_front_left_link",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "audited_by": "official_vendor_cad_audit"
     }
   ],
   "records": [
@@ -49,7 +475,7 @@
       "layer": "robot",
       "source": "pal-robotics/tiago_pro_robot",
       "spdx_license": "Apache-2.0",
-      "sha256": "9fafd89257076026d9ce8ba99a62267bd1ee8c74b0ff9e9e5b4834160a4065a2",
+      "sha256": "2eddebb97307f8537ace36fb338a2f1b3f12c5e10208a472263016a65f674268",
       "file_path": "model.xml",
       "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
       "notes": ""
@@ -59,7 +485,7 @@
       "layer": "robot",
       "source": "pal-robotics/tiago_pro_robot",
       "spdx_license": "Apache-2.0",
-      "sha256": "5f167e3ca4d6bdb403de1fa832b3b02b29b22936386a94707b164fd4aec840dd",
+      "sha256": "d431fe054da0bc417befa975c4ac71a62ebd87fbbf3b84668d3e48939b1015e0",
       "file_path": "model.urdf",
       "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
       "notes": ""
@@ -69,7 +495,7 @@
       "layer": "robot",
       "source": "pal-robotics/tiago_pro_robot",
       "spdx_license": "Apache-2.0",
-      "sha256": "a510f959b5c0139a004a97830cffed3a1f7014a261c5f6db85841dfd705e7498",
+      "sha256": "ed05f33700e9bb5c416b0d84a51d9e6bc477192a8203435194fbe3eec479bfe9",
       "file_path": "model.usd",
       "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
       "notes": ""
@@ -79,7 +505,7 @@
       "layer": "robot",
       "source": "pal-robotics/tiago_pro_robot",
       "spdx_license": "Apache-2.0",
-      "sha256": "d0305e4f81cd9bb721192f964453ccbf85fb0d9b115357646d6f576d294cfb15",
+      "sha256": "d89f6ebc49509da507ab33356d5fb0d34c0d533b89715f7f0b8261a663d74b3c",
       "file_path": "model.srdf",
       "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
       "notes": ""
@@ -89,7 +515,7 @@
       "layer": "robot",
       "source": "pal-robotics/tiago_pro_robot",
       "spdx_license": "Apache-2.0",
-      "sha256": "dc972e51e874743d12d934df589283fc5ff3c4d3de3de30ed0865a328546a186",
+      "sha256": "361679758448455002028ac6ba5392586bd512095fae7079bac6c67cbab66d2b",
       "file_path": "joint_map.json",
       "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
       "notes": ""
@@ -99,7 +525,7 @@
       "layer": "robot",
       "source": "pal-robotics/tiago_pro_robot",
       "spdx_license": "Apache-2.0",
-      "sha256": "1962e68d1a22f576a12d4341fde6897f946939939a8228532dd881d9039c56a3",
+      "sha256": "c76ddbf5168a77ac910586e9d20f732484882ea5a77dc1d8a1a255587b0cbf22",
       "file_path": "camera_rig.json",
       "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
       "notes": ""
@@ -109,7 +535,7 @@
       "layer": "robot",
       "source": "pal-robotics/tiago_pro_robot",
       "spdx_license": "Apache-2.0",
-      "sha256": "becea86461697daa95b4b8f58ee1026d8c7afcfa867d33090e539e563eadfb58",
+      "sha256": "3c7cd600c60938c21a2ea679701772eb63768e9ff3f53fe20ea2467e5198f10a",
       "file_path": "dof_partitions.json",
       "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
       "notes": ""
@@ -119,30 +545,420 @@
       "layer": "robot",
       "source": "pal-robotics/tiago_pro_robot",
       "spdx_license": "Apache-2.0",
-      "sha256": "b64a2476bbcc8ee4205e3323b91c065a648739862bb7ce60e0f17e84ad10adb0",
+      "sha256": "54836e013e0e50ac417bd3f9ff2150dc03d8f7f290c5858946cb0aae273b88a4",
       "file_path": "reachability_profile.json",
       "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
       "notes": ""
     },
     {
-      "asset_id": "pal-tiago-pro:mesh:tiago_pro_base_shell",
+      "asset_id": "pal-tiago-pro:mesh:arm_1_link",
       "layer": "robot",
       "source": "pal-robotics/tiago_pro_robot",
       "spdx_license": "Apache-2.0",
-      "sha256": "f02b707fc92f0ef501c590bc9f42a92ab821e3927b765bf0c23bade6dcf43e52",
-      "file_path": "meshes/tiago_pro_base_shell.obj",
+      "sha256": "8f3672dbbb71d5ff9a158f687eb4438de0455b8aa73c92e9bb64f6aa50cfcd38",
+      "file_path": "meshes/arm_1_link.stl",
       "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
-      "notes": "gate1_per_mesh_spdx_verified"
+      "notes": "official_vendor_cad_audit"
     },
     {
-      "asset_id": "pal-tiago-pro:mesh:tiago_pro_torso_lift_column",
+      "asset_id": "pal-tiago-pro:mesh:arm_1_link_collision",
       "layer": "robot",
       "source": "pal-robotics/tiago_pro_robot",
       "spdx_license": "Apache-2.0",
-      "sha256": "c44b8265f65344e57266645901ed40c4b306f79b4fb779924bbb5f3e668daa4d",
-      "file_path": "meshes/tiago_pro_torso_lift_column.obj",
+      "sha256": "f911e6d2a6f9383c30183183962648c7e3872116bc29225f1bf10c8cd0491487",
+      "file_path": "meshes/arm_1_link_collision.stl",
       "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
-      "notes": "gate1_per_mesh_spdx_verified"
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:arm_2_link",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "96ce7ed57708af6d2b3586dc4ec07d175a7d6025e9848f75539ef80d99b59375",
+      "file_path": "meshes/arm_2_link.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:arm_2_link_collision",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "5dd1d5f0843169ef66d4a05ff34e664e161bbb832917a80f939cd2766430e9f4",
+      "file_path": "meshes/arm_2_link_collision.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:arm_3_link",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "30ece623c4d71cba0eae5ebb4e96c56fd85552eca388cd46cfe1fe5263f6a4d5",
+      "file_path": "meshes/arm_3_link.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:arm_3_link_collision",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "4d9d8428b84d4511e95ac362c541a951c83efcfe47b0db958e35e231e944f9ff",
+      "file_path": "meshes/arm_3_link_collision.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:arm_4_link",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "3b37e8c6d1ee5498e22f34491dc83fa08f0cfb0f1309cd4e00eff79365f167a9",
+      "file_path": "meshes/arm_4_link.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:arm_4_link_collision",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "8f86c50cda3e2c351c7b76c7f049fa28352e08ceabcae9b5eceaf58f204ff6c3",
+      "file_path": "meshes/arm_4_link_collision.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:arm_5_link",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "8695a8df814a4e375a13201a24dd5f6cd1b640f7e568defd164637e77ed41a5a",
+      "file_path": "meshes/arm_5_link.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:arm_5_link_collision",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "8d12d72d6114b807b2e7a20910672f06d64be64e1a760b3c6ec1ed774a59c6be",
+      "file_path": "meshes/arm_5_link_collision.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:arm_6_link",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "b17826b37b80a57831ff11da67adbb539b5144d8213a43bf8dac34749a4b878a",
+      "file_path": "meshes/arm_6_link.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:arm_6_link_collision",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "b50fe52fd99bf91ed25de5988156ce3fa846fb68357c745afed0663d5242596a",
+      "file_path": "meshes/arm_6_link_collision.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:arm_7_link",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "5c4ce3f61cc50d55f2d10ba78443c2453b6c9e5c0caba587f4d80a2ef26a6fe5",
+      "file_path": "meshes/arm_7_link.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:arm_7_link_collision",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "5c4ce3f61cc50d55f2d10ba78443c2453b6c9e5c0caba587f4d80a2ef26a6fe5",
+      "file_path": "meshes/arm_7_link_collision.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:base_antenna_link",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "736b08ffb56bb2d461209bce857b9a0ad0411e49447329ff8d0d8fa7310b92be",
+      "file_path": "meshes/base_antenna_link.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:base_antenna_link_reflected",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "3c2c1d46198029ce11fcd4165465046ffa09f91f9f53abe14494b6bd6210471f",
+      "file_path": "meshes/base_antenna_link_reflected.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:base_dock_link",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "d13ab33c5a39f9daa7f34a1b728c6b8afa2b105671846af29eb9f2d8c617cd0c",
+      "file_path": "meshes/base_dock_link.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:base_link",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "35cb915a06d5c78f4e80c41ac24a5b2376a7072502f9b1e144873db1dfe0cd48",
+      "file_path": "meshes/base_link.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:base_link_tc",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "e438c3363a7ad819b5ee44520f2b8e6a6e9636a0cc44afefacd98ae3f8a0ab2e",
+      "file_path": "meshes/base_link_tc.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:cc0_tiago_inner_column",
+      "layer": "robot",
+      "source": "nerv-cc0-blender-tiago-column",
+      "spdx_license": "CC0-1.0",
+      "sha256": "0fef0767f5224368aaca71b66449e9aa94cf13e49dcb859714f9538ff981c11a",
+      "file_path": "meshes/cc0_tiago_inner_column.obj",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:cc0_tiago_outer_column",
+      "layer": "robot",
+      "source": "nerv-cc0-blender-tiago-column",
+      "spdx_license": "CC0-1.0",
+      "sha256": "27cad67037e29f7d452ccacd6e9410da457c2fcdd79fb3fa2351c53a8c10aa20",
+      "file_path": "meshes/cc0_tiago_outer_column.obj",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:fingertip",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "aef403084be21aa0fbc5ad411e4bf22c796a044a70b906834539453a5637df83",
+      "file_path": "meshes/fingertip.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:head_1_link",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "8912a5c065cddb61267801db4c49f35c32213e1d3f3be9c1a48c13f3bfcca5fb",
+      "file_path": "meshes/head_1_link.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:head_1_link_collision",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "bf984aed7be282270a78b2ed0f751e9910e6db9500f769956b95bd0c3522983e",
+      "file_path": "meshes/head_1_link_collision.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:head_2_link",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "934da0461c8a633a119ed6362ab34d9b02dc0fc0c8a246e2a563bf5b2cd3736a",
+      "file_path": "meshes/head_2_link.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:head_2_link_collision",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "bdc70cb83ec4c699b70edcef550a635b66e3e2ad426ef517ba8d2b9a46abb098",
+      "file_path": "meshes/head_2_link_collision.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:inner_finger",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "ac2ec34c8b0cefe1d4637122553a8c9409a2ed6d389a90050962eed5a41cc5a3",
+      "file_path": "meshes/inner_finger.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:laptop_tray_collision",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "849b78bbe967caf550ba918b02e274770f9652094fdf6aaff23c5c24358230a2",
+      "file_path": "meshes/laptop_tray_collision.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:outer_finger",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "f6b296645c242878eaba955b30bd9b932aae88491bb9a627383f4a41e79f3dcc",
+      "file_path": "meshes/outer_finger.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:realsense_d435_cover_link",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "610e506d141ce723c2bd76eea5d5657f6bfb07d7873bdfc41b021e0143327e70",
+      "file_path": "meshes/realsense_d435_cover_link.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:sick_tim551",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "9e0184e01a67754bce3a008fb1f52b292dbda69857ed9092909d211817915cf2",
+      "file_path": "meshes/sick_tim551.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:suspension_front_link",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "9a2f26924de595e4c6e2b0ef7465c7af1d09ee3070e9f7173523113b545119d5",
+      "file_path": "meshes/suspension_front_link.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:suspension_front_link_reflected",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "8085d4a3a665d641ed5a002f1afa7c5489c5a12c7fe8c91f876b37a96f099a3e",
+      "file_path": "meshes/suspension_front_link_reflected.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:suspension_rear_link",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "382922eaf317749b749ff3dd84c04e9f4dc206a2e7227a7a62c79f097f665c4c",
+      "file_path": "meshes/suspension_rear_link.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:suspension_rear_link_reflected",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "6c2d0011eac2b5d27902dfd4b0e6cee943b9e68327ca27d937d1d7a24f87c717",
+      "file_path": "meshes/suspension_rear_link_reflected.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:torso_fixed",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "1f2adfb0ff0fd6d705cee85ff4b95a6f988f39fcfff3dfa9f95baf4477fa3553",
+      "file_path": "meshes/torso_fixed.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:torso_fixed_collision",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "9416fd904ee19b189c2b58475050c830f4b846b8234f364627c0aae4df6921a3",
+      "file_path": "meshes/torso_fixed_collision.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:torso_lift_link",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "98922a8c4c2b4e2ba57e9109faef69fa2a8288fd403912935da67ddf07df759c",
+      "file_path": "meshes/torso_lift_link.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:torso_lift_link_collision",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "6c45a1e2778576ad7ef2d6ced8ffbbf6a4aaf2a2de8aecb59f7b44329b758d0b",
+      "file_path": "meshes/torso_lift_link_collision.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:wheel_link",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "00e72531f701fe9571fc7f27fff061b212ef5b6390ffb4bddd9a519c3e931b4e",
+      "file_path": "meshes/wheel_link.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
+    },
+    {
+      "asset_id": "pal-tiago-pro:mesh:wheel_link_reflected",
+      "layer": "robot",
+      "source": "pal-robotics/tiago_pro_robot",
+      "spdx_license": "Apache-2.0",
+      "sha256": "eb51f06c02c3607a17fb6d135a0538d4872b904a7920d8ce05c0d1f61f06c2a9",
+      "file_path": "meshes/wheel_link_reflected.stl",
+      "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
+      "notes": "official_vendor_cad_audit"
     }
   ]
 }
