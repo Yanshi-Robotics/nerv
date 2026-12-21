@@ -11,7 +11,7 @@
     "verified_hashes": 57,
     "violations": []
   },
-  "source_yaml_sha256": "8127041447e2238d2812b1054a540f78a56383dbcda1df5d52ace6693ce0ee3b",
+  "source_yaml_sha256": "46b2869dbee06303bd3d52366cd3e3c9d15675732e2ff773aeefc70a8ee62983",
   "license_file_sha256": "98335465f43a20b5850e4651db6e74c4aa1e9fc8e8813d38f345178045c0da50",
   "upstream_sources": [
     {
@@ -525,7 +525,7 @@
       "layer": "robot",
       "source": "unitreerobotics/unitree_ros/g1_description+dex3_1",
       "spdx_license": "BSD-3-Clause",
-      "sha256": "ccc80902b6986492c4019620386fdbba0120cb2f92aff9377a8da0e546d2b0ab",
+      "sha256": "de53fde01a9c16c604580c766f34f907a6627dd71b95230702432b3285a6740d",
       "file_path": "model.xml",
       "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
       "notes": ""
@@ -545,7 +545,7 @@
       "layer": "robot",
       "source": "unitreerobotics/unitree_ros/g1_description+dex3_1",
       "spdx_license": "BSD-3-Clause",
-      "sha256": "135693a710b0358aa44d07e6946c2fc5e34502f10eef3747f53d4ace5277b56c",
+      "sha256": "0f6e7f9931c98468e94f5a3abb9bb6af89b5e547360c5185c2e2b41da416e409",
       "file_path": "model.usd",
       "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
       "notes": ""
@@ -555,7 +555,7 @@
       "layer": "robot",
       "source": "unitreerobotics/unitree_ros/g1_description+dex3_1",
       "spdx_license": "BSD-3-Clause",
-      "sha256": "9b9eb7f542fc5f2833148a5d387a4d3fc64b78e39c1df418d68f9c79212a67a9",
+      "sha256": "81975aaffb5ec3eb5f91fc2c9232a2d9ce5e8112c74216a6dbeb780e373c8bfa",
       "file_path": "model.srdf",
       "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
       "notes": ""
@@ -565,7 +565,7 @@
       "layer": "robot",
       "source": "unitreerobotics/unitree_ros/g1_description+dex3_1",
       "spdx_license": "BSD-3-Clause",
-      "sha256": "c19faedcb51a163fe323e3b4b29f351a960250fb382f01bba29a6579fdab970e",
+      "sha256": "4d860a3a5dee63b6d06390d8f6b9cb395bdac745a237cd6439f328e081290523",
       "file_path": "joint_map.json",
       "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
       "notes": ""
@@ -595,7 +595,7 @@
       "layer": "robot",
       "source": "unitreerobotics/unitree_ros/g1_description+dex3_1",
       "spdx_license": "BSD-3-Clause",
-      "sha256": "dfc316e86ed8a70c108bf1dfe41f0e33f2c4ed4bde48158d13d0787b1cbfd613",
+      "sha256": "cfa25b5e04ef557a1d51c6221e2065898f5ddcb66d8da3dd7c91f02eba2d37cf",
       "file_path": "reachability_profile.json",
       "upstream_url": "https://github.com/unitreerobotics/unitree_ros",
       "notes": ""

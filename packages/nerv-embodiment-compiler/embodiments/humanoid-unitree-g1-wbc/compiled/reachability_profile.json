@@ -3,9 +3,9 @@
   "embodiment_id": "humanoid-unitree-g1-wbc",
   "fk_samples": 512,
   "workspace_bounds_m": {
-    "ee_z_min_m": 0.5502,
+    "ee_z_min_m": 0.5251,
     "ee_z_max_m": 1.5286,
-    "ee_z_min_with_wbc_squat_m": 0.1902,
+    "ee_z_min_with_wbc_squat_m": 0.1651,
     "ee_forward_z_min_m": 0.6604,
     "ee_forward_z_max_m": 1.4977,
     "ee_r_max_m": 0.6733
@@ -37,7 +37,7 @@
         1.15
       ],
       "requires_0p72m_door": false,
-      "reason": "Standing FK Z_min=0.550 m > 0.45 m; achievable via WBC squat (Z_min_squat=0.190 m)"
+      "reason": "Standing FK Z_min=0.525 m > 0.45 m; achievable via WBC squat (Z_min_squat=0.165 m)"
     },
     "T02_grocery_restock": {
       "name": "Grocery Restocking",
@@ -47,7 +47,7 @@
         1.15
       ],
       "requires_0p72m_door": false,
-      "reason": "Standing/lift FK Z [0.550, 1.529] m covers [0.75, 1.15] m"
+      "reason": "Standing/lift FK Z [0.525, 1.529] m covers [0.75, 1.15] m"
     },
     "T03_vegetable_slicing": {
       "name": "Vegetable Slicing Prep",
@@ -57,7 +57,7 @@
         0.9
       ],
       "requires_0p72m_door": false,
-      "reason": "Standing/lift FK Z [0.550, 1.529] m covers [0.85, 0.90] m"
+      "reason": "Standing/lift FK Z [0.525, 1.529] m covers [0.85, 0.90] m"
     },
     "T04_bread_breakfast_plate": {
       "name": "Bread Slicing & Breakfast Plating",
@@ -67,7 +67,7 @@
         0.88
       ],
       "requires_0p72m_door": false,
-      "reason": "Standing/lift FK Z [0.550, 1.529] m covers [0.75, 0.88] m"
+      "reason": "Standing/lift FK Z [0.525, 1.529] m covers [0.75, 0.88] m"
     },
     "T05_dining_cleanup_trash": {
       "name": "Dining Cleanup & Trash Sort",
@@ -77,7 +77,7 @@
         0.85
       ],
       "requires_0p72m_door": false,
-      "reason": "Standing/lift FK Z [0.550, 1.529] m covers [0.66, 0.85] m"
+      "reason": "Standing/lift FK Z [0.525, 1.529] m covers [0.66, 0.85] m"
     },
     "T06_gather_dirty_clothes": {
       "name": "Gather Dirty Clothes to Hamper",
@@ -87,7 +87,7 @@
         0.58
       ],
       "requires_0p72m_door": false,
-      "reason": "Standing FK Z_min=0.550 m > 0.42 m; achievable via WBC squat (Z_min_squat=0.190 m)"
+      "reason": "Standing FK Z_min=0.525 m > 0.42 m; achievable via WBC squat (Z_min_squat=0.165 m)"
     },
     "T07_load_washing_machine": {
       "name": "Load Front-Load Washer & Start",
@@ -97,7 +97,7 @@
         0.8
       ],
       "requires_0p72m_door": false,
-      "reason": "Standing FK Z_min=0.550 m > 0.45 m; achievable via WBC squat (Z_min_squat=0.190 m)"
+      "reason": "Standing FK Z_min=0.525 m > 0.45 m; achievable via WBC squat (Z_min_squat=0.165 m)"
     },
     "T08_washer_to_dryer": {
       "name": "Washer-to-Dryer Laundry Transfer",
@@ -107,7 +107,7 @@
         0.55
       ],
       "requires_0p72m_door": false,
-      "reason": "Standing FK Z_min=0.550 m > 0.45 m; achievable via WBC squat (Z_min_squat=0.190 m)"
+      "reason": "Standing FK Z_min=0.525 m > 0.45 m; achievable via WBC squat (Z_min_squat=0.165 m)"
     },
     "T09_cat_wand_play": {
       "name": "Closed-Loop Cat Wand Play",
@@ -117,7 +117,7 @@
         0.95
       ],
       "requires_0p72m_door": false,
-      "reason": "Standing FK Z_min=0.550 m > 0.45 m; achievable via WBC squat (Z_min_squat=0.190 m)"
+      "reason": "Standing FK Z_min=0.525 m > 0.45 m; achievable via WBC squat (Z_min_squat=0.165 m)"
     },
     "T10_toilet_scrub": {
       "name": "Bathroom Toilet Lid & Bowl Scrubbing",
@@ -127,7 +127,7 @@
         0.8
       ],
       "requires_0p72m_door": true,
-      "reason": "Standing FK Z_min=0.550 m > 0.38 m; achievable via WBC squat (Z_min_squat=0.190 m)"
+      "reason": "Standing FK Z_min=0.525 m > 0.38 m; achievable via WBC squat (Z_min_squat=0.165 m)"
     }
   }
 }

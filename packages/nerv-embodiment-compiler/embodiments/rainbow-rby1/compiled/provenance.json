@@ -505,7 +505,7 @@
       "layer": "robot",
       "source": "RainbowRobotics/rby1-sdk",
       "spdx_license": "Apache-2.0",
-      "sha256": "e13fbe1482bb82077462364bf4061ef9da9a2a7a304a54c9d658c4ff092262f6",
+      "sha256": "ff0000fa42cf9620742061e1749abe3232ad2f15b9897b2e57dd3f4d2e217af5",
       "file_path": "model.xml",
       "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
       "notes": ""
@@ -525,7 +525,7 @@
       "layer": "robot",
       "source": "RainbowRobotics/rby1-sdk",
       "spdx_license": "Apache-2.0",
-      "sha256": "e7d0295d497c5bd5cfb3a48799ed49cc2b5bd0b3dd0eae61094cd578a6057887",
+      "sha256": "5414488a990c12cd918d35cf571198f3cd458af8d49921caa9a1c30f493f3db3",
       "file_path": "model.usd",
       "upstream_url": "https://github.com/RainbowRobotics/rby1-sdk",
       "notes": ""

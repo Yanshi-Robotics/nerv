@@ -363,14 +363,6 @@
     <exclude body1="arm_left_4_link" body2="arm_left_5_link" />
     <exclude body1="arm_left_5_link" body2="arm_left_6_link" />
     <exclude body1="arm_left_6_link" body2="arm_left_7_link" />
-    <exclude body1="arm_left_6_link" body2="gripper_left_fingertip_left_link" />
-    <exclude body1="arm_left_6_link" body2="gripper_left_fingertip_right_link" />
-    <exclude body1="arm_left_6_link" body2="gripper_left_inner_finger_left_link" />
-    <exclude body1="arm_left_6_link" body2="gripper_left_inner_finger_right_link" />
-    <exclude body1="arm_left_6_link" body2="gripper_left_outer_finger_left_link" />
-    <exclude body1="arm_left_6_link" body2="gripper_left_outer_finger_right_link" />
-    <exclude body1="arm_left_6_link" body2="gripper_left_screw_left_link" />
-    <exclude body1="arm_left_6_link" body2="gripper_left_screw_right_link" />
     <exclude body1="arm_left_7_link" body2="gripper_left_fingertip_left_link" />
     <exclude body1="arm_left_7_link" body2="gripper_left_fingertip_right_link" />
     <exclude body1="arm_left_7_link" body2="gripper_left_inner_finger_left_link" />
@@ -388,14 +380,6 @@
     <exclude body1="arm_right_4_link" body2="arm_right_5_link" />
     <exclude body1="arm_right_5_link" body2="arm_right_6_link" />
     <exclude body1="arm_right_6_link" body2="arm_right_7_link" />
-    <exclude body1="arm_right_6_link" body2="gripper_right_fingertip_left_link" />
-    <exclude body1="arm_right_6_link" body2="gripper_right_fingertip_right_link" />
-    <exclude body1="arm_right_6_link" body2="gripper_right_inner_finger_left_link" />
-    <exclude body1="arm_right_6_link" body2="gripper_right_inner_finger_right_link" />
-    <exclude body1="arm_right_6_link" body2="gripper_right_outer_finger_left_link" />
-    <exclude body1="arm_right_6_link" body2="gripper_right_outer_finger_right_link" />
-    <exclude body1="arm_right_6_link" body2="gripper_right_screw_left_link" />
-    <exclude body1="arm_right_6_link" body2="gripper_right_screw_right_link" />
     <exclude body1="arm_right_7_link" body2="gripper_right_fingertip_left_link" />
     <exclude body1="arm_right_7_link" body2="gripper_right_fingertip_right_link" />
     <exclude body1="arm_right_7_link" body2="gripper_right_inner_finger_left_link" />

@@ -1095,6 +1095,115 @@ def gate_5b_urdf_mjcf_fk_and_inertia_parity(
     )
 
 
+def _body_graph_distances(model: mujoco.MjModel) -> dict[int, dict[int, int]]:
+    """Compute shortest kinematic-tree hop distances between all non-world bodies."""
+    adj: dict[int, set[int]] = {b: set() for b in range(1, model.nbody)}
+    for b in range(1, model.nbody):
+        p = int(model.body_parentid[b])
+        if p >= 1:
+            adj[b].add(p)
+            adj[p].add(b)
+    dists: dict[int, dict[int, int]] = {}
+    for src in range(1, model.nbody):
+        queue: list[tuple[int, int]] = [(src, 0)]
+        seen = {src: 0}
+        idx = 0
+        while idx < len(queue):
+            u, d = queue[idx]
+            idx += 1
+            for v in adj[u]:
+                if v not in seen:
+                    seen[v] = d + 1
+                    queue.append((v, d + 1))
+        dists[src] = seen
+    return dists
+
+
+def _end_effector_subtrees(model: mujoco.MjModel, spec: EmbodimentSpecV2) -> dict[str, set[int]]:
+    """Collect the topological body IDs belonging to each declared end-effector subtree."""
+    children_map: dict[int, list[int]] = {}
+    for b in range(1, model.nbody):
+        p = int(model.body_parentid[b])
+        children_map.setdefault(p, []).append(b)
+
+    def _descendants(root_bid: int, *, include_root: bool) -> set[int]:
+        out: set[int] = {root_bid} if include_root else set()
+        stack = list(children_map.get(root_bid, []))
+        while stack:
+            cur = stack.pop()
+            if cur not in out:
+                out.add(cur)
+                stack.extend(children_map.get(cur, []))
+        return out
+
+    subtrees: dict[str, set[int]] = {}
+    for side, ee in spec.end_effectors.items():
+        arm_tip_bid = -1
+        if side in spec.arms and spec.arms[side].joints:
+            arm_tip_bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, spec.arms[side].joints[-1].link_name)
+        ee_child_bids = [
+            mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, j.link_name)
+            for j in ee.joints
+        ]
+        ee_child_bids = [b for b in ee_child_bids if b >= 1]
+        if not ee_child_bids:
+            continue
+        parent_bid = int(model.body_parentid[ee_child_bids[0]])
+        if arm_tip_bid >= 1 and parent_bid == arm_tip_bid:
+            subtrees[side] = _descendants(arm_tip_bid, include_root=False)
+        elif parent_bid >= 1:
+            subtrees[side] = _descendants(parent_bid, include_root=True)
+        else:
+            bodies: set[int] = set()
+            for cb in ee_child_bids:
+                bodies |= _descendants(cb, include_root=True)
+            subtrees[side] = bodies
+    return subtrees
+
+
+def _apply_posture_with_mimics(
+    model: mujoco.MjModel,
+    data: mujoco.MjData,
+    spec: EmbodimentSpecV2,
+    posture_rad: dict[str, float],
+    passive_mimic_joints: dict[str, Any],
+) -> None:
+    mujoco.mj_resetData(model, data)
+    if spec.base.floating_base:
+        data.qpos[2] = spec.base.start_height_m
+        data.qpos[3:7] = [1.0, 0.0, 0.0, 0.0]
+
+    q_applied: dict[str, float] = {}
+    for jname, qval in posture_rad.items():
+        jid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, jname)
+        if jid >= 0:
+            data.qpos[model.jnt_qposadr[jid]] = float(qval)
+            q_applied[jname] = float(qval)
+
+    for _hop in range(3):
+        for pj_name, pj_info in passive_mimic_joints.items():
+            if isinstance(pj_info, dict) and "driver" in pj_info:
+                drv = str(pj_info["driver"])
+                if drv in q_applied:
+                    val = float(pj_info.get("multiplier", 1.0)) * q_applied[drv] + float(pj_info.get("offset", 0.0))
+                    q_applied[pj_name] = val
+                    jid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, pj_name)
+                    if jid >= 0:
+                        data.qpos[model.jnt_qposadr[jid]] = val
+    mujoco.mj_forward(model, data)
+
+
+def _collect_self_penetrations(model: mujoco.MjModel, data: mujoco.MjData) -> list[str]:
+    hits: list[str] = []
+    for c_idx in range(data.ncon):
+        c = data.contact[c_idx]
+        if c.dist < -0.001:
+            g1 = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, c.geom1) or str(c.geom1)
+            g2 = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, c.geom2) or str(c.geom2)
+            hits.append(f"{g1}<->{g2} ({c.dist * 1000:.2f} mm)")
+    return hits
+
+
 def gate_6_self_collision_free_stow(
     spec: EmbodimentSpecV2,
     compiled_dir: Path,
@@ -1102,26 +1211,50 @@ def gate_6_self_collision_free_stow(
     failures: list[str] = []
     metrics: dict[str, Any] = {}
 
-    model = mujoco.MjModel.from_xml_path(str(compiled_dir / "model.xml"))
+    mjcf_path = compiled_dir / "model.xml"
+    model = mujoco.MjModel.from_xml_path(str(mjcf_path))
     data = mujoco.MjData(model)
-    mujoco.mj_resetData(model, data)
-    if spec.base.floating_base:
-        data.qpos[2] = spec.base.start_height_m
-        data.qpos[3:7] = [1.0, 0.0, 0.0, 0.0]
 
-    for jname, qval in spec.kinematics.stow_posture_rad.items():
-        jid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, jname)
-        if jid >= 0:
-            data.qpos[model.jnt_qposadr[jid]] = qval
-    mujoco.mj_forward(model, data)
+    passive_mimic_joints: dict[str, Any] = {}
+    jmap_path = compiled_dir / "joint_map.json"
+    if jmap_path.is_file():
+        passive_mimic_joints = json.loads(jmap_path.read_text(encoding="utf-8")).get("passive_mimic_joints", {})
 
-    self_penetrations: list[str] = []
-    for c_idx in range(data.ncon):
-        c = data.contact[c_idx]
-        if c.dist < -0.001:
-            g1 = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, c.geom1) or str(c.geom1)
-            g2 = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, c.geom2) or str(c.geom2)
-            self_penetrations.append(f"{g1}<->{g2} ({c.dist * 1000:.2f} mm)")
+    # 1. Audit <contact><exclude> tags: reject distant cross-limb excludes (graph dist >= 4 outside same EE subtree)
+    body_dists = _body_graph_distances(model)
+    ee_subtrees = _end_effector_subtrees(model, spec)
+    mjcf_root = ET.parse(mjcf_path).getroot()
+    illegitimate_excludes: list[str] = []
+    total_excludes = 0
+    for exc in mjcf_root.findall("./contact/exclude"):
+        total_excludes += 1
+        n1 = exc.attrib.get("body1", "")
+        n2 = exc.attrib.get("body2", "")
+        b1 = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, n1)
+        b2 = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, n2)
+        if b1 < 1 or b2 < 1:
+            continue
+        hops = body_dists.get(b1, {}).get(b2, 999)
+        same_ee = any(b1 in sub and b2 in sub for sub in ee_subtrees.values())
+        if hops >= 4 and not same_ee:
+            illegitimate_excludes.append(f"{n1}<->{n2} (hops={hops})")
+
+    metrics["total_contact_excludes"] = total_excludes
+    metrics["illegitimate_exclude_count"] = len(illegitimate_excludes)
+    if illegitimate_excludes:
+        metrics["illegitimate_excludes"] = illegitimate_excludes[:10]
+        failures.append(
+            f"Illegitimate distant cross-limb <contact><exclude> pair(s) (graph dist >= 4 outside EE internals): "
+            f"{illegitimate_excludes[:5]}"
+        )
+
+    # 2. Check default posture for zero self-collisions
+    _apply_posture_with_mimics(model, data, spec, spec.kinematics.default_posture_rad, passive_mimic_joints)
+    default_penetrations = _collect_self_penetrations(model, data)
+
+    # 3. Check stow posture for zero self-collisions & measure stowed lateral Y width
+    _apply_posture_with_mimics(model, data, spec, spec.kinematics.stow_posture_rad, passive_mimic_joints)
+    stow_penetrations = _collect_self_penetrations(model, data)
 
     # Measure lateral Y extent across all collision geoms in stow posture
     y_min = 0.0
@@ -1164,12 +1297,16 @@ def gate_6_self_collision_free_stow(
         y_max = max(y_max, gy + half_y)
 
     stowed_width_m = round(y_max - y_min, 4)
-    metrics["self_collision_count"] = len(self_penetrations)
+    metrics["default_self_collision_count"] = len(default_penetrations)
+    metrics["stow_self_collision_count"] = len(stow_penetrations)
+    metrics["self_collision_count"] = len(default_penetrations) + len(stow_penetrations)
     metrics["stowed_lateral_width_m"] = stowed_width_m
     metrics["allowed_stowed_width_m"] = spec.clearance_envelope.stowed_arm_max_width_m
 
-    if self_penetrations:
-        failures.append(f"Self-collisions detected in stow posture: {self_penetrations[:5]}")
+    if default_penetrations:
+        failures.append(f"Self-collisions detected in default posture: {default_penetrations[:5]}")
+    if stow_penetrations:
+        failures.append(f"Self-collisions detected in stow posture: {stow_penetrations[:5]}")
     if stowed_width_m > max(spec.clearance_envelope.stowed_arm_max_width_m, spec.base.width_m) + 0.02:
         failures.append(
             f"Stowed width {stowed_width_m:.3f} m exceeds envelope "

@@ -21,6 +21,7 @@ from nerv_embodiment_compiler import (
     gate_2b_official_upstream_cad_and_sha,
     gate_2c_openusd_pxr_stage_integrity,
     gate_5b_urdf_mjcf_fk_and_inertia_parity,
+    gate_6_self_collision_free_stow,
     inspect_openusd_stage,
     load_embodiment_spec,
     project_body_yaml,
@@ -382,3 +383,48 @@ def test_gate5b_rejects_fk_drift_and_mass_drift(tmp_path):
     assert res.passed is False
     assert res.metrics["max_ee_fk_err_mm"] > 0.5
     assert res.metrics["total_mass_rel_err_pct"] > 1.0
+
+
+def test_gate6_rejects_illegitimate_cross_limb_exclude_and_default_pose_collision(tmp_path):
+    """Adversarial G6 test: distant cross-limb excludes and default-pose penetrations MUST fail closed."""
+    src = default_embodiments_root() / "humanoid-unitree-g1-dex3"
+    dst = tmp_path / "adv_g6"
+    shutil.copytree(src, dst)
+    spec = load_embodiment_spec(dst / "embodiment.yaml")
+
+    # Case 1: Injecting an illegitimate cross-limb <exclude> (hand <-> hip, graph dist >= 4) must fail G6
+    xml_path = dst / "compiled" / "model.xml"
+    xml_root = ET.parse(xml_path).getroot()
+    contact_el = xml_root.find("contact")
+    if contact_el is None:
+        contact_el = ET.SubElement(xml_root, "contact")
+    ET.SubElement(
+        contact_el,
+        "exclude",
+        {"body1": "left_hip_roll_link", "body2": "left_hand_thumb_2_link"},
+    )
+    xml_path.write_text(ET.tostring(xml_root, encoding="unicode"), encoding="utf-8")
+    res_exc = gate_6_self_collision_free_stow(spec, dst / "compiled")
+    assert res_exc.passed is False
+    assert res_exc.metrics["illegitimate_exclude_count"] >= 1
+    assert any("Illegitimate distant cross-limb" in msg for msg in res_exc.failures)
+
+    # Case 2: Colliding default_posture_rad (thumbs stabbing thighs) must fail G6 even if stow is clean
+    dst2 = tmp_path / "adv_g6_pose"
+    shutil.copytree(src, dst2)
+    raw = yaml.safe_load((dst2 / "embodiment.yaml").read_text(encoding="utf-8"))
+    raw["kinematics"]["default_posture_rad"].update(
+        {
+            "left_shoulder_pitch_joint": 0.25,
+            "left_shoulder_roll_joint": 0.06,
+            "left_elbow_joint": 1.15,
+            "right_shoulder_pitch_joint": 0.25,
+            "right_shoulder_roll_joint": -0.06,
+            "right_elbow_joint": 1.15,
+        }
+    )
+    spec_bad_pose = EmbodimentSpecV2.model_validate(raw)
+    res_pose = gate_6_self_collision_free_stow(spec_bad_pose, dst2 / "compiled")
+    assert res_pose.passed is False
+    assert res_pose.metrics["default_self_collision_count"] > 0
+    assert any("default posture" in msg for msg in res_pose.failures)

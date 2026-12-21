@@ -799,7 +799,7 @@
       ],
       "velocity_limit_si": 3.0,
       "torque_limit_si": 25.0,
-      "default_pos_si": 0.25,
+      "default_pos_si": -0.12,
       "engines": {
         "nerv_mujoco": {
           "joint_name": "left_shoulder_pitch_joint",
@@ -849,7 +849,7 @@
       ],
       "velocity_limit_si": 3.0,
       "torque_limit_si": 25.0,
-      "default_pos_si": 0.18,
+      "default_pos_si": 0.2,
       "engines": {
         "nerv_mujoco": {
           "joint_name": "left_shoulder_roll_joint",
@@ -949,7 +949,7 @@
       ],
       "velocity_limit_si": 3.0,
       "torque_limit_si": 25.0,
-      "default_pos_si": 0.85,
+      "default_pos_si": 0.95,
       "engines": {
         "nerv_mujoco": {
           "joint_name": "left_elbow_joint",
@@ -1149,7 +1149,7 @@
       ],
       "velocity_limit_si": 3.0,
       "torque_limit_si": 25.0,
-      "default_pos_si": 0.25,
+      "default_pos_si": -0.12,
       "engines": {
         "nerv_mujoco": {
           "joint_name": "right_shoulder_pitch_joint",
@@ -1199,7 +1199,7 @@
       ],
       "velocity_limit_si": 3.0,
       "torque_limit_si": 25.0,
-      "default_pos_si": -0.18,
+      "default_pos_si": -0.2,
       "engines": {
         "nerv_mujoco": {
           "joint_name": "right_shoulder_roll_joint",
@@ -1299,7 +1299,7 @@
       ],
       "velocity_limit_si": 3.0,
       "torque_limit_si": 25.0,
-      "default_pos_si": 0.85,
+      "default_pos_si": 0.95,
       "engines": {
         "nerv_mujoco": {
           "joint_name": "right_elbow_joint",

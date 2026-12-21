@@ -260,8 +260,6 @@
     <exclude body1="left_hip_pitch_link" body2="right_hip_pitch_link" />
     <exclude body1="left_hip_pitch_link" body2="waist_yaw_link" />
     <exclude body1="left_hip_roll_link" body2="left_hip_yaw_link" />
-    <exclude body1="left_hip_roll_link" body2="left_wrist_pitch_link" />
-    <exclude body1="left_hip_roll_link" body2="left_wrist_yaw_link" />
     <exclude body1="left_hip_yaw_link" body2="left_knee_link" />
     <exclude body1="left_shoulder_pitch_link" body2="left_shoulder_roll_link" />
     <exclude body1="left_shoulder_pitch_link" body2="right_shoulder_pitch_link" />
@@ -278,8 +276,6 @@
     <exclude body1="right_hip_pitch_link" body2="right_hip_roll_link" />
     <exclude body1="right_hip_pitch_link" body2="waist_yaw_link" />
     <exclude body1="right_hip_roll_link" body2="right_hip_yaw_link" />
-    <exclude body1="right_hip_roll_link" body2="right_wrist_pitch_link" />
-    <exclude body1="right_hip_roll_link" body2="right_wrist_yaw_link" />
     <exclude body1="right_hip_yaw_link" body2="right_knee_link" />
     <exclude body1="right_shoulder_pitch_link" body2="right_shoulder_roll_link" />
     <exclude body1="right_shoulder_pitch_link" body2="torso_link" />

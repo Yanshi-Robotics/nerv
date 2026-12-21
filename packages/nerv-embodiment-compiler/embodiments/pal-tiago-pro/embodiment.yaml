@@ -1259,7 +1259,7 @@ provenance:
   - mesh_id: cc0_tiago_outer_column
     source: nerv-cc0-blender-tiago-column
     spdx_license: CC0-1.0
-    sha256: 27cad67037e29f7d452ccacd6e9410da457c2fcdd79fb3fa2351c53a8c10aa20
+    sha256: f1dab48ea758c08b1e78357f588799898a45be6f408828883ffca4586ca3b184
     file_path: meshes/cc0_tiago_outer_column.obj
     attach_link: base_link
     upstream_url: https://github.com/pal-robotics/tiago_pro_robot

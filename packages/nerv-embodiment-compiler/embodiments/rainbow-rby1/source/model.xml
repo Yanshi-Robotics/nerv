@@ -37,53 +37,53 @@
     <material name="70,70,70_FINGER" rgba="0.2745 0.2745 0.2745 1" specular="0.2745" shininess="1" />
     <material name="79,79,79" rgba="0.3098 0.3098 0.3098 1" specular="1" shininess="0.2" />
     <material name="80,80,80" rgba="0.3137 0.3137 0.3137 1" specular="0" shininess="0.5" />
-    <mesh name="a_base_0" file="meshes/a_base_0.obj" />
-    <mesh name="a_base_1" file="meshes/a_base_1.obj" />
-    <mesh name="a_base_2" file="meshes/a_base_2.obj" />
-    <mesh name="a_base_3" file="meshes/a_base_3.obj" />
-    <mesh name="ee_body" file="meshes/ee_body.obj" />
-    <mesh name="ee_finger_0" file="meshes/ee_finger_0.obj" />
-    <mesh name="ee_finger_1" file="meshes/ee_finger_1.obj" />
-    <mesh name="link_1" file="meshes/link_1.obj" />
-    <mesh name="link_10_0" file="meshes/link_10_0.obj" />
-    <mesh name="link_10_1" file="meshes/link_10_1.obj" />
-    <mesh name="link_11" file="meshes/link_11.obj" />
-    <mesh name="link_12_0_v1_1" file="meshes/link_12_0_v1_1.obj" />
-    <mesh name="link_12_1_v1_1" file="meshes/link_12_1_v1_1.obj" />
-    <mesh name="link_13_0_v1_1" file="meshes/link_13_0_v1_1.obj" />
-    <mesh name="link_13_1_v1_1" file="meshes/link_13_1_v1_1.obj" />
-    <mesh name="link_14" file="meshes/link_14.obj" />
-    <mesh name="link_15" file="meshes/link_15.obj" />
-    <mesh name="link_16_0" file="meshes/link_16_0.obj" />
-    <mesh name="link_16_1" file="meshes/link_16_1.obj" />
-    <mesh name="link_17_0" file="meshes/link_17_0.obj" />
-    <mesh name="link_17_1" file="meshes/link_17_1.obj" />
-    <mesh name="link_18" file="meshes/link_18.obj" />
-    <mesh name="link_19_0_v1_1" file="meshes/link_19_0_v1_1.obj" />
-    <mesh name="link_19_1_v1_1" file="meshes/link_19_1_v1_1.obj" />
-    <mesh name="link_20_0_v1_1" file="meshes/link_20_0_v1_1.obj" />
-    <mesh name="link_20_1_v1_1" file="meshes/link_20_1_v1_1.obj" />
-    <mesh name="link_2_0" file="meshes/link_2_0.obj" />
-    <mesh name="link_2_1" file="meshes/link_2_1.obj" />
-    <mesh name="link_3_0" file="meshes/link_3_0.obj" />
-    <mesh name="link_3_1" file="meshes/link_3_1.obj" />
-    <mesh name="link_4" file="meshes/link_4.obj" />
-    <mesh name="link_5" file="meshes/link_5.obj" />
-    <mesh name="link_6_0" file="meshes/link_6_0.obj" />
-    <mesh name="link_6_1" file="meshes/link_6_1.obj" />
-    <mesh name="link_6_2" file="meshes/link_6_2.obj" />
-    <mesh name="link_6_3" file="meshes/link_6_3.obj" />
-    <mesh name="link_6_4" file="meshes/link_6_4.obj" />
-    <mesh name="link_6_5" file="meshes/link_6_5.obj" />
-    <mesh name="link_7" file="meshes/link_7.obj" />
-    <mesh name="link_8" file="meshes/link_8.obj" />
-    <mesh name="link_9_0" file="meshes/link_9_0.obj" />
-    <mesh name="link_9_1" file="meshes/link_9_1.obj" />
-    <mesh name="neck_0" file="meshes/neck_0.obj" />
-    <mesh name="neck_1" file="meshes/neck_1.obj" />
-    <mesh name="neck_2_0" file="meshes/neck_2_0.obj" />
-    <mesh name="neck_2_1" file="meshes/neck_2_1.obj" />
-    <mesh name="wheel" file="meshes/wheel.obj" />
+    <mesh name="a_base_0" file="meshes/a_base_0.obj" inertia="shell" />
+    <mesh name="a_base_1" file="meshes/a_base_1.obj" inertia="shell" />
+    <mesh name="a_base_2" file="meshes/a_base_2.obj" inertia="shell" />
+    <mesh name="a_base_3" file="meshes/a_base_3.obj" inertia="shell" />
+    <mesh name="ee_body" file="meshes/ee_body.obj" inertia="shell" />
+    <mesh name="ee_finger_0" file="meshes/ee_finger_0.obj" inertia="shell" />
+    <mesh name="ee_finger_1" file="meshes/ee_finger_1.obj" inertia="shell" />
+    <mesh name="link_1" file="meshes/link_1.obj" inertia="shell" />
+    <mesh name="link_10_0" file="meshes/link_10_0.obj" inertia="shell" />
+    <mesh name="link_10_1" file="meshes/link_10_1.obj" inertia="shell" />
+    <mesh name="link_11" file="meshes/link_11.obj" inertia="shell" />
+    <mesh name="link_12_0_v1_1" file="meshes/link_12_0_v1_1.obj" inertia="shell" />
+    <mesh name="link_12_1_v1_1" file="meshes/link_12_1_v1_1.obj" inertia="shell" />
+    <mesh name="link_13_0_v1_1" file="meshes/link_13_0_v1_1.obj" inertia="shell" />
+    <mesh name="link_13_1_v1_1" file="meshes/link_13_1_v1_1.obj" inertia="shell" />
+    <mesh name="link_14" file="meshes/link_14.obj" inertia="shell" />
+    <mesh name="link_15" file="meshes/link_15.obj" inertia="shell" />
+    <mesh name="link_16_0" file="meshes/link_16_0.obj" inertia="shell" />
+    <mesh name="link_16_1" file="meshes/link_16_1.obj" inertia="shell" />
+    <mesh name="link_17_0" file="meshes/link_17_0.obj" inertia="shell" />
+    <mesh name="link_17_1" file="meshes/link_17_1.obj" inertia="shell" />
+    <mesh name="link_18" file="meshes/link_18.obj" inertia="shell" />
+    <mesh name="link_19_0_v1_1" file="meshes/link_19_0_v1_1.obj" inertia="shell" />
+    <mesh name="link_19_1_v1_1" file="meshes/link_19_1_v1_1.obj" inertia="shell" />
+    <mesh name="link_20_0_v1_1" file="meshes/link_20_0_v1_1.obj" inertia="shell" />
+    <mesh name="link_20_1_v1_1" file="meshes/link_20_1_v1_1.obj" inertia="shell" />
+    <mesh name="link_2_0" file="meshes/link_2_0.obj" inertia="shell" />
+    <mesh name="link_2_1" file="meshes/link_2_1.obj" inertia="shell" />
+    <mesh name="link_3_0" file="meshes/link_3_0.obj" inertia="shell" />
+    <mesh name="link_3_1" file="meshes/link_3_1.obj" inertia="shell" />
+    <mesh name="link_4" file="meshes/link_4.obj" inertia="shell" />
+    <mesh name="link_5" file="meshes/link_5.obj" inertia="shell" />
+    <mesh name="link_6_0" file="meshes/link_6_0.obj" inertia="shell" />
+    <mesh name="link_6_1" file="meshes/link_6_1.obj" inertia="shell" />
+    <mesh name="link_6_2" file="meshes/link_6_2.obj" inertia="shell" />
+    <mesh name="link_6_3" file="meshes/link_6_3.obj" inertia="shell" />
+    <mesh name="link_6_4" file="meshes/link_6_4.obj" inertia="shell" />
+    <mesh name="link_6_5" file="meshes/link_6_5.obj" inertia="shell" />
+    <mesh name="link_7" file="meshes/link_7.obj" inertia="shell" />
+    <mesh name="link_8" file="meshes/link_8.obj" inertia="shell" />
+    <mesh name="link_9_0" file="meshes/link_9_0.obj" inertia="shell" />
+    <mesh name="link_9_1" file="meshes/link_9_1.obj" inertia="shell" />
+    <mesh name="neck_0" file="meshes/neck_0.obj" inertia="shell" />
+    <mesh name="neck_1" file="meshes/neck_1.obj" inertia="shell" />
+    <mesh name="neck_2_0" file="meshes/neck_2_0.obj" inertia="shell" />
+    <mesh name="neck_2_1" file="meshes/neck_2_1.obj" inertia="shell" />
+    <mesh name="wheel" file="meshes/wheel.obj" inertia="shell" />
   </asset>
   <worldbody>
     <body name="base" pos="0 0 0.001" childclass="rainbow_rby1">

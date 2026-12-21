@@ -547,7 +547,7 @@ arms:
       - 2.6704
       velocity_limit_si: 3.0
       effort_limit_si: 25.0
-      default_pos_si: 0.25
+      default_pos_si: -0.12
       damping: 0.05
       armature: 0.01
       frictionloss: 0.3
@@ -577,7 +577,7 @@ arms:
       - 2.2515
       velocity_limit_si: 3.0
       effort_limit_si: 25.0
-      default_pos_si: 0.18
+      default_pos_si: 0.2
       damping: 0.05
       armature: 0.01
       frictionloss: 0.3
@@ -637,7 +637,7 @@ arms:
       - 2.0944
       velocity_limit_si: 3.0
       effort_limit_si: 25.0
-      default_pos_si: 0.85
+      default_pos_si: 0.95
       damping: 0.05
       armature: 0.01
       frictionloss: 0.3
@@ -769,7 +769,7 @@ arms:
       - 2.6704
       velocity_limit_si: 3.0
       effort_limit_si: 25.0
-      default_pos_si: 0.25
+      default_pos_si: -0.12
       damping: 0.05
       armature: 0.01
       frictionloss: 0.3
@@ -799,7 +799,7 @@ arms:
       - 1.5882
       velocity_limit_si: 3.0
       effort_limit_si: 25.0
-      default_pos_si: -0.18
+      default_pos_si: -0.2
       damping: 0.05
       armature: 0.01
       frictionloss: 0.3
@@ -859,7 +859,7 @@ arms:
       - 2.0944
       velocity_limit_si: 3.0
       effort_limit_si: 25.0
-      default_pos_si: 0.85
+      default_pos_si: 0.95
       damping: 0.05
       armature: 0.01
       frictionloss: 0.3
@@ -1597,17 +1597,17 @@ kinematics:
     waist_yaw_joint: 0.0
     waist_roll_joint: 0.0
     waist_pitch_joint: 0.0
-    left_shoulder_pitch_joint: 0.25
-    left_shoulder_roll_joint: 0.18
+    left_shoulder_pitch_joint: -0.12
+    left_shoulder_roll_joint: 0.2
     left_shoulder_yaw_joint: 0.0
-    left_elbow_joint: 0.85
+    left_elbow_joint: 0.95
     left_wrist_roll_joint: 0.0
     left_wrist_pitch_joint: 0.0
     left_wrist_yaw_joint: 0.0
-    right_shoulder_pitch_joint: 0.25
-    right_shoulder_roll_joint: -0.18
+    right_shoulder_pitch_joint: -0.12
+    right_shoulder_roll_joint: -0.2
     right_shoulder_yaw_joint: 0.0
-    right_elbow_joint: 0.85
+    right_elbow_joint: 0.95
     right_wrist_roll_joint: 0.0
     right_wrist_pitch_joint: 0.0
     right_wrist_yaw_joint: 0.0
@@ -1641,17 +1641,17 @@ kinematics:
     waist_yaw_joint: 0.0
     waist_roll_joint: 0.0
     waist_pitch_joint: 0.0
-    left_shoulder_pitch_joint: 0.1
-    left_shoulder_roll_joint: 0.06
+    left_shoulder_pitch_joint: -0.18
+    left_shoulder_roll_joint: 0.15
     left_shoulder_yaw_joint: 0.0
-    left_elbow_joint: 1.15
+    left_elbow_joint: 1.1
     left_wrist_roll_joint: 0.0
     left_wrist_pitch_joint: 0.0
     left_wrist_yaw_joint: 0.0
-    right_shoulder_pitch_joint: 0.1
-    right_shoulder_roll_joint: -0.06
+    right_shoulder_pitch_joint: -0.18
+    right_shoulder_roll_joint: -0.15
     right_shoulder_yaw_joint: 0.0
-    right_elbow_joint: 1.15
+    right_elbow_joint: 1.1
     right_wrist_roll_joint: 0.0
     right_wrist_pitch_joint: 0.0
     right_wrist_yaw_joint: 0.0

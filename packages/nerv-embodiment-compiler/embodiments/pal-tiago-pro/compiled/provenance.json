@@ -11,7 +11,7 @@
     "verified_hashes": 49,
     "violations": []
   },
-  "source_yaml_sha256": "95cba56611833429485c08447d7342d3e11638b0a75f42fcd91dc8891e556478",
+  "source_yaml_sha256": "2e3cdf07882ff0ea8276dcd4d36dc540684420e3190c79be228f46a2f0ebdadb",
   "license_file_sha256": "50e6751797c50dedd75ef1b8a0d9e42f5f8472e9fbce91f34718e9f97b0c780a",
   "upstream_sources": [
     {
@@ -262,7 +262,7 @@
       "mesh_id": "cc0_tiago_outer_column",
       "source": "nerv-cc0-blender-tiago-column",
       "spdx_license": "CC0-1.0",
-      "sha256": "27cad67037e29f7d452ccacd6e9410da457c2fcdd79fb3fa2351c53a8c10aa20",
+      "sha256": "f1dab48ea758c08b1e78357f588799898a45be6f408828883ffca4586ca3b184",
       "file_path": "meshes/cc0_tiago_outer_column.obj",
       "attach_link": "base_link",
       "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
@@ -475,7 +475,7 @@
       "layer": "robot",
       "source": "pal-robotics/tiago_pro_robot",
       "spdx_license": "Apache-2.0",
-      "sha256": "2eddebb97307f8537ace36fb338a2f1b3f12c5e10208a472263016a65f674268",
+      "sha256": "79da5068657fbd9bc605169e042e52478b82e90be8f8a30ca6e0e029271add4e",
       "file_path": "model.xml",
       "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
       "notes": ""
@@ -495,7 +495,7 @@
       "layer": "robot",
       "source": "pal-robotics/tiago_pro_robot",
       "spdx_license": "Apache-2.0",
-      "sha256": "ed05f33700e9bb5c416b0d84a51d9e6bc477192a8203435194fbe3eec479bfe9",
+      "sha256": "fb293f7daa1ebca3cde3d599f42edcab0cdc58a1b0a94fc7440fdef305f38c07",
       "file_path": "model.usd",
       "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
       "notes": ""
@@ -505,7 +505,7 @@
       "layer": "robot",
       "source": "pal-robotics/tiago_pro_robot",
       "spdx_license": "Apache-2.0",
-      "sha256": "d89f6ebc49509da507ab33356d5fb0d34c0d533b89715f7f0b8261a663d74b3c",
+      "sha256": "a9e095389a4658341f56a2368a86432b8f145355363f43882609f31dc7e495f6",
       "file_path": "model.srdf",
       "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
       "notes": ""
@@ -755,7 +755,7 @@
       "layer": "robot",
       "source": "nerv-cc0-blender-tiago-column",
       "spdx_license": "CC0-1.0",
-      "sha256": "27cad67037e29f7d452ccacd6e9410da457c2fcdd79fb3fa2351c53a8c10aa20",
+      "sha256": "f1dab48ea758c08b1e78357f588799898a45be6f408828883ffca4586ca3b184",
       "file_path": "meshes/cc0_tiago_outer_column.obj",
       "upstream_url": "https://github.com/pal-robotics/tiago_pro_robot",
       "notes": "official_vendor_cad_audit"
