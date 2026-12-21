@@ -283,3 +283,22 @@ def test_hardware_rgbd_geometry_deprojection_and_modality_honesty():
     # ZeroRosSpatialCore integrates updates cleanly with zero ROS dependencies.
     spatial = ZeroRosSpatialCore(rgbd_geometry=geom)
     assert spatial.rgbd_geometry.get_camera("camera:head").has_hardware_depth is True
+
+
+def test_nearest_neighbors_ckdtree_equivalence_and_numpy_fallback():
+    from nerv_runtime_kernel import spatial_core
+
+    rng = np.random.default_rng(123)
+    target = rng.uniform(-5.0, 5.0, size=(600, 3))
+    query = rng.uniform(-5.0, 5.0, size=(400, 3))
+
+    idx_np, dist_np = spatial_core._nearest_neighbors_chunked(query, target, use_kdtree=False)
+    idx_auto, dist_auto = spatial_core._nearest_neighbors_chunked(query, target, use_kdtree=True)
+    assert idx_auto.shape == (400,)
+    assert dist_auto.shape == (400,)
+    np.testing.assert_allclose(dist_auto, dist_np, rtol=1e-10, atol=1e-10)
+    np.testing.assert_array_equal(idx_auto, idx_np)
+
+    # Empty query handling stays clean on both paths.
+    idx_empty, dist_empty = spatial_core._nearest_neighbors_chunked(np.empty((0, 3)), target, use_kdtree=True)
+    assert idx_empty.shape == (0,) and dist_empty.shape == (0,)

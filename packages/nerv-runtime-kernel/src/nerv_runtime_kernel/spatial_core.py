@@ -13,6 +13,11 @@ from typing import Any, Literal
 
 import numpy as np
 
+try:
+    from scipy.spatial import cKDTree as _SciPyCKDTree
+except ImportError:  # pragma: no cover - pure-NumPy fallback when SciPy is absent
+    _SciPyCKDTree = None
+
 from nerv_runtime_sdk.dof import (
     CameraFrameMeta,
     CameraOpticalFrame,
@@ -320,9 +325,26 @@ def _weighted_kabsch_se3(src: np.ndarray, dst: np.ndarray, weights: np.ndarray) 
     return T
 
 
-def _nearest_neighbors_chunked(query: np.ndarray, target: np.ndarray, chunk_size: int = 512) -> tuple[np.ndarray, np.ndarray]:
-    """Exact nearest neighbors via memory-bounded vectorized squared Euclidean distance."""
+def _nearest_neighbors_chunked(
+    query: np.ndarray,
+    target: np.ndarray,
+    chunk_size: int = 512,
+    *,
+    kdtree: Any | None = None,
+    use_kdtree: bool = True,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Exact nearest neighbors accelerated by ``scipy.spatial.cKDTree`` with pure-NumPy fallback."""
     n_q = query.shape[0]
+    if n_q == 0:
+        return np.empty(0, dtype=np.int64), np.empty(0, dtype=np.float64)
+    if kdtree is not None:
+        dists, idx = kdtree.query(query, k=1)
+        return np.atleast_1d(idx).astype(np.int64, copy=False), np.atleast_1d(dists).astype(np.float64, copy=False)
+    if use_kdtree and _SciPyCKDTree is not None and target.shape[0] >= 16 and n_q >= 16:
+        tree = _SciPyCKDTree(target)
+        dists, idx = tree.query(query, k=1)
+        return np.atleast_1d(idx).astype(np.int64, copy=False), np.atleast_1d(dists).astype(np.float64, copy=False)
+
     best_idx = np.empty(n_q, dtype=np.int64)
     best_dist_sq = np.empty(n_q, dtype=np.float64)
     tgt_sq = np.sum(target * target, axis=1)[None, :]
@@ -430,10 +452,12 @@ class KissIcp3DOdometry:
         inlier_count = 0
         iters = 0
 
+        tgt_tree = _SciPyCKDTree(tgt) if (_SciPyCKDTree is not None and tgt.shape[0] >= 16) else None
+
         for it in range(1, self._max_iterations + 1):
             iters = it
             transformed = (src @ T[:3, :3].T) + T[:3, 3]
-            nn_idx, dists = _nearest_neighbors_chunked(transformed, tgt)
+            nn_idx, dists = _nearest_neighbors_chunked(transformed, tgt, kdtree=tgt_tree)
             inlier_mask = dists <= thresh
             inlier_count = int(np.sum(inlier_mask))
             if inlier_count < 3:
